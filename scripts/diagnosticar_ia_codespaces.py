@@ -121,10 +121,10 @@ def probe():
     if not tags.get("_error") and active:
         status["generation"]=query(base.rstrip("/")+"/api/generate",{
             "model":model,"stream":False,"format":"json",
-            "options":{"num_predict":80,"temperature":0},
+            "think":False,"options":{"num_predict":80,"temperature":0},
             "prompt":("Responda exclusivamente JSON com duas chaves: "
                       "status contendo o texto OK e teste contendo a palavra funcionando.")},
-            timeout=24)
+            timeout=120)
     else:
         status["generation"]={"_error":
                               "Não executado: servidor indisponível, modelo não configurado ou não instalado"}
