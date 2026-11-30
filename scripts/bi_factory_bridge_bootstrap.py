@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import signal
+import time
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,6 +14,7 @@ import tempfile
 ROOT = Path("/workspaces/bi-factory-seppe")
 BRANCH = "feat/ponte-fonte-unica-codespaces-bi-20261130"
 AGENT_FILE = "scripts/bi_factory_snapshot_agent.py"
+SERVER_FILE = "scripts/bi_factory_preview_server.py"
 START = "# >>> BI_FACTORY_GITHUB_BRIDGE_V2 >>>"
 END = "# <<< BI_FACTORY_GITHUB_BRIDGE_V2 <<<"
 
@@ -22,6 +25,33 @@ def git(*args: str) -> str:
     if output.returncode:
         raise RuntimeError("GIT_ERROR_" + str(output.returncode))
     return output.stdout
+
+
+def stop_previous_bridge(target: Path) -> None:
+    """Restart only this exact bridge process, never the BI Factory API/UI."""
+    found=[]
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            args=(entry/"cmdline").read_bytes().split(b"\0")
+            if (str(target).encode() in args and b"--serve" in args and
+                    (entry/"cwd").resolve() == ROOT):
+                found.append(int(entry.name))
+        except (OSError,PermissionError,ValueError):
+            continue
+    if len(found)>1:
+        raise RuntimeError("MULTIPLOS_AGENTES_DA_PONTE; reinicio preservado")
+    for pid in found:
+        os.kill(pid,signal.SIGTERM)
+        for _ in range(60):
+            try:
+                os.kill(pid,0)
+            except ProcessLookupError:
+                break
+            time.sleep(.2)
+        else:
+            raise RuntimeError("AGENTE_ANTIGO_NAO_ENCERROU; inicializacao bloqueada")
 
 
 def install() -> None:
@@ -38,18 +68,24 @@ def install() -> None:
     if not remote or remote.split()[0] != sha:
         raise RuntimeError("FETCH_HEAD nao corresponde a branch autorizada")
     content = git("show", sha + ":" + AGENT_FILE)
-    if "def parse_request(" not in content or "def serve(" not in content:
+    server_content = git("show", sha + ":" + SERVER_FILE)
+    if ("def parse_request(" not in content or "def serve(" not in content
+            or "def launch_preview(" not in content):
         raise RuntimeError("Conteudo do agente nao reconhecido")
+    if "class PreviewHandler(" not in server_content or "DADOS SINTÉTICOS" not in server_content:
+        raise RuntimeError("Servidor sintético não reconhecido")
     directory = ROOT / ".git/bi-factory-bridge-v2"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     target = directory / "agent.py"
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory, delete=False) as tmp:
-        tmp.write(content)
-        temporary = Path(tmp.name)
-    subprocess.run([sys.executable, "-m", "py_compile", str(temporary)],
-                   cwd=ROOT, check=True, timeout=20)
-    os.chmod(temporary, 0o700)
-    os.replace(temporary, target)
+    server_target = directory / "preview_server.py"
+    for destination, text in ((target, content), (server_target, server_content)):
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory, delete=False) as tmp:
+            tmp.write(text)
+            temporary = Path(tmp.name)
+        subprocess.run([sys.executable, "-m", "py_compile", str(temporary)],
+                       cwd=ROOT, check=True, timeout=20)
+        os.chmod(temporary, 0o700)
+        os.replace(temporary, destination)
 
     # Hook de recuperação ao abrir um terminal; não altera scripts rastreados.
     bashrc = Path.home() / ".bashrc"
@@ -75,9 +111,10 @@ def install() -> None:
             temporary = Path(tmp.name)
         os.chmod(temporary, 0o600)
         os.replace(temporary, bashrc)
+    stop_previous_bridge(target)
     subprocess.run([sys.executable, str(target), "--ensure"],
                    cwd=ROOT, check=True, timeout=15)
-    print("BI_BRIDGE_V2_BOOTSTRAP_OK; checkout, branch, catalogo, PDFs e layouts preservados.")
+    print("BI_BRIDGE_V2_BOOTSTRAP_OK; agente atualizado com PREVIEW isolado; checkout, branch, catalogo, PDFs e layouts preservados.")
     print("Agente reativado ao abrir terminal. Persistencia apos rebuild completo nao homologada.")
 
 
