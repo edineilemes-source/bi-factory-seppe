@@ -12,6 +12,7 @@ import bi_factory_analytics_adapter as analytics
 import bi_factory_projects as projects
 import bi_knowledge_official as knowledge_official
 import bi_knowledge_library as knowledge_library
+import bi_knowledge_memory as knowledge_memory
 from urllib.parse import urlsplit,parse_qs
 from bi_factory_catalog import OPERATIONS, read as catalog_read, COMPONENTS as SHARED_COMPONENTS
 from http.server import ThreadingHTTPServer
@@ -185,6 +186,8 @@ class Handler(visual_editor_server.Handler):
                     q=parse_qs(urlsplit(self.path).query)
                     result=knowledge_library.query_concepts(parts[2],
                         q.get("query",[""])[0],q.get("limit",[8])[0])
+                elif len(parts) == 4 and parts[3] == "knowledge-memory":
+                    result=knowledge_memory.memory_status(parts[2])
                 elif len(parts) == 5 and parts[3] == "discovery":
                     projects.get(parts[2])
                     identifier=parts[4]
@@ -233,6 +236,15 @@ class Handler(visual_editor_server.Handler):
                 elif method == "POST" and len(parts) == 4 and parts[3] == "read-documents":
                     if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
                     result=knowledge_library.read_selected(data)
+                elif method == "POST" and len(parts) == 4 and parts[3] == "index-knowledge":
+                    if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
+                    result=knowledge_memory.index_project(data)
+                elif method == "POST" and len(parts) == 4 and parts[3] == "knowledge-context":
+                    if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
+                    result=knowledge_memory.resolve_context(data)
+                elif method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge":
+                    if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
+                    result=knowledge_memory.ask_question(data)
                 elif method == "POST" and len(parts) == 6 and parts[3] == "documents" and parts[5]=="restore":
                     if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
                     result=knowledge_library.restore_document(parts[2],parts[4])
