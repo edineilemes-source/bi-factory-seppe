@@ -122,7 +122,17 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
     {busy?"Consultando…":"Consultar conhecimento do projeto"}</button>
   </div>
   {current&&<div style={{display:"grid",gap:8}}>
-   <strong>{selected}: {current.matches?.length||0} evidência(s)</strong>
+   <strong>{selected}: {current.matches?.length||0} evidência(s)
+    {current.business_concept?" · conceito aprovado":""}</strong>
+   {current.business_concept&&
+    <div style={{border:"1px solid #bfd9c7",padding:13,borderRadius:8}}>
+     <strong>Conceito validado no dicionário do projeto · {current.business_concept.title}</strong>
+     <p>{current.business_concept.definition}</p>
+     <p className="hint">Origem: {current.business_concept.evidence?.map(x=>
+      x.title+", página "+x.page).join("; ")}</p>
+     <p className="hint">A aprovação do conceito não determina automaticamente
+      o grão, a cardinalidade nem a fórmula de agregação da sua fonte de dados.</p>
+    </div>}
    {current.semantic_suggestion?.role_suggestion!=="indefinido"&&current.semantic_suggestion&&
     <div style={{border:"1px solid #cfdae5",padding:12,borderRadius:8}}>
      <strong>Hipótese semântica de modelagem — não homologada</strong>
