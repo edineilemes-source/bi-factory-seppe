@@ -14,6 +14,8 @@ on:
       - 'scripts/bi_knowledge_memory.py'
       - 'scripts/bi_business_semantics.py'
       - 'scripts/diagnosticar_ia_codespaces.py'
+      - 'scripts/instalar_ia_ollama_codespaces.sh'
+      - 'scripts/test_instalar_ia_ollama_codespaces.py'
       - 'scripts/test_diagnosticar_ia_codespaces.py'
       - 'scripts/test_business_semantics.py'
       - 'scripts/test_knowledge_memory.py'
@@ -51,6 +53,8 @@ on:
       - 'scripts/bi_knowledge_memory.py'
       - 'scripts/bi_business_semantics.py'
       - 'scripts/diagnosticar_ia_codespaces.py'
+      - 'scripts/instalar_ia_ollama_codespaces.sh'
+      - 'scripts/test_instalar_ia_ollama_codespaces.py'
       - 'scripts/test_diagnosticar_ia_codespaces.py'
       - 'scripts/test_business_semantics.py'
       - 'scripts/test_knowledge_memory.py'
@@ -102,6 +106,8 @@ jobs:
         run: python scripts/test_business_semantics.py
       - name: Diagnóstico somente-leitura — modelo Ollama e integração
         run: python scripts/test_diagnosticar_ia_codespaces.py
+      - name: Instalador Ollama — sintaxe, segurança e inicialização
+        run: python scripts/test_instalar_ia_ollama_codespaces.py
       - name: Instalador de memória — merge seguro e preservação
         run: python scripts/test_instalar_memoria_conhecimento.py
       - name: Biblioteca de PDFs, lixeira e conceitos da Modelagem
