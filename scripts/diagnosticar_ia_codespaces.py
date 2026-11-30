@@ -64,6 +64,9 @@ def backend_process_environments(root=ROOT):
                 continue
             if (item/"cwd").resolve()!=root:
                 continue
+        except (OSError,PermissionError,ValueError):
+            continue
+        try:
             environ=(item/"environ").read_bytes()
             vars={}
             for value in environ.split(b"\0"):
@@ -73,7 +76,7 @@ def backend_process_environments(root=ROOT):
                     vars["BI_KNOWLEDGE_OLLAMA_URL"]=value.split(b"=",1)[1].decode("utf-8","replace")
             results.append({"pid":int(item.name),"variables":vars,"readable":True})
         except (OSError,PermissionError,ValueError):
-            # Nenhuma outra variável de ambiente é lida ou exibida.
+            # Só relata o processo quando o caminho da API foi confirmado.
             results.append({"pid":int(item.name),"variables":{},"readable":False})
     return results
 
@@ -127,7 +130,7 @@ def probe():
                               "Não executado: servidor indisponível, modelo não configurado ou não instalado"}
     if not api.get("_error") and api.get("indexed_documents",0)>0:
         interpretation=query(API_URL+"/api/projects/"+PROJECT+"/interpret",{
-            "project_id":PROJECT,"question":"empenho"},timeout=27)
+            "project_id":PROJECT,"question":"capag"},timeout=27)
         status["end_to_end"]={
             "status":interpretation.get("status",""),
             "ai_enabled":interpretation.get("ai_enabled",False),
