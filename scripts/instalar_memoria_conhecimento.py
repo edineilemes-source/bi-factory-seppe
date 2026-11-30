@@ -53,7 +53,8 @@ def prepare(path,local,old,target):
     try:
         if local==remote(PREVIOUS_MEMORY,path):
             return target
-    except RuntimeError:
+    except (RuntimeError, FileNotFoundError):
+        # Os testes também rodam no GitHub Actions, sem o caminho do Codespaces.
         pass
     with tempfile.TemporaryDirectory(prefix="bi-memory-merge-") as t:
         names=[Path(t)/str(i) for i in range(3)]
