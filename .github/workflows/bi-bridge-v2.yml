@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/bi_factory_snapshot_agent.py'
       - 'scripts/bi_factory_preview_server.py'
+      - 'scripts/bi_factory_reconcile.py'
+      - 'scripts/test_bi_factory_reconcile.py'
       - 'scripts/test_bi_factory_preview_server.py'
       - 'scripts/bi_factory_bridge_bootstrap.py'
       - 'scripts/test_bi_factory_snapshot_agent.py'
@@ -22,8 +24,10 @@ jobs:
         with:
           python-version: '3.12'
       - name: Python syntax
-        run: python -m py_compile scripts/bi_factory_snapshot_agent.py scripts/bi_factory_preview_server.py scripts/bi_factory_bridge_bootstrap.py scripts/test_bi_factory_snapshot_agent.py scripts/test_bi_factory_preview_server.py
+        run: python -m py_compile scripts/bi_factory_snapshot_agent.py scripts/bi_factory_preview_server.py scripts/bi_factory_reconcile.py scripts/bi_factory_bridge_bootstrap.py scripts/test_bi_factory_snapshot_agent.py scripts/test_bi_factory_preview_server.py scripts/test_bi_factory_reconcile.py
       - name: Offline allowlist and SHA tests
         run: python scripts/test_bi_factory_snapshot_agent.py -v
       - name: Preview isolado, sem acesso a dados reais
         run: python scripts/test_bi_factory_preview_server.py -v
+      - name: Conciliação segura: ancestral, local, remoto
+        run: python scripts/test_bi_factory_reconcile.py -v
