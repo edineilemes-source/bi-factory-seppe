@@ -21,6 +21,11 @@ import urllib.request
 ROOT=Path("/workspaces/bi-factory-seppe")
 BASE="a82c6222bfe45abea2f630c963ca8b92875ebeb2"
 PREVIOUS_MEMORY="4cd8f33e6205f877dec01df08ea34a1daf3c1eaf"
+KNOWN_MEMORY_REVISIONS=(
+    PREVIOUS_MEMORY,
+    "2df31f79964e6a25ddfafbf7e6bea252db60f836",
+    "8a1d014f57d58211593fcc76edc9a824a0b4af7e",
+)
 TARGET="origin/feat/conhecimento-busca-multifontes-simples-20261125"
 UPDATES=(
     "scripts/serve_bi_factory_api.py",
@@ -30,6 +35,8 @@ UPDATES=(
 )
 ADDS=(
     "scripts/bi_knowledge_memory.py",
+    "scripts/bi_business_semantics.py",
+    "scripts/test_business_semantics.py",
     "scripts/test_knowledge_memory.py",
     "scripts/test_instalar_memoria_conhecimento.py",
     "web/bi_factory/src/KnowledgeQuestions.jsx",
@@ -50,12 +57,13 @@ def prepare(path,local,old,target):
         raise RuntimeError("Arquivo existente não encontrado: "+path)
     # Aceita a instalação anterior da Memória, sem tratar como personalização
     # as modificações legítimas feitas no módulo e na API pela etapa anterior.
-    try:
-        if local==remote(PREVIOUS_MEMORY,path):
-            return target
-    except (RuntimeError, FileNotFoundError):
-        # Os testes também rodam no GitHub Actions, sem o caminho do Codespaces.
-        pass
+    for previous_ref in KNOWN_MEMORY_REVISIONS:
+        try:
+            if local==remote(previous_ref,path):
+                return target
+        except (RuntimeError, FileNotFoundError):
+            # Os testes também rodam no GitHub Actions, sem o caminho do Codespaces.
+            continue
     with tempfile.TemporaryDirectory(prefix="bi-memory-merge-") as t:
         names=[Path(t)/str(i) for i in range(3)]
         for dst,data in zip(names,(local,old,target)):
@@ -203,11 +211,15 @@ def main():
             # testes locais importam este arquivo durante a validação.
             new=target
         else:
-            try:
-                previous=remote(PREVIOUS_MEMORY,name)
-            except RuntimeError:
-                previous=None
-            if previous is not None and local==previous:
+            recognized=False
+            for previous_ref in KNOWN_MEMORY_REVISIONS:
+                try:
+                    if local==remote(previous_ref,name):
+                        recognized=True
+                        break
+                except RuntimeError:
+                    continue
+            if recognized:
                 new=target
             else:
                 raise RuntimeError("Novo arquivo local divergente e preservado: "+name)
@@ -235,8 +247,10 @@ def main():
             changed.append(name)
         test(sys.executable,"-m","py_compile",
              "scripts/bi_knowledge_library.py","scripts/bi_knowledge_memory.py",
+             "scripts/bi_business_semantics.py",
              "scripts/serve_bi_factory_api.py","scripts/instalar_memoria_conhecimento.py")
         test(sys.executable,"scripts/test_knowledge_memory.py")
+        test(sys.executable,"scripts/test_business_semantics.py")
         test(sys.executable,"scripts/test_instalar_memoria_conhecimento.py")
         test(sys.executable,"scripts/test_knowledge_library.py")
         web=ROOT/"web"/"bi_factory"
