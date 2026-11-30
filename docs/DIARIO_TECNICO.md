@@ -409,3 +409,10 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Agente novo reconhece [BI-BRIDGE] PREVIEW com JSON branch/commit/profile ui, SHA validado e npm ci/build em cópia isolada; não altera 8505, 8506 ou checkout. O bootstrap atualizado instala preview_server.py junto ao agent.py em .git e reinicia exclusivamente o agente antigo com PID/cwd/cmdline verificados.
 - Testes do preview executaram HTTP real loopback: saúde, banner, dados sintéticos, recursos estáticos, bloqueio de POST/PATCH/PUT/DELETE, arquivos privados não servidos e restrições de path; GitHub CI voltou SUCCESS após correção dos testes.
 - Pendente: atualizar bootstrap no Codespaces e receber comentário PREVIEW_READY de uma Issue PREVIEW, depois abrir URL privado da porta 8520 e homologar visualmente; não afirmar preview instalado antes disso.
+
+### 2026-11-30 — Conciliação 3 vias sem sobrescrever personalizações
+- Evidências de Codespaces: Issue #32 respondeu PREVIEW_READY 8520 com dados sintéticos e read-only; Issue #33 retornou full SUCCESS para sintaxe, knowledge e Vite.
+- Criado scripts/bi_factory_reconcile.py: classifica hashes de arquivos permitidos do ancestral comum, SHA remoto e checkout local. Resume contagens, alterações exclusivas remotas, personalizações locais e conflitos, sem enviar conteúdo ou acessar storage.
+- Agente snapshot atualizado com [BI-BRIDGE] CONCILIAR para profile full; valida SHA autorizado, exige branch local teste/cadastro-filtros-20261113, arquiva commit/ancestral temporariamente e não modifica checkout.
+- Bootstrap instala reconcile.py na pasta privada .git da ponte; testes test_bi_factory_reconcile.py e workflow cobrem segurança, conflitos e symlinks.
+- Gate seguinte: atualização da cópia residente do agente, processamento da Issue de auditoria e decisão sobre aplicação pontual com backup/rollback; não há deploy nem alteração da porta 8506.
