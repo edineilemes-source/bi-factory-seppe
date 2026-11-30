@@ -76,7 +76,8 @@ def install() -> None:
         raise RuntimeError("Conteudo do agente nao reconhecido")
     if "class PreviewHandler(" not in server_content or "DADOS SINTÉTICOS" not in server_content:
         raise RuntimeError("Servidor sintético não reconhecido")
-    if "def audit(" not in reconcile_content or "def public_report(" not in reconcile_content:
+    if ("def audit(" not in reconcile_content or "def public_report(" not in reconcile_content
+            or "def simulate_three_way_merges(" not in reconcile_content):
         raise RuntimeError("Modulo de conciliação não reconhecido")
     directory = ROOT / ".git/bi-factory-bridge-v2"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -120,7 +121,7 @@ def install() -> None:
     stop_previous_bridge(target)
     subprocess.run([sys.executable, str(target), "--ensure"],
                    cwd=ROOT, check=True, timeout=15)
-    print("BI_BRIDGE_V2_BOOTSTRAP_OK; agente atualizado com PREVIEW isolado; checkout, branch, catalogo, PDFs e layouts preservados.")
+    print("BI_BRIDGE_V2_BOOTSTRAP_OK; agente com PREVIEW e CONCILIAR (simulação de merge) atualizado; checkout, branch, catalogo, PDFs e layouts preservados.")
     print("Agente reativado ao abrir terminal. Persistencia apos rebuild completo nao homologada.")
 
 
