@@ -67,6 +67,65 @@ class ReconcileTests(unittest.TestCase):
             self.assertIn("REQUER_REVISAO",summary)
             self.assertIn("nenhuma promocao para 8506",summary)
 
+    def test_three_way_merge_dry_run_does_not_write_local_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home=Path(tmp)
+            base,remote,local=(home/d for d in ("base","remote","local"))
+            for directory in (base,remote,local):directory.mkdir()
+            target="web/bi_factory/src/main.jsx"
+            old="first\nsecond\nthird\n"
+            remote_text="REMOTE-first\nsecond\nthird\n"
+            local_text="first\nsecond\nLOCAL-third\n"
+            for parent,content in ((base,old),(remote,remote_text),(local,local_text)):
+                file=parent/target;file.parent.mkdir(parents=True,exist_ok=True)
+                file.write_text(content)
+            before=(local/target).read_bytes()
+            with patch.object(reconcile,"tracked",return_value={target}):
+                summary=reconcile.audit(base,remote,local)
+            self.assertEqual(summary["conflicts"],[target])
+            simulation=reconcile.simulate_three_way_merges(base,remote,local,summary)
+            self.assertEqual(simulation["textual_clean"],[target])
+            self.assertEqual(simulation["manual_conflict"],[])
+            self.assertEqual((local/target).read_bytes(),before)
+            summary["merge_simulation"]=simulation
+            report=reconcile.public_report(summary,"1"*40,"2"*40,"teste/cadastro-filtros-20261113")
+            self.assertIn("mesclas_textuais_limpas=1",report)
+            self.assertNotIn("REMOTE-first",report)
+
+    def test_merge_dry_run_detects_overlapping_edits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home=Path(tmp)
+            base,remote,local=(home/d for d in ("base","remote","local"))
+            for d in (base,remote,local):d.mkdir()
+            name="scripts/bi_knowledge_library.py"
+            contents=("a\nSAME\nz\n","a\nREMOTE\nz\n","a\nLOCAL\nz\n")
+            for d,value in zip((base,remote,local),contents):
+                file=d/name;file.parent.mkdir(parents=True,exist_ok=True)
+                file.write_text(value)
+            with patch.object(reconcile,"tracked",return_value={name}):
+                summary=reconcile.audit(base,remote,local)
+            result=reconcile.simulate_three_way_merges(base,remote,local,summary)
+            self.assertEqual(result["manual_conflict"],[name])
+            self.assertFalse(result["textual_clean"])
+
+    def test_merge_dry_run_blocks_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home=Path(tmp)
+            base,remote,local=(home/d for d in ("base","remote","local"))
+            for d in (base,remote,local):d.mkdir()
+            name="web/bi_factory/src/main.jsx"
+            for d in (base,remote):
+                file=d/name;file.parent.mkdir(parents=True,exist_ok=True)
+                file.write_text("a\n")
+            target=home/"secret";target.write_text("secret")
+            file=local/name;file.parent.mkdir(parents=True,exist_ok=True)
+            file.symlink_to(target)
+            with patch.object(reconcile,"tracked",return_value={name}):
+                summary=reconcile.audit(base,remote,local)
+            simulation=reconcile.simulate_three_way_merges(base,remote,local,summary)
+            self.assertEqual(simulation["blocked"],[name])
+            self.assertEqual(target.read_text(),"secret")
+
     def test_symlink_never_read(self):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t);(root/"scripts").mkdir()
