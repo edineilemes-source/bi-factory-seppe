@@ -21,7 +21,7 @@ from urllib.error import URLError
 ROOT = Path("/workspaces/bi-factory-seppe")
 REPO = "edineilemes-source/bi-factory-seppe"
 OWNER = "edineilemes-source"
-TITLES = {f"[BI-BRIDGE] {x}": x for x in ("DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW")}
+TITLES = {f"[BI-BRIDGE] {x}": x for x in ("DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR")}
 PROFILES = frozenset(("basic", "knowledge", "ui", "full"))
 BRANCH = re.compile(r"(?:feat|fix|homolog|test|codespace-working)(?:/[A-Za-z0-9._/-]+)?\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -206,6 +206,41 @@ def launch_preview(request: dict, number: int) -> str:
             shutil.rmtree(temporary, ignore_errors=True)
 
 
+def reconcile_checkout(request: dict, number: int) -> str:
+    """Lê diferenças de código com base no ancestral; não toca no working tree."""
+    if request["profile"] != "full":
+        raise RuntimeError("CONCILIAR_REQUER_PERFIL_FULL")
+    branch, sha = request["branch"], request["commit"]
+    log = LOG / ("reconcile-issue-" + str(number) + ".log")
+    verify(branch, sha, log)
+    module = Path(__file__).with_name("reconcile.py")
+    if not module.is_file():
+        raise RuntimeError("MODULO_CONCILIACAO_NAO_INSTALADO")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bi_factory_reconcile", module)
+    reconcile = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reconcile)
+    base_sha = subprocess.run(
+        ["git","merge-base","HEAD",sha],cwd=ROOT,capture_output=True,
+        text=True,timeout=15,check=True).stdout.strip()
+    if not SHA.fullmatch(base_sha):
+        raise RuntimeError("ANCESTRAL_COMUM_INVALIDO")
+    local_branch = subprocess.run(
+        ["git","branch","--show-current"],cwd=ROOT,capture_output=True,
+        text=True,timeout=12,check=True).stdout.strip()
+    if local_branch != "teste/cadastro-filtros-20261113":
+        raise RuntimeError("CHECKOUT_FORA_DA_BRANCH_ESPERADA")
+    with tempfile.TemporaryDirectory(prefix="bi-bridge-audit-") as temporary:
+        directory=Path(temporary)
+        base=directory/"base"
+        remote=directory/"remote"
+        base.mkdir();remote.mkdir()
+        archive_snapshot(base_sha,base)
+        archive_snapshot(sha,remote)
+        summary=reconcile.audit(base,remote,ROOT)
+    return reconcile.public_report(summary,sha,base_sha,local_branch)
+
+
 def diagnose() -> str:
     branch = subprocess.run(["git", "branch", "--show-current"], cwd=ROOT,
                             capture_output=True, text=True, timeout=10).stdout.strip()
@@ -251,6 +286,8 @@ def cycle() -> None:
                 outcome = validate(parse_request(item.get("body") or ""), number)
             elif action == "PREVIEW":
                 outcome = launch_preview(parse_request(item.get("body") or ""), number)
+            elif action == "CONCILIAR":
+                outcome = reconcile_checkout(parse_request(item.get("body") or ""), number)
             else:
                 command(["bash", "scripts/start_bi_factory_codespaces.sh"], ROOT, 195,
                         LOG / "open.log")
