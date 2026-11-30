@@ -11,20 +11,25 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
  const [error,setError]=useState("");
  const [interpretation,setInterpretation]=useState(null);
  const [busy,setBusy]=useState(false);
+ const [memoryStatus,setMemoryStatus]=useState(null);
  const candidates=useMemo(()=>[...new Map((fields||[]).map(f=>{
   const name=String(f.original_name||f.technical_name||"").trim();
   return [name.toLowerCase(),name];
- }).filter(([key,value])=>key&&value)).values()].slice(0,16),[fields]);
+ }).filter(([key,value])=>key&&value)).values()].slice(0,30),[fields]);
  const base="/api/projects/"+encodeURIComponent(projectId||"");
  const search=async(value,quiet=false)=>{
   if(!projectId||!value?.trim())return;
   if(!quiet)setBusy(true);
   setError("");
   try{
-   const res=await fetch(base+"/concepts?query="+encodeURIComponent(value.trim())+"&limit=5",{cache:"no-store"});
+   const res=await fetch(base+"/knowledge-context",{
+    method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
+    body:JSON.stringify({project_id:projectId,terms:[value.trim()]})
+   });
    const data=await res.json().catch(()=>({}));
-   if(!res.ok)throw Error(data.error||"Não foi possível consultar o acervo do projeto");
-   setMatches(old=>({...old,[value]:data}));
+   if(!res.ok)throw Error(data.error||"Não foi possível consultar a memória do projeto");
+   setMatches(old=>({...old,[value]:data.terms?.[0]||{matches:[]}}));
+   setMemoryStatus({indexed_documents:data.indexed_documents,indexed_pages:data.indexed_pages});
    if(!quiet){setSelected(value);setInterpretation(null)}
   }catch(e){setError(e.message)}
   finally{if(!quiet)setBusy(false)}
@@ -32,15 +37,21 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
  useEffect(()=>{
   if(!projectId)return;
   let active=true;
-  const autos=candidates.slice(0,8).filter(Boolean);
-  Promise.all(autos.map(async value=>{
-   const r=await fetch(base+"/concepts?query="+encodeURIComponent(value)+"&limit=3",
-                      {cache:"no-store"});
-   if(!r.ok)return [value,null];
-   return [value,await r.json()];
-  })).then(items=>{if(active){
-   setMatches(Object.fromEntries(items.filter(([,result])=>result)));
-  }}).catch(()=>{});
+  setMatches({});
+  setSelected(null);
+  const terms=candidates.filter(Boolean);
+  fetch(base+"/knowledge-context",{
+   method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
+   body:JSON.stringify({project_id:projectId,terms})
+  }).then(async r=>{
+   const data=await r.json().catch(()=>({}));
+   if(!r.ok)throw Error(data.error||"Memória documental indisponível");
+   return data;
+  }).then(data=>{if(active){
+   setMatches(Object.fromEntries(data.terms.map(x=>[x.field,x])));
+   setMemoryStatus({indexed_documents:data.indexed_documents,
+                    indexed_pages:data.indexed_pages});
+  }}).catch(err=>{if(active)setError(err.message)});
   return()=>{active=false};
  },[projectId,candidates.join("|")]);
  if(!projectId)return <p>Selecione um projeto para consultar o Conhecimento na modelagem.</p>;
@@ -48,7 +59,14 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
  const known=candidates.filter(n=>(matches[n]?.matches||[]).length);
  return <section className="card" style={{padding:16,margin:"16px 0",display:"grid",gap:10}}>
   <h3 style={{margin:0}}>Conhecimento normativo aplicado à Modelagem</h3>
-  <p className="hint">Trechos dos PDFs que você selecionou e mandou ler no projeto. Quando uma coluna como Empenho ou Poupança corrente é detectada, o sistema procura evidências nos documentos antes de propor classificações. Nenhuma fórmula é homologada automaticamente.</p>
+  <p className="hint">Esta etapa consulta automaticamente a memória documental do projeto,
+   inclusive em novas sessões. Colunas como Despesa empenhada, Despesa liquidada e CAPAG
+   são relacionadas a trechos e páginas dos PDFs indexados. Não é necessário redigitar conceitos
+   nem explicar seu significado. Fórmulas e classificações continuam sujeitas à validação.</p>
+  {memoryStatus&&<p className="hint">{memoryStatus.indexed_documents} PDF(s)
+   com {memoryStatus.indexed_pages} página(s) na memória persistente do projeto.
+   {!memoryStatus.indexed_documents?" Vá a Conhecimento e use 'Ler PDFs e incorporar conhecimento'.":""}
+  </p>}
   {error&&<p role="alert" style={{color:"#b22"}}>{error}</p>}
   {candidates.length>0&&<div>
    <strong>Campos da fonte em análise</strong>
@@ -58,7 +76,21 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
      {name}{matches[name]?.matches?.length?" · "+matches[name].matches.length+" evidência(s)":""}
     </button>)}
    </div>
-   <p className="hint">{known.length} campo(s) com evidências documentais já encontradas automaticamente. Clique em um campo para conferir as fontes.</p>
+   <p className="hint">{known.length} de {candidates.length} campo(s)
+    com evidências recuperadas automaticamente. Clique em um campo para conferir as fontes.</p>
+   {known.length>0&&<details>
+    <summary>Contexto automático disponível para {known.length} campo(s)</summary>
+    <div style={{display:"grid",gap:8,marginTop:10}}>
+     {known.map(name=>{
+      const first=matches[name].matches[0];
+      return <div key={name} style={{borderLeft:"3px solid #6e9bb1",padding:"6px 10px"}}>
+       <strong>{name}</strong>
+       <p style={{margin:"5px 0"}}>{first.excerpt}</p>
+       <small>{first.title} · página {first.page} · trecho sujeito à validação</small>
+      </div>;
+     })}
+    </div>
+   </details>}
   </div>}
   <div className="catalogForm" style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
    <label style={{flex:"1 1 240px"}}>Pesquisar conceito ou medida
@@ -77,7 +109,8 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
      try{
       const r=await fetch(base+"/interpret",{method:"POST",
        headers:{"Content-Type":"application/json"},cache:"no-store",
-       body:JSON.stringify({project_id:projectId,question:selected})});
+       body:JSON.stringify({project_id:projectId,
+        question:(current.search_terms?.[0]||selected)})});
       const data=await r.json().catch(()=>({}));
       if(!r.ok)throw Error(data.error||"Interpretação indisponível");
       setInterpretation(data);
@@ -93,7 +126,7 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
      <p className="hint">Lacunas: {interpretation.interpretation.lacunas||"a conferir"}</p>
     </>}
    </div>}
-   {!current.matches?.length?<p>Não existe trecho indexado para este campo. Vá a Conhecimento, abra o PDF e use Ler e indexar.</p>:
+   {!current.matches?.length?<p>Não existe trecho indexado para este campo. Em Conhecimento, use a ação 'Ler PDFs e incorporar conhecimento'.</p>:
     current.matches.map((m,i)=><div key={m.document_id+"-"+m.page+"-"+i}
      style={{borderLeft:"3px solid #6e9bb1",padding:"8px 12px",background:"#f6f8fa"}}>
      <p style={{margin:"0 0 5px"}}>{m.excerpt}</p>
