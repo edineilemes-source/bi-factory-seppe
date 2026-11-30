@@ -74,8 +74,9 @@ export default function KnowledgeQuestions({projectId}){
    aria-live="polite">
    <h3 style={{margin:0}}>Resultado da consulta</h3>
    {response.suggestion&&<p style={{margin:0}}>{response.suggestion}</p>}
-   <div className="hint">{response.answer_type==="ai_local"
-    ?"Interpretação pela IA local, sujeita à revisão":
+   <div className="hint">{response.answer_type==="approved_concept"
+    ?"Conceito semântico aprovado no projeto — fonte documentada":
+    response.answer_type==="ai_local"?"Interpretação pela IA local, sujeita à revisão":
     response.answer_type==="excerpt"?"Trecho documental recuperado, sem interpretação por IA":
     "Sem resposta documentada"}</div>
    {response.answer?<blockquote style={{margin:0,padding:"10px 14px",
