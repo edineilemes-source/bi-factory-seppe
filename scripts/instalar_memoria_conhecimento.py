@@ -68,6 +68,103 @@ def prepare(path,local,old,target):
                            ". Nenhum arquivo foi modificado.")
     return result.stdout
 
+
+def adapt_api(local):
+    """Insere somente as quatro rotas de memória na API personalizada.
+
+    Não substitui a API de produto, editor, analytics ou catálogo. A injeção
+    acontece no início de _projects_dispatch, antes das rotas antigas, e
+    responde apenas aos endpoints novos de memória. Caso não haja um ponto
+    de montagem reconhecível, aborta sem modificar arquivos.
+    """
+    import ast
+    import re
+    source=local.decode("utf-8")
+    marker="BI_MEMORY_COMPAT_HOOK_V1"
+    if marker in source:
+        return local
+    try:
+        tree=ast.parse(source)
+    except SyntaxError as err:
+        raise RuntimeError("API local tem sintaxe inválida; preservada: "+str(err)) from err
+    candidates=[node for cls in ast.walk(tree)
+                if isinstance(cls,ast.ClassDef)
+                for node in cls.body
+                if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef))
+                and node.name=="_projects_dispatch"]
+    if len(candidates)!=1 or isinstance(candidates[0],ast.AsyncFunctionDef):
+        raise RuntimeError("Roteador _projects_dispatch não identificado de forma única; API preservada.")
+    node=candidates[0]
+    lines=source.splitlines(keepends=True)
+    line_index=node.body[0].lineno-1 if node.body else node.lineno
+    if line_index<0 or line_index>=len(lines):
+        raise RuntimeError("Ponto de inserção do roteador não encontrado; API preservada.")
+    line=lines[line_index]
+    indent=re.match(r"[ \t]*",line).group(0)
+    if not indent or "\t" in indent:
+        raise RuntimeError("Identação do roteador não reconhecida; API preservada.")
+    # A inserção não depende de conteúdo específico do corpo do handler.
+    block="""# BI_MEMORY_COMPAT_HOOK_V1 — somente endpoints do Conhecimento
+if method in ("GET", "POST"):
+    parts = self.path.split("?")[0].strip("/").split("/")
+    if (len(parts) == 4 and parts[:2] == ["api", "projects"] and
+        parts[3] in ("knowledge-memory", "index-knowledge", "knowledge-context", "ask-knowledge")):
+        try:
+            import bi_knowledge_memory as knowledge_memory
+            if method == "GET" and parts[3] == "knowledge-memory":
+                response = knowledge_memory.memory_status(parts[2])
+            elif method == "POST":
+                size = int(self.headers.get("Content-Length") or "0")
+                if not 0 < size <= 16384:
+                    raise ValueError("Requisição de conhecimento inválida")
+                body = json.loads(self.rfile.read(size))
+                if not isinstance(body, dict) or body.get("project_id") != parts[2]:
+                    raise ValueError("Projeto inconsistente")
+                if parts[3] == "index-knowledge":
+                    response = knowledge_memory.index_project(body)
+                elif parts[3] == "knowledge-context":
+                    response = knowledge_memory.resolve_context(body)
+                elif parts[3] == "ask-knowledge":
+                    response = knowledge_memory.ask_question(body)
+                else:
+                    raise ValueError("Operação de conhecimento desconhecida")
+            else:
+                self._analytics_send({"error": "Método não permitido"}, 405)
+                return True
+            self._analytics_send(response)
+        except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as err:
+            self._analytics_send({"error": str(err)}, 400)
+        except Exception:
+            import logging
+            logging.exception("Falha no módulo de memória documental")
+            self._analytics_send({"error": "Erro interno no conhecimento"}, 500)
+        return True
+"""
+    patch="".join(indent+piece if piece.strip() else piece
+                  for piece in block.splitlines(keepends=True))
+    lines.insert(line_index,patch)
+    amended="".join(lines)
+    try:
+        ast.parse(amended)
+    except SyntaxError as err:
+        raise RuntimeError("Integração da API rejeitada por sintaxe; API preservada: "+str(err)) from err
+    return amended.encode("utf-8")
+
+
+def prepare_api(path,local,old,target):
+    """Se a API local for personalizada, adota inclusão mínima segura."""
+    if local in (old,target):
+        return target
+    if local is None:
+        raise RuntimeError("API local ausente; preservada.")
+    try:
+        if local==remote(PREVIOUS_MEMORY,path):
+            return target
+    except (RuntimeError, FileNotFoundError):
+        pass
+    return adapt_api(local)
+
+
 def test(*args,cwd=ROOT):
     env=os.environ.copy()
     deps=str(ROOT/".git"/"knowledge-deps")
@@ -96,7 +193,9 @@ def main():
         local=path.read_bytes() if path.is_file() else None
         target=remote(TARGET,name)
         if name in UPDATES:
-            new=prepare(name,local,remote(BASE,name),target)
+            old=remote(BASE,name)
+            new=(prepare_api(name,local,old,target) if name=="scripts/serve_bi_factory_api.py"
+                 else prepare(name,local,old,target))
         elif local is None or local==target:
             new=target
         elif name=="scripts/instalar_memoria_conhecimento.py":
