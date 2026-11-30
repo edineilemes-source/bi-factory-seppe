@@ -416,3 +416,8 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Agente snapshot atualizado com [BI-BRIDGE] CONCILIAR para profile full; valida SHA autorizado, exige branch local teste/cadastro-filtros-20261113, arquiva commit/ancestral temporariamente e não modifica checkout.
 - Bootstrap instala reconcile.py na pasta privada .git da ponte; testes test_bi_factory_reconcile.py e workflow cobrem segurança, conflitos e symlinks.
 - Gate seguinte: atualização da cópia residente do agente, processamento da Issue de auditoria e decisão sobre aplicação pontual com backup/rollback; não há deploy nem alteração da porta 8506.
+
+### 2026-11-30 — Bridge VALIDAR full aprovado, CONCILIAR aguardando upgrade
+- Issue #34 processada pelo agente residente com SUCCESS profile=full, SHA 1553f1070fb0298e188e4174a4466b26756609df, incluindo testes de API/Knowledge e build React em snapshot removido no final; checkout e dados preservados.
+- Issue #35 criada como [BI-BRIDGE] CONCILIAR para o mesmo SHA, corpo JSON branch/commit/profile full; o agente instalado ainda não reconhece esse título e a Issue segue aberta, sem execução local.
+- Pendente: usuário atualizar Ponte V2 pelo comando bootstrap único (fetch/git show), para que Issue #35 seja processada automaticamente e possamos planejar aplicação protegida à porta 8506. Sem claims de deploy.
