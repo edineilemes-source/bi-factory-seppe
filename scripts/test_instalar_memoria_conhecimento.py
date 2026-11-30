@@ -74,7 +74,7 @@ class MemoryInstallerTests(unittest.TestCase):
         self.assertIn('{"custom": True}',text)
         self.assertEqual(result.replace(
             result[result.index(b"        # BI_MEMORY_COMPAT_HOOK_V1"):
-                   result.index(b"        # Tela de produtos personalizada")],
+                   result.index(b"        if self.path==\"/api/products/custom\":")],
             b""),original)
         self.assertEqual(installer.adapt_api(result),result)
         ast.parse(text)
