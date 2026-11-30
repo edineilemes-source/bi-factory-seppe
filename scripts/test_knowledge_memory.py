@@ -53,6 +53,16 @@ class KnowledgeMemoryTests(unittest.TestCase):
         self.assertEqual(response["indexed_pages"],1)
         self.assertEqual(response["newly_processed"][0]["pages_with_text"],1)
         self.assertEqual(memory.memory_status(self.pid)["indexed_documents"],1)
+        # A camada de Modelagem distingue identificadores de medidas, mas
+        # nunca declara uma hipótese técnica como conceito normativo aprovado.
+        semantic=memory.resolve_context({"project_id":self.pid,"terms":[
+            "numero_empenho","valor_empenhado","data_liquidacao","CAPAG"]})
+        roles=[x["semantic_suggestion"]["role_suggestion"] for x in semantic["terms"]]
+        self.assertEqual(roles,[
+            "identificador_transacional_candidato","medida_monetaria_candidata",
+            "data_dimensional_candidata","indicador_composto_candidato"])
+        self.assertEqual(semantic["terms"][0]["semantic_suggestion"]["aggregation"],"não somar")
+        self.assertTrue(semantic["review_required"])
         # Uma sessão diferente recupera o que foi persistido.
         for name in ["capacidade_de_pagamento","CAPAG",
                      "despesa_empenhada","despesa_liquidada","Poupanca corrente"]:
