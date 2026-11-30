@@ -60,6 +60,23 @@ info "RAM estimada: $((MEM_BYTES/1024/1024)) MiB; espaço livre: $((DISK_BYTES/1
 ((MEM_BYTES >= 5*1024*1024*1024)) || fail "RAM insuficiente (<5 GiB). Amplie o Codespaces antes da IA local."
 if ! command -v ollama >/dev/null 2>&1; then
   ((DISK_BYTES >= 7*1024*1024*1024)) || fail "Espaço insuficiente para instalar Ollama e baixar o modelo (<7 GiB)."
+  # Ollama precisa de zstd para descompactar o pacote oficial no Linux.
+  if ! command -v zstd >/dev/null 2>&1; then
+    command -v apt-get >/dev/null 2>&1 || fail "zstd ausente e apt-get indisponível; instale zstd pelo gerenciador do sistema."
+    APT_RUN=(env DEBIAN_FRONTEND=noninteractive)
+    if (( EUID != 0 )); then
+      command -v sudo >/dev/null 2>&1 || fail "zstd ausente; sudo indisponível neste Codespaces."
+      sudo -n true >/dev/null 2>&1 || fail "zstd ausente; sudo sem senha não autorizado. Instale zstd manualmente."
+      APT_RUN=(sudo -n env DEBIAN_FRONTEND=noninteractive)
+    fi
+    info "Dependência zstd ausente. Instalando automaticamente via apt-get (Debian/Ubuntu)."
+    "${APT_RUN[@]}" apt-get update -qq || fail "apt-get update falhou; Ollama ainda não foi instalado."
+    "${APT_RUN[@]}" apt-get install -y --no-install-recommends zstd || fail "Falha ao instalar zstd; Ollama ainda não foi instalado."
+    command -v zstd >/dev/null 2>&1 || fail "Pacote zstd solicitado, mas comando indisponível."
+    info "Dependência zstd instalada e validada."
+  else
+    info "Dependência zstd já está disponível."
+  fi
   info "Ollama não instalado; instalação oficial de https://ollama.com/install.sh"
   TEMP="$(mktemp -d -t seppe-ollama-XXXXXX)"
   trap 'rm -rf "$TEMP"' EXIT
