@@ -192,3 +192,102 @@ def resolve_context(payload):
         "note": ("Trechos localizados em PDFs ativos do projeto. Fonte, página e "
                  "SHA-256 acompanham as evidências; sem fórmula presumida."),
     }
+
+
+QUESTION_PREFIXES=(
+    r"^(?:o que e|oque e|o que significa|qual e o significado de|"
+    r"qual o significado de|qual e o conceito de|qual o conceito de|"
+    r"defina|explique|me explique|fale sobre|"
+    r"como funciona|como se calcula|quais sao os criterios de|"
+    r"quais sao os indicadores de|o que sao)\s+",
+)
+QUESTION_STOPWORDS={"o","a","os","as","um","uma","que","qual","quais","como",
+                    "de","da","do","das","dos","e","em","no","na","nos","nas",
+                    "para","por","sobre","com","se","ser","sao","isso","esse",
+                    "essa","mais","me","diga","voce","pode","explicar","conceito"}
+
+def _focus_question(question):
+    """Pesquisa o assunto real, não palavras vazias como 'o que é'."""
+    normalized=_normalized(question)
+    focused=normalized
+    for pattern in QUESTION_PREFIXES:
+        focused=re.sub(pattern,"",focused,count=1)
+    focused=re.sub(r"^(?:um|uma|a|o|da|de|do)\s+","",focused)
+    if not focused:
+        focused=normalized
+    tokens=[x for x in focused.split() if x not in QUESTION_STOPWORDS]
+    # Para perguntas muito longas, mantenha apenas termos informativos.
+    return " ".join(tokens[:12]) or focused
+
+
+def ask_question(payload):
+    """Perguntas livres aos PDFs do projeto, somente com evidências rastreáveis.
+
+    Resposta da IA local é opcional e sempre explicitamente identificada.
+    Na ausência de modelo, exibe o trecho real do PDF, sem fingir síntese.
+    """
+    if not isinstance(payload,dict):
+        raise ValueError("Pergunta inválida")
+    pid=payload.get("project_id")
+    projects.get(pid)
+    question=payload.get("question")
+    if not isinstance(question,str) or not 3<=len(question.strip())<=240:
+        raise ValueError("Escreva uma pergunta de 3 a 240 caracteres")
+    question=question.strip()
+    focus=_focus_question(question)
+    suggestion=None
+    # A grafia PAPAG é uma troca comum de letra quando se pretende CAPAG.
+    # A interface informa explicitamente a aproximação feita.
+    if re.search(r"\bpapag\b",focus):
+        focus=re.sub(r"\bpapag\b","capag",focus)
+        suggestion="PAPAG foi interpretado como CAPAG. Confirme se era esse o termo."
+    variants=_queries(focus)
+    # Primeiramente procura o conceito exato e seus sinônimos; evita consultas
+    # genéricas com 'qual', 'é', 'o que' mascarando resultados irrelevantes.
+    concept=variants[0] if variants else focus
+    status=memory_status(pid)
+    if not status["indexed_documents"]:
+        return {"project_id":pid,"question":question,"subject":focus,
+                "answer":None,"answer_type":"not_indexed",
+                "evidence":[],"suggestion":suggestion,
+                "indexed_documents":0,"ai_enabled":False,
+                "message":"Ainda não há PDFs com texto indexado. Use 'Ler PDFs e incorporar conhecimento'.",
+                "review_required":True}
+    collected=[]
+    seen=set()
+    for variant in list(dict.fromkeys([concept,focus]+variants)):
+        if not variant:
+            continue
+        matches=library.query_concepts(pid,variant,limit=8)["matches"]
+        for item in matches:
+            key=(item["document_id"],item["page"],item["excerpt"][:100])
+            if key in seen:
+                continue
+            seen.add(key)
+            collected.append(item)
+            if len(collected)>=5:
+                break
+        if len(collected)>=5:
+            break
+    if not collected:
+        return {"project_id":pid,"question":question,"subject":focus,
+                "answer":None,"answer_type":"not_found","evidence":[],
+                "suggestion":suggestion,
+                "indexed_documents":status["indexed_documents"],"ai_enabled":False,
+                "message":"Não encontrei trechos suficientes sobre este assunto nos PDFs indexados.",
+                "review_required":True}
+    # A biblioteca já implementa interpretação opcional por Ollama local.
+    # O termo focal é usado para impedir que conectivos da pergunta poluam o RAG.
+    generated=library.interpret_for_model({"project_id":pid,"question":concept})
+    ai_text=(generated.get("interpretation") or {}).get("explicacao","")
+    answer_type="ai_local" if generated.get("ai_enabled") and ai_text else "excerpt"
+    return {"project_id":pid,"question":question,"subject":focus,
+            "answer":ai_text if answer_type=="ai_local" else collected[0]["excerpt"],
+            "answer_type":answer_type,"evidence":collected,
+            "suggestion":suggestion,
+            "indexed_documents":status["indexed_documents"],
+            "ai_enabled":answer_type=="ai_local",
+            "message":("Resposta interpretada pela IA local com base nas evidências."
+                       if answer_type=="ai_local" else
+                       "Trecho encontrado no PDF. Sem IA local configurada, não há síntese automática."),
+            "review_required":True}
