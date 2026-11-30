@@ -108,6 +108,49 @@ export default function KnowledgeLibrary({
    <p className="hint" style={{margin:0}}>Os documentos excluídos não entram na memória ativa.
     As interpretações e fórmulas ainda exigem validação.</p>
   </div>}
+  {!!memory?.indexed_documents&&<div style={{display:"grid",gap:10,border:"1px solid #dce5ef",
+   borderRadius:9,padding:13}}>
+   <strong>Dicionário semântico do negócio — conceitos, não apenas palavras</strong>
+   <p className="hint" style={{margin:0}}>Uma IA local pode interpretar os PDFs indexados
+    e produzir definições fundamentadas. Cada definição fica guardada no projeto como
+    rascunho, com documento e página, até você conferir e aprovar. A Modelagem só utiliza
+    definições aprovadas e com fonte ainda válida.</p>
+   <div className="hint">{memory.semantic_catalog?.approved||0} conceito(s) aprovado(s) ·
+    {" "+(memory.semantic_catalog?.drafts||0)} rascunho(s) para revisão</div>
+   <div className="actions">
+    <button type="button" disabled={busy} onClick={()=>execute(async()=>{
+     const result=await libraryApi(api+"/index-knowledge",{
+      project_id:id,learn_semantics:true,max_concepts:3});
+     setNotice(result.message+(result.created?.length?" Novos rascunhos: "+
+      result.created.join(", ")+".":"")+(result.failed?.length?
+      " Pendências: "+result.failed.map(x=>x.concept+": "+x.reason).join("; "):""));
+    })}>{busy?"Interpretando…":"Extrair conceitos dos PDFs com IA local"}</button>
+   </div>
+   {(memory.semantic_catalog?.concepts||[]).map(entry=>
+    <div key={entry.concept} style={{border:"1px solid #dce5ef",borderRadius:8,
+     padding:11,display:"grid",gap:6}}>
+     <strong>{entry.title} · {entry.usable_for_modeling?"Conceito aprovado":
+      entry.status==="draft"?"Rascunho de IA — revisão necessária":"Fonte indisponível"}</strong>
+     <p style={{margin:0}}>{entry.definition}</p>
+     <div className="hint">Fontes: {(entry.evidence||[]).map(x=>x.title+
+      ", página "+x.page).join("; ")}. Vigência e fórmulas exigem conferência.</div>
+     {entry.status==="draft"&&entry.source_current&&
+      <button disabled={busy} type="button" onClick={()=>{
+       if(!window.confirm("Você conferiu o conceito e a(s) fonte(s) original(is) de "+
+         entry.title+"? Aprovar para reutilização na Modelagem?"))return;
+       execute(async()=>{
+        const result=await libraryApi(api+"/index-knowledge",{
+         project_id:id,approve_concept:entry.concept,confirmed:true});
+        setNotice(result.approved?"Conceito aprovado e persistido: "+entry.title:
+          "Aprovação não concluída.");
+       });
+      }}>Aprovar conceito após conferência</button>}
+    </div>)}
+   <p className="hint" style={{margin:0}}>Sem um modelo Ollama local configurado,
+    esta ação informa a ausência de IA; não afirma que houve aprendizagem. Os
+    reconhecimentos de identificadores e medidas na Modelagem são hipóteses técnicas
+    separadas das definições aprovadas.</p>
+  </div>}
   <details>
    <summary>Gerenciar documentos, leitura e indexação (opcional)</summary>
    <div style={{display:"grid",gap:12,paddingTop:10}}>
