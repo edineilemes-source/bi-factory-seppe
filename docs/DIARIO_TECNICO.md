@@ -391,3 +391,8 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Nova branch remota `feat/ponte-fonte-unica-codespaces-bi-20261130`: agente V2 restrito + instalador único + testes + CI + protocolo. Nenhum patch foi aplicado ao checkout local; sem migrações, deploy ou conexão com banco/IA paga.
 - Evidência de teste: GitHub Actions `46525936195` SUCCESS para agente/bootstrap/contratos offline no SHA `424ed6cad32af045eaf0f6be8dad4e20c7aa72c7`; nenhum teste real do agente residente ainda.
 - Pendente: bootstrap único no terminal pelo usuário, Issue DIAGNOSTICO processada, persistência após pausa/rebuild e preview isolado. Não declarar `HOMOLOGADO` nem `ATIVO` até esses gates.
+
+### 2026-11-30 — Bootstrap real e retorno autônomo do agente V2
+- Usuário confirmou bootstrap no Codespaces. Consulta direta ao GitHub demonstrou Issue #28 fechada com DIAGNOSTICO e HTTP 200 em 8505/8506, branch local `teste/cadastro-filtros-20261113` com modificações mantidas.
+- Em seguida ChatGPT abriu Issue #29 VALIDAR basic para commit `96cb8687086ec24b2d0a5745cdcf916e1b96fc08`, recebendo SUCCESS / PYTHON_SYNTAX do agente em snapshot isolado. Não houve cópia de logs pelo usuário.
+- A automação de coordenação via Issues está comprovada para DIAGNOSTICO e VALIDAR basic. Preview de versão remota e outras validações ainda precisam ser homologadas.
