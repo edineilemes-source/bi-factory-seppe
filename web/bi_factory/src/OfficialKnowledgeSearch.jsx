@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import KnowledgeLibrary from "./KnowledgeLibrary.jsx";
+import KnowledgeQuestions from "./KnowledgeQuestions.jsx";
 
 /* Uma pesquisa, fontes opcionais, seleção direta dos documentos e biblioteca.
  * Nunca promete cobertura universal nem mistura notícias com atos normativos.
@@ -159,6 +160,7 @@ export default function OfficialKnowledgeSearch({project}){
    A pesquisa prioriza leis, portarias e resoluções. Depois, marque o que deseja guardar.</p>
   {error&&<p role="alert" style={{color:"#a32a2a"}}>{error}</p>}
   {notice&&<p role="status">{notice}</p>}
+  <KnowledgeQuestions projectId={id}/>
   <div className="catalogForm" style={{display:"grid",gap:12}}>
    <label>Tema ou número da norma
     <input autoFocus value={topic} list="conhecimento-temas" onChange={e=>{
