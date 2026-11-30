@@ -112,6 +112,39 @@ except Exception as exc:
     raise SystemExit("ERRO: modelo disponível, mas geração JSON falhou: "+str(exc)[:160])
 PY
 
+# Local compatibility patch: extended CPU timeout and disable optional thinking.
+# Does not overwrite any other library customization.
+LIBRARY="$ROOT/scripts/bi_knowledge_library.py"
+if [[ -f "$LIBRARY" && ! -L "$LIBRARY" ]]; then
+  mkdir -p "$BACKUP"
+  cp -p "$LIBRARY" "$BACKUP/bi_knowledge_library.py"
+  python3 - "$LIBRARY" <<'PY'
+from pathlib import Path
+import os,sys,tempfile
+p=Path(sys.argv[1]); data=p.read_text()
+legacy='"model":model,"stream":False,"format":"json",\n        "options":{"temperature":0.1,"num_predict":450}'
+updated='"model":model,"stream":False,"format":"json","think":False,\n        "options":{"temperature":0.1,"num_predict":350,"num_ctx":4096}'
+edits=[]
+if legacy in data:
+    data=data.replace(legacy,updated,1)
+    edits.append("JSON/Ollama CPU")
+old_timeout="with urlopen(request,timeout=20) as response:"
+if old_timeout in data:
+    data=data.replace(old_timeout,"with urlopen(request,timeout=100) as response:",1)
+    edits.append("tempo de resposta CPU")
+if not edits:
+    print("INFO: integração do Ollama na biblioteca mantida sem alterações.")
+else:
+    compile(data,str(p),"exec")
+    fd,tmp=tempfile.mkstemp(prefix=".ollama-lib-",dir=p.parent)
+    with os.fdopen(fd,"w") as output:
+        output.write(data);output.flush();os.fsync(output.fileno())
+    os.chmod(tmp,p.stat().st_mode & 0o777)
+    os.replace(tmp,p)
+    print("OK: biblioteca atualizada de forma pontual: "+", ".join(edits))
+PY
+fi
+
 # Persist configuration in .git (not committed) and patch only the starter.
 mkdir -p "$BACKUP"
 [[ ! -f "$CONF" ]] || cp -p "$CONF" "$BACKUP/bi-factory-ollama.env"
