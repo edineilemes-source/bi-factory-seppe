@@ -401,3 +401,11 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - O agente V2 respondeu automaticamente à Issue https://github.com/edineilemes-source/bi-factory-seppe/issues/30 com `SUCCESS`, para o SHA `96cb8687086ec24b2d0a5745cdcf916e1b96fc08`.
 - Etapas: `PYTHON_SYNTAX`, `TEST_KNOWLEDGE_FEDERATED`, `TEST_KNOWLEDGE_MEMORY`. Snapshot temporário removido; checkout e dados preservados.
 - Comprova execução de testes offline da camada Conhecimento a partir do SHA remoto; não comprova execução de Ollama, API Conhecimento em ambiente real, preview isolado nem teste visual do editor.
+
+
+### 2026-11-30 — Teste vivo Bridge UI e implementação PREVIEW sem dados reais
+- GitHub Issue #31 [BI-BRIDGE] VALIDAR profile ui foi criada diretamente via conector GitHub para SHA 115ca1f45bf51724cbf3cb74ead9d7096650c441; agente residente respondeu SUCCESS, com PYTHON_SYNTAX,NPM_CI,VITE_BUILD em snapshot temporário, checkout e dados originais preservados. Fonte https://github.com/edineilemes-source/bi-factory-seppe/issues/31
+- Verificada a configuração original Vite proxy /api para porta 8505: risco inaceitável de executar preview nessa configuração. Por isso criado servidor independente e restrito em 8520, servindo apenas dist compilado e endpoints /api artificiais, negando toda escrita com HTTP 403, sem proxy, sem storage e com banner de alerta, duração máxima 30 min.
+- Agente novo reconhece [BI-BRIDGE] PREVIEW com JSON branch/commit/profile ui, SHA validado e npm ci/build em cópia isolada; não altera 8505, 8506 ou checkout. O bootstrap atualizado instala preview_server.py junto ao agent.py em .git e reinicia exclusivamente o agente antigo com PID/cwd/cmdline verificados.
+- Testes do preview executaram HTTP real loopback: saúde, banner, dados sintéticos, recursos estáticos, bloqueio de POST/PATCH/PUT/DELETE, arquivos privados não servidos e restrições de path; GitHub CI voltou SUCCESS após correção dos testes.
+- Pendente: atualizar bootstrap no Codespaces e receber comentário PREVIEW_READY de uma Issue PREVIEW, depois abrir URL privado da porta 8520 e homologar visualmente; não afirmar preview instalado antes disso.
