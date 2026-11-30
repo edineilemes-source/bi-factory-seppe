@@ -29,6 +29,7 @@ UPDATES=(
 ADDS=(
     "scripts/bi_knowledge_memory.py",
     "scripts/test_knowledge_memory.py",
+    "scripts/test_instalar_memoria_conhecimento.py",
     "scripts/instalar_memoria_conhecimento.py",
 )
 
@@ -119,6 +120,7 @@ def main():
              "scripts/bi_knowledge_library.py","scripts/bi_knowledge_memory.py",
              "scripts/serve_bi_factory_api.py","scripts/instalar_memoria_conhecimento.py")
         test(sys.executable,"scripts/test_knowledge_memory.py")
+        test(sys.executable,"scripts/test_instalar_memoria_conhecimento.py")
         test(sys.executable,"scripts/test_knowledge_library.py")
         web=ROOT/"web"/"bi_factory"
         if not (web/"node_modules"/".bin"/"vite").exists():
