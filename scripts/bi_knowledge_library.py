@@ -315,14 +315,14 @@ def interpret_for_model(payload):
             "'formula_sugerida' (somente se houver fórmula explícita), "
             "'referencias' (números das fontes usadas) e 'lacunas'. "
             "Tudo será revisão pendente, não definição aprovada.")
-    body=json.dumps({"model":model,"stream":False,"format":"json",
-        "options":{"temperature":0.1,"num_predict":450},
+    body=json.dumps({"model":model,"stream":False,"format":"json","think":False,
+        "options":{"temperature":0.1,"num_predict":350,"num_ctx":4096},
         "prompt":system+"\nPergunta: "+question[:160]+"\nEvidências:\n"+"\n\n".join(snippets)},ensure_ascii=False).encode()
     try:
         request=Request(url.rstrip("/")+"/api/generate",data=body,
                         method="POST",headers={"Content-Type":"application/json"})
         from urllib.request import urlopen
-        with urlopen(request,timeout=20) as response:
+        with urlopen(request,timeout=100) as response:
             parsed_response=json.loads(response.read(120_000))
         parsed_json=json.loads(parsed_response.get("response","{}"))
         if not isinstance(parsed_json,dict):raise ValueError("Resposta IA inesperada")
