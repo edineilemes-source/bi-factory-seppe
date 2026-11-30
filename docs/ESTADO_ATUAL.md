@@ -375,3 +375,8 @@ Tentativa real da instalação Ollama não completou: inicializador oficial info
 - **Não executado:** bootstrap em Codespaces, Issue real processada, preview isolado de SHA, integração com customizações locais, testes de banco/PDFs e rebuild do devcontainer. Nenhum produto, layout, pasta, PDF ou dado operacional foi modificado por esta entrega GitHub.
 - Próximo gate: ativação única por operador, DIAGNOSTICO com retorno real e posterior expansão para PREVIEW isolado sem apontar ao storage/API reais.
 - Protocolo detalhado: `docs/PROTOCOLO_GITHUB_CODESPACES_FONTE_UNICA.md`. O estado local `teste/cadastro-filtros-20261113` continua divergente/desconhecido até diagnóstico efetivo.
+
+## 2026-11-30 — Ponte V2 ativada no Codespaces (evidência por Issues)
+- Issue #28 `[BI-BRIDGE] DIAGNOSTICO`: agente recebeu, respondeu e encerrou; `branch_local=teste/cadastro-filtros-20261113`; `checkout_modificado=sim`; portas 8505 e 8506 retornaram HTTP 200. Fonte: https://github.com/edineilemes-source/bi-factory-seppe/issues/28
+- Issue #29 `[BI-BRIDGE] VALIDAR`: resultado `SUCCESS` para SHA `96cb8687086ec24b2d0a5745cdcf916e1b96fc08` e perfil `basic`, teste `PYTHON_SYNTAX` em snapshot; checkout/dados preservados. Fonte: https://github.com/edineilemes-source/bi-factory-seppe/issues/29
+- Status revisado: **PONTE V2 ATIVA PARA DIAGNOSTICO E VALIDAR BASIC**. Ainda sem comprovação de perfil `knowledge/ui`, preview isolado do SHA remoto ou integração visual de novo código com dados reais. Não afirmar homologação completa do BI Factory.
