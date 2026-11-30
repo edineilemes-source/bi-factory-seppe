@@ -10,6 +10,7 @@ from collections import Counter
 import hashlib
 from pathlib import Path
 import subprocess
+import tempfile
 
 ROOT = Path("/workspaces/bi-factory-seppe")
 
@@ -87,10 +88,69 @@ def audit(base: Path,remote: Path,local: Path) -> dict:
     safe_add=[p for p,s in statuses.items() if s in ("REMOTO_APENAS","REMOTO_NOVO")]
     local_only=[p for p,s in statuses.items() if s in ("LOCAL_APENAS","LOCAL_NOVO")]
     removed=[p for p,s in statuses.items() if s=="REMOTO_REMOVEU"]
-    return {"counts":counts,"total":len(statuses),
+    return {"statuses":statuses,"counts":counts,"total":len(statuses),
             "conflicts":conflicts,"safe_candidates":safe_add,
             "local_only":local_only,"remote_deletions":removed,
             "ready":len(conflicts)==0 and not removed}
+
+def simulate_three_way_merges(base: Path, remote: Path, local: Path, summary: dict) -> dict:
+    """Executa git merge-file em cópias temporárias; não aplica nada ao checkout.
+
+    A saída mesclada nunca é publicada, apenas contagem e nomes de código.
+    Uma mescla textual limpa não comprova equivalência funcional.
+    """
+    clean=[]
+    manual=[]
+    blocked=[]
+    for name in summary["conflicts"]:
+        status=summary["statuses"][name]
+        if status not in ("CONFLITO_DUAS_PONTAS","CONFLITO_NOVOS"):
+            blocked.append(name)
+            continue
+        if not selected(name) or name.endswith(".png"):
+            blocked.append(name)
+            continue
+        original=[]
+        permitted=True
+        for root in (local,base,remote):
+            item=root/name
+            try:
+                resolved=item.resolve()
+                if not resolved.is_relative_to(root.resolve()) or item.is_symlink():
+                    permitted=False
+                    break
+                data=item.read_bytes() if item.is_file() else b""
+                if len(data)>2_000_000 or b"\0" in data:
+                    permitted=False
+                    break
+                original.append(data)
+            except (OSError,ValueError):
+                permitted=False
+                break
+        if not permitted:
+            blocked.append(name)
+            continue
+        with tempfile.TemporaryDirectory(prefix="bi-bridge-merge-dryrun-") as temp:
+            files=[]
+            for filename,data in zip(("local","base","remote"),original):
+                dest=Path(temp)/filename
+                dest.write_bytes(data)
+                files.append(str(dest))
+            try:
+                process=subprocess.run(
+                    ["git","merge-file","-p","--diff3",*files],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=20, check=False)
+            except (OSError,subprocess.TimeoutExpired):
+                blocked.append(name)
+                continue
+        if process.returncode==0:
+            clean.append(name)
+        elif 0<process.returncode<128:
+            manual.append(name)
+        else:
+            blocked.append(name)
+    return {"textual_clean":clean,"manual_conflict":manual,"blocked":blocked}
 
 def public_report(summary: dict, sha: str, base_sha: str, local_branch: str) -> str:
     # Never output file contents, diffs, tokens, environment or storage names.
@@ -98,6 +158,20 @@ def public_report(summary: dict, sha: str, base_sha: str, local_branch: str) -> 
         data=summary[group]
         return ", ".join(data[:limit]) + (" (+mais)" if len(data)>limit else "") or "-"
     counts=summary["counts"]
+    simulation=summary.get("merge_simulation")
+    extra=""
+    if simulation is not None:
+        extra=("\nSIMULACAO_MERGE_3VIAS: mesclas_textuais_limpas=" +
+               str(len(simulation["textual_clean"])) +
+               " | ainda_conflitantes=" + str(len(simulation["manual_conflict"])) +
+               " | bloqueados=" + str(len(simulation["blocked"])) +
+               "\nMESCLA_TEXTUAL_LIMPA_REQUER_TESTES: " +
+               (", ".join(simulation["textual_clean"][:12]) or "-") +
+               "\nMESCLA_MANUAL_NECESSARIA: " +
+               (", ".join(simulation["manual_conflict"][:12]) or "-") +
+               "\nMESCLA_BLOQUEADA: " +
+               (", ".join(simulation["blocked"][:12]) or "-") +
+               "\nATENCAO: mescla textual limpa nao significa homologacao funcional.")
     return (
         "CONCILIACAO_" + ("SEM_CONFLITOS" if summary["ready"] else "REQUER_REVISAO") +
         " | sha=" + sha + " | ancestral=" + base_sha +
@@ -113,6 +187,7 @@ def public_report(summary: dict, sha: str, base_sha: str, local_branch: str) -> 
         "\nPERSONALIZACOES_PRESERVAR: " + sample("local_only") +
         "\nCONFLITOS_NAO_SOBRESCREVER: " + sample("conflicts") +
         "\nREMOCOES_NAO_EXECUTAR: " + sample("remote_deletions") +
+        extra +
         "\nSOMENTE_LEITURA | checkout/API/storage preservados | "
         "nenhuma promocao para 8506 foi executada."
     )
