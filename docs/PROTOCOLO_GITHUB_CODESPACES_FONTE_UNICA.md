@@ -10,42 +10,42 @@ Eliminar o ciclo repetido "ChatGPT gera comando → usuário copia/cola → term
 
 ## Fontes de verdade e prioridades
 1. GitHub remoto: código e testes versionados, SHA dos commits, relatórios, especificações.
-2. Codespaces: ambiente real, arquivos locais e dados de projetos; **não** presumir que corresponde ao GitHub. Preservar branch local \`teste/cadastro-filtros-20261113\`, alterações não enviadas, telas personalizadas e storage.
-3. As bases \`storage/information_products\`, \`storage/reports\`, PDFs, gráficos, metadados, projetos e banco não são configuradas para serem copiadas automaticamente para snapshots.
-4. Scripts antigos \`bi_factory_github_agent.py\` e \`bi_factory_patch_agent.py\` continuam inalterados. V2 não utiliza o aplicador restrito ao arquivo \`main.jsx\`.
+2. Codespaces: ambiente real, arquivos locais e dados de projetos; **não** presumir que corresponde ao GitHub. Preservar branch local `teste/cadastro-filtros-20261113`, alterações não enviadas, telas personalizadas e storage.
+3. As bases `storage/information_products`, `storage/reports`, PDFs, gráficos, metadados, projetos e banco não são configuradas para serem copiadas automaticamente para snapshots.
+4. Scripts antigos `bi_factory_github_agent.py` e `bi_factory_patch_agent.py` continuam inalterados. V2 não utiliza o aplicador restrito ao arquivo `main.jsx`.
 
 ## Operações permitidas pelo agente V2
 - Issue **[BI-BRIDGE] DIAGNOSTICO**: sem body obrigatório; lê branch local, existência de alterações e HTTP das portas 8505 e 8506. Não lista segredos, não grava.
 - Issue **[BI-BRIDGE] VALIDAR**: body JSON restrito, exemplo:
-  \`\`\`json
+  ```json
   {"branch":"feat/conhecimento-busca-multifontes-simples-20261125","commit":"<SHA COMPLETO DE 40 CARACTERES>","profile":"knowledge"}
-  \`\`\`
-  Consulta a branch remota; verifica que o commit pertence a ela; cria um \`git archive\` em diretório temporário isolado e roda perfil fixo:
-  - \`basic\`: verificação de sintaxe dos dois módulos Python básicos;
-  - \`knowledge\`: basic + testes offline de pesquisas federadas e memória;
-  - \`ui\`: basic + npm ci (sem lifecycle scripts) + build Vite;
-  - \`full\`: todos.
+  ```
+  Consulta a branch remota; verifica que o commit pertence a ela; cria um `git archive` em diretório temporário isolado e roda perfil fixo:
+  - `basic`: verificação de sintaxe dos dois módulos Python básicos;
+  - `knowledge`: basic + testes offline de pesquisas federadas e memória;
+  - `ui`: basic + npm ci (sem lifecycle scripts) + build Vite;
+  - `full`: todos.
 - Issue **[BI-BRIDGE] ABRIR**: usa inicializador atual da aplicação 8505/8506, sem matar serviços saudáveis. Não instala automaticamente código da branch testada no checkout.
 
-Autorização: autor da Issue deve ser \`edineilemes-source\`; somente títulos e perfis fixos; nenhum comando shell fornecido via Issue; somente branches de trabalho \`feat/*\`, \`fix/*\`, \`homolog/*\`, \`test/*\` ou \`codespace-working\`. \`main\` é excluída. Não executar migrações, imports, alterações de storage, instalação de IA, chamada paga, push ou deploy pela ponte.
+Autorização: autor da Issue deve ser `edineilemes-source`; somente títulos e perfis fixos; nenhum comando shell fornecido via Issue; somente branches de trabalho `feat/*`, `fix/*`, `homolog/*`, `test/*` ou `codespace-working`. `main` é excluída. Não executar migrações, imports, alterações de storage, instalação de IA, chamada paga, push ou deploy pela ponte.
 
 ## Bootstrap único, quando o usuário desejar ativar
 O conector GitHub não tem terminal interativo no Codespaces. O agente V1 atual não possui ação autorizada para instalar a V2. **Assim, a ativação inicial exige uma única execução no terminal do Codespaces**:
 
-\`\`\`bash
+```bash
 cd /workspaces/bi-factory-seppe && \
 git fetch origin feat/ponte-fonte-unica-codespaces-bi-20261130 && \
 git show FETCH_HEAD:scripts/bi_factory_bridge_bootstrap.py | python3 -
-\`\`\`
+```
 
 O bootstrap:
-- exige \`gh\` instalado/autenticado e confirma que \`FETCH_HEAD\` corresponde à branch aprovada;
-- instala \`agent.py\` na pasta \`.git/bi-factory-bridge-v2/\` (não altera arquivos rastreados);
-- registra um hook delimitado em \`~/.bashrc\` para recuperar o agente ao abrir terminal;
-- solicita inicialização independente via \`setsid\`; apenas uma instância continua ativa devido ao \`flock\` de \`.git\`;
-- não altera \`main.jsx\`, \`serve_bi_factory_api.py\`, componentes personalizados, dados ou devcontainer.
+- exige `gh` instalado/autenticado e confirma que `FETCH_HEAD` corresponde à branch aprovada;
+- instala `agent.py` na pasta `.git/bi-factory-bridge-v2/` (não altera arquivos rastreados);
+- registra um hook delimitado em `~/.bashrc` para recuperar o agente ao abrir terminal;
+- solicita inicialização independente via `setsid`; apenas uma instância continua ativa devido ao `flock` de `.git`;
+- não altera `main.jsx`, `serve_bi_factory_api.py`, componentes personalizados, dados ou devcontainer.
 
-**Limitação:** inicialização no bootstrap não demonstra saúde do agente; comprovar por Issue de diagnóstico e comentário correspondente. A recuperação via \`~/.bashrc\` ocorre ao abrir terminal, não acorda Codespace desligado; reinício autônomo após rebuild completo de devcontainer ainda não está homologado.
+**Limitação:** inicialização no bootstrap não demonstra saúde do agente; comprovar por Issue de diagnóstico e comentário correspondente. A recuperação via `~/.bashrc` ocorre ao abrir terminal, não acorda Codespace desligado; reinício autônomo após rebuild completo de devcontainer ainda não está homologado.
 
 ## Ciclo de trabalho futuro
 1. Usuário descreve a alteração no chat.
@@ -54,16 +54,16 @@ O bootstrap:
 4. ChatGPT cria Issue [BI-BRIDGE] VALIDAR com SHA completo; agente executa snapshot e registra SUCCESS/BLOCKED.
 5. ChatGPT lê a Issue e corrige novo SHA se necessário, sem pedir Ctrl+C/Ctrl+V de logs.
 6. A abertura da aplicação no checkout local é independente da validação do SHA remoto. **Não chamar de homologado visualmente** até que a versão efetiva do BI seja conferida no navegador com dados e layouts reais.
-7. Alterações conflitantes com o checkout local precisam de integração revisada e backup; nunca fazer \`git reset\`, \`checkout\`, \`merge\` ou aplicar patch automaticamente.
+7. Alterações conflitantes com o checkout local precisam de integração revisada e backup; nunca fazer `git reset`, `checkout`, `merge` ou aplicar patch automaticamente.
 
 ## Gate ainda pendente para paridade completa com UpPulse
 - Confirmar conexão real por Issue após bootstrap.
-- Implantar \`PREVIEW\` de SHA remoto em porta isolada com armazenamento sintético, sem apontar proxies ou escritas para API 8505 real. Somente depois homologar o editor e a biblioteca com navegador.
+- Implantar `PREVIEW` de SHA remoto em porta isolada com armazenamento sintético, sem apontar proxies ou escritas para API 8505 real. Somente depois homologar o editor e a biblioteca com navegador.
 - Resolver as customizações locais com processo de reconciliação que não apague trabalho anterior.
 - Validar reativação após pausa e reconstrução de devcontainer; não presumir que hook do terminal seja autostart completo.
 - Tornar o perfil de validação configurável por **tipos fixos de missão**, não por comandos arbitrários.
 
 ## Evidências e status
-Testes offline de allowlist: \`scripts/test_bi_factory_snapshot_agent.py\`. Workflow: \`.github/workflows/bi-bridge-v2.yml\`. Registros de operação: comentários das Issues [BI-BRIDGE]. Erros/saídas extensas permanecem locais em \`/tmp/bi-factory-bridge-v2\` e **não são publicados em Issue pública**. Não interpretar \`SUCCESS\` de basic como homologação do sistema.
+Testes offline de allowlist: `scripts/test_bi_factory_snapshot_agent.py`. Workflow: `.github/workflows/bi-bridge-v2.yml`. Registros de operação: comentários das Issues [BI-BRIDGE]. Erros/saídas extensas permanecem locais em `/tmp/bi-factory-bridge-v2` e **não são publicados em Issue pública**. Não interpretar `SUCCESS` de basic como homologação do sistema.
 
 **Status de entrega:** código de infraestrutura versionado; não houve alteração no Codespaces nem no banco, nem deploy. Ativação e testes reais pendentes.
