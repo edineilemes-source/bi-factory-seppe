@@ -150,7 +150,7 @@ def run(dist: Path, port: int, issue: int, sha: str, ttl: int = TTL_SECONDS):
         server.server_close()
         timer.cancel()
         # É seguro eliminar apenas o snapshot criado dentro da pasta permitida.
-        snap = dist.parent
+        snap = dist.parents[3]  # issue-ID-.../snapshot/web/bi_factory/dist
         if snap.parent == base and snap.name.startswith("issue-"):
             shutil.rmtree(snap, ignore_errors=True)
 
