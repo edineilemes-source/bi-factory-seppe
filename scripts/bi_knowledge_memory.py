@@ -12,6 +12,7 @@ import unicodedata
 
 import bi_factory_projects as projects
 import bi_knowledge_library as library
+import bi_business_semantics as business_semantics
 
 MAX_PER_RUN = 30
 MAX_TERMS = 30
@@ -180,6 +181,7 @@ def resolve_context(payload):
         result.append({
             "field": term, "search_terms": variants,
             "matches": matches, "has_context": bool(matches),
+            "semantic_suggestion": business_semantics.classify_field(term),
             "status": ("evidência localizada; interpretação não homologada"
                        if matches else "sem evidência documental suficiente"),
         })
