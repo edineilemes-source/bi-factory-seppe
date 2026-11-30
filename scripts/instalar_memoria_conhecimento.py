@@ -20,16 +20,19 @@ import urllib.request
 
 ROOT=Path("/workspaces/bi-factory-seppe")
 BASE="a82c6222bfe45abea2f630c963ca8b92875ebeb2"
+PREVIOUS_MEMORY="4cd8f33e6205f877dec01df08ea34a1daf3c1eaf"
 TARGET="origin/feat/conhecimento-busca-multifontes-simples-20261125"
 UPDATES=(
     "scripts/serve_bi_factory_api.py",
     "web/bi_factory/src/KnowledgeLibrary.jsx",
     "web/bi_factory/src/ModelKnowledgeContext.jsx",
+    "web/bi_factory/src/OfficialKnowledgeSearch.jsx",
 )
 ADDS=(
     "scripts/bi_knowledge_memory.py",
     "scripts/test_knowledge_memory.py",
     "scripts/test_instalar_memoria_conhecimento.py",
+    "web/bi_factory/src/KnowledgeQuestions.jsx",
     "scripts/instalar_memoria_conhecimento.py",
 )
 
@@ -45,6 +48,13 @@ def prepare(path,local,old,target):
         return target
     if local is None:
         raise RuntimeError("Arquivo existente não encontrado: "+path)
+    # Aceita a instalação anterior da Memória, sem tratar como personalização
+    # as modificações legítimas feitas no módulo e na API pela etapa anterior.
+    try:
+        if local==remote(PREVIOUS_MEMORY,path):
+            return target
+    except RuntimeError:
+        pass
     with tempfile.TemporaryDirectory(prefix="bi-memory-merge-") as t:
         names=[Path(t)/str(i) for i in range(3)]
         for dst,data in zip(names,(local,old,target)):
@@ -89,11 +99,18 @@ def main():
         elif local is None or local==target:
             new=target
         elif name=="scripts/instalar_memoria_conhecimento.py":
-            # Código atual é executado por stdin. A cópia local é atualizada
-            # também, com backup e rollback caso os testes falhem.
+            # A cópia do próprio instalador deve ser atualizada, pois os
+            # testes locais importam este arquivo durante a validação.
             new=target
         else:
-            raise RuntimeError("Novo arquivo local divergente e preservado: "+name)
+            try:
+                previous=remote(PREVIOUS_MEMORY,name)
+            except RuntimeError:
+                previous=None
+            if previous is not None and local==previous:
+                new=target
+            else:
+                raise RuntimeError("Novo arquivo local divergente e preservado: "+name)
         if new!=local:
             staged[name]=(local,new)
         print(("PREPARADO: " if new!=local else "JÁ INSTALADO: ")+name,flush=True)
@@ -167,7 +184,7 @@ def main():
         status=json.load(reply)
         if status.get("project_id")!=pid:
             raise RuntimeError("API de memória não responde no projeto esperado.")
-    print("OK: memória documental instalada. Abra 8506 > Conhecimento e acione 'Ler PDFs e incorporar conhecimento'.")
+    print("OK: memória e perguntas aos PDFs instaladas. Abra 8506 > Conhecimento.")
     print("Modelagem usa o índice automaticamente. PDF, lixeira, dados e editor 8507 preservados.")
 
 if __name__=="__main__":
