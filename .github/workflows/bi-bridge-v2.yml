@@ -29,5 +29,5 @@ jobs:
         run: python scripts/test_bi_factory_snapshot_agent.py -v
       - name: Preview isolado, sem acesso a dados reais
         run: python scripts/test_bi_factory_preview_server.py -v
-      - name: Conciliação segura: ancestral, local, remoto
+      - name: "Conciliação segura - ancestral, local, remoto"
         run: python scripts/test_bi_factory_reconcile.py -v
