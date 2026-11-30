@@ -22,15 +22,22 @@ export default function KnowledgeLibrary({
  const [query,setQuery]=useState("");
  const [matches,setMatches]=useState(null);
  const [lastRead,setLastRead]=useState(null);
+ const [memory,setMemory]=useState(null);
+ const [lastMemory,setLastMemory]=useState(null);
  const reload=async()=>{
-  const response=await libraryApi(api+"/library");
+  const [response,context]=await Promise.all([
+   libraryApi(api+"/library"),libraryApi(api+"/knowledge-memory")
+  ]);
   setDocuments(response.documents||[]);
+  setMemory(context);
   setSelected(old=>old.filter(value=>(response.documents||[]).some(d=>
    d.id===value&&!d.deleted_at&&d.type==="document")));
  };
  useEffect(()=>{if(!id)return;let active=true;
-  libraryApi(api+"/library").then(response=>{if(active){
+  Promise.all([libraryApi(api+"/library"),libraryApi(api+"/knowledge-memory")])
+  .then(([response,context])=>{if(active){
    setDocuments(response.documents||[]);
+   setMemory(context);
    setSelected([]);
   }}).catch(e=>{if(active)setError(e.message)});
   return()=>{active=false};
@@ -50,6 +57,8 @@ export default function KnowledgeLibrary({
   "Não é treinamento permanente de um modelo de IA; a Modelagem consulta esse índice do projeto.";
  return <section className="card" style={{padding:20,marginTop:16,display:"grid",gap:13}}>
   <h2 style={{margin:0}}>PDFs baixados no projeto ({pdfs.length})</h2>
+  {error&&<p role="alert" style={{color:"#b22"}}>{error}</p>}
+  {notice&&<p role="status">{notice}</p>}
   <p className="hint" style={{margin:0}}>Os arquivos listados aqui já foram armazenados no projeto. Clique em <strong>Abrir PDF</strong> para visualizá-los ou em <strong>Baixar PDF</strong> para salvar uma cópia no seu computador. Há {references.length} referência(s) sem PDF local e {removed.length} item(ns) na lixeira.</p>
   {pdfs.length>0&&<div style={{display:"grid",gap:9}}>
    {pdfs.map(doc=><div key={doc.id} style={{display:"grid",gap:6,padding:13,border:"1px solid #bedbc7",borderRadius:9}}>
@@ -71,12 +80,38 @@ export default function KnowledgeLibrary({
     </button>
    </div>}
   </div>}
+  {pdfs.length>0&&<div style={{display:"grid",gap:8,border:"1px solid #dce5ef",borderRadius:9,padding:13}}>
+   <strong>Memória de conhecimento do projeto</strong>
+   <p className="hint" style={{margin:0}}>Leia os PDFs já incorporados uma vez.
+    O sistema guardará os trechos e suas referências para consulta automática na Modelagem,
+    inclusive em outras sessões. É recuperação documental, não treinamento permanente da IA.</p>
+   {memory&&<div className="hint">{memory.indexed_documents} PDF(s) com texto indexado ·
+    {" "+memory.indexed_pages} página(s) recuperáveis ·
+    {" "+memory.pending_documents} aguardando leitura ·
+    {" "+memory.without_text} arquivo(s) sem texto extraível</div>}
+   <div className="actions">
+    <button type="button" disabled={busy||(!memory?.pending_documents)}
+     onClick={()=>execute(async()=>{
+      const result=await libraryApi(api+"/index-knowledge",{
+       project_id:id,max_files:30
+      });
+      setLastMemory(result);setMemory(result);
+      setNotice("Memória do projeto atualizada: "+result.indexed_documents+
+       " PDF(s) com texto, "+result.indexed_pages+" página(s) indexadas."+
+       (result.failed.length?" Falhas: "+result.failed.map(x=>x.title+": "+x.error).join("; "):"")+
+       (result.remaining?" Restam "+result.remaining+" arquivo(s); execute novamente.":""));
+     })}>{busy?"Lendo PDFs…":memory?.pending_documents?"Ler PDFs e incorporar conhecimento":"Memória documental atualizada"}</button>
+   </div>
+   {lastMemory?.newly_processed?.some(x=>x.truncated||x.status==="Requer OCR")&&
+    <p className="hint">Alguns arquivos não têm texto selecionável ou excedem o limite de páginas
+     da extração inicial. Essas limitações serão mostradas nos resultados da leitura.</p>}
+   <p className="hint" style={{margin:0}}>Os documentos excluídos não entram na memória ativa.
+    As interpretações e fórmulas ainda exigem validação.</p>
+  </div>}
   <details>
    <summary>Gerenciar documentos, leitura e indexação (opcional)</summary>
    <div style={{display:"grid",gap:12,paddingTop:10}}>
     <h3 style={{margin:"0"}}>Gerenciar acervo e leitura</h3>
-  {error&&<p role="alert" style={{color:"#b22"}}>{error}</p>}
-  {notice&&<p role="status">{notice}</p>}
   <div className="actions">
    <button type="button" disabled={busy} onClick={()=>execute(async()=>{})}>Atualizar biblioteca</button>
    <button type="button" disabled={busy||!pdfs.length}
