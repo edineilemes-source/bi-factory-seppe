@@ -89,3 +89,9 @@ Testes offline de allowlist: `scripts/test_bi_factory_snapshot_agent.py`. Workfl
 - É somente auditoria: não executa promoção, merge, patch nem alterações no checkout real. Conflitos/remoções não são tratados automaticamente.
 - Cópia residente instalada antes deste recurso precisa ser atualizada uma vez com o bootstrap de Ponte V2 já conhecido; então a Issue CONCILIAR pendente será processada.
 - Somente após evidência de conflitos e mudanças seguras pode ser preparada integração pontual em 8506, com backup e rollback, sem equiparar preview sintético à produção.
+
+## Segunda passagem de CONCILIAR: simulação de merge textual
+- Issue #35 comprovou 10 arquivos divergentes de 24, 2 novos no remoto e 12 iguais. Nenhum arquivo original foi alterado.
+- Uma nova versão de reconcile.py classifica se git merge-file -p --diff3 conseguiria mesclar cada conflito de código sem sobreposição ou se precisaria de integração manual. Usa três cópias temporárias, não escreve no checkout, não envia o texto mesclado à Issue e não analisa storage ou segredos.
+- A mensagem apresenta SIMULACAO_MERGE_3VIAS, MESCLA_TEXTUAL_LIMPA_REQUER_TESTES, MESCLA_MANUAL_NECESSARIA e MESCLA_BLOQUEADA. Mesmo resultado limpo não significa que a aplicação está homologada: faltam testes e tratamento de execução.
+- Repetir bootstrap da Ponte V2 apenas para substituir a cópia de código do agente e do reconciler dentro de .git/bi-factory-bridge-v2; então emitir nova Issue CONCILIAR (profile=full). Não reiniciar API 8505/React 8506.
