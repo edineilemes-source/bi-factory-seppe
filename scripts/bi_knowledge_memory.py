@@ -77,6 +77,7 @@ def memory_status(project_id):
         "without_text": len(empty),
         "indexed_pages": sum(indexed[x["id"]]["stats"].get("pages_with_text", 0)
                              for x in complete),
+        "semantic_catalog": business_semantics.list_catalog(project_id),
         "status": "ready" if complete else "empty",
         "note": ("Memória documental local do projeto. A Modelagem recupera "
                  "trechos dos PDFs com fonte e página; não é treinamento de IA."),
@@ -93,6 +94,12 @@ def index_project(payload):
         raise ValueError("Solicitação de memória documental inválida")
     pid = payload.get("project_id")
     projects.get(pid)
+    if payload.get("learn_semantics") is True:
+        return business_semantics.learn_concepts(payload)
+    if payload.get("approve_concept"):
+        return business_semantics.approve_concept({
+            "project_id":pid, "concept":payload["approve_concept"],
+            "confirmed":payload.get("confirmed")})
     maximum = payload.get("max_files", MAX_PER_RUN)
     if type(maximum) != int or not 1 <= maximum <= MAX_PER_RUN:
         raise ValueError("Limite de PDFs inválido (1 a 30)")
@@ -178,10 +185,12 @@ def resolve_context(payload):
                     break
             if len(matches) >= MAX_EVIDENCE_PER_TERM:
                 break
+        profile=business_semantics.classify_field(term)
         result.append({
             "field": term, "search_terms": variants,
             "matches": matches, "has_context": bool(matches),
-            "semantic_suggestion": business_semantics.classify_field(term),
+            "semantic_suggestion": profile,
+            "business_concept": business_semantics.get_approved(pid,profile["concept"]),
             "status": ("evidência localizada; interpretação não homologada"
                        if matches else "sem evidência documental suficiente"),
         })
@@ -247,6 +256,19 @@ def ask_question(payload):
     # Primeiramente procura o conceito exato e seus sinônimos; evita consultas
     # genéricas com 'qual', 'é', 'o que' mascarando resultados irrelevantes.
     concept=variants[0] if variants else focus
+    # Conceitos já aprovados são reutilizados antes da pesquisa por termos.
+    # A definição só permanece ativa enquanto documentos e hashes coincidirem.
+    approved=business_semantics.get_approved(pid,
+        business_semantics.classify_field(focus)["concept"])
+    if approved:
+        return {"project_id":pid,"question":question,"subject":focus,
+                "answer":approved["definition"],
+                "answer_type":"approved_concept",
+                "evidence":approved["evidence"],"suggestion":suggestion,
+                "indexed_documents":memory_status(pid)["indexed_documents"],
+                "ai_enabled":False,
+                "message":"Definição do dicionário semântico aprovada para este projeto.",
+                "review_required":False}
     status=memory_status(pid)
     if not status["indexed_documents"]:
         return {"project_id":pid,"question":question,"subject":focus,
