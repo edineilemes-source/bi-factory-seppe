@@ -238,6 +238,8 @@ def reconcile_checkout(request: dict, number: int) -> str:
         archive_snapshot(base_sha,base)
         archive_snapshot(sha,remote)
         summary=reconcile.audit(base,remote,ROOT)
+        summary["merge_simulation"]=reconcile.simulate_three_way_merges(
+            base,remote,ROOT,summary)
     return reconcile.public_report(summary,sha,base_sha,local_branch)
 
 
