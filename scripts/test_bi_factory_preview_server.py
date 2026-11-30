@@ -65,7 +65,7 @@ class PreviewServerTests(unittest.TestCase):
         self.assertIn("PREVIEW=true",asset)
         for path in ("/.git/config","/storage/working/projects/private","/api/projetos/privados",
                      "/%2e%2e/credentials.json"):
-            with self.assertRaises(HTTPError,path):
+            with self.assertRaises(HTTPError, msg=path):
                 self.get(path)
 
     def test_every_write_method_is_rejected_without_a_backend(self):
@@ -80,7 +80,8 @@ class PreviewServerTests(unittest.TestCase):
     def test_cannot_run_outside_preview_root(self):
         with self.assertRaisesRegex(ValueError,"snapshot isolado"):
             preview.run(self.dist,preview.PORT,123,"a"*40,60)
-        self.assertNotIn("8505",FILE.read_text(encoding="utf-8"))
+        self.assertNotIn("urlopen(",FILE.read_text(encoding="utf-8"))
+        self.assertNotIn("proxy_pass",FILE.read_text(encoding="utf-8"))
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
