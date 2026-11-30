@@ -12,3 +12,10 @@
 - Agrupar diagnósticos/testes em uma bateria; informar resultados consolidados, sem solicitar uma sequência de comandos individuais.
 - Toda entrega deve atualizar `docs/ESTADO_ATUAL.md` e acrescentar entrada em `docs/DIARIO_TECNICO.md` com fatos confirmados, pendências, testes e SHA.
 - Não armazenar segredos, credenciais, tokens, dados pessoais ou dumps de produção na documentação versionada.
+
+## Ponte GitHub ↔ Codespaces V2 (30/11/2026)
+- Fonte do protocolo: `docs/PROTOCOLO_GITHUB_CODESPACES_FONTE_UNICA.md`.
+- Trabalho em branch isolada `feat/ponte-fonte-unica-codespaces-bi-20261130`, sem merge nem substituição do checkout local.
+- O agente `scripts/bi_factory_snapshot_agent.py` aceita apenas Issues `[BI-BRIDGE] DIAGNOSTICO`, `VALIDAR` e `ABRIR`; `VALIDAR` testa um commit remoto em snapshot temporário. Nunca aceitar shell arbitrário, patch local, migração ou deploy.
+- Antes de afirmar que a ponte está ativa, comprovar bootstrap real no Codespaces e resposta de uma Issue. Sucesso em CI não comprova execução local.
+- O diagnóstico das portas 8505/8506 não comprova que o código remoto novo foi aplicado. Preservar estado local personalizado e dados operacionais.
