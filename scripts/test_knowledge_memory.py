@@ -91,6 +91,60 @@ class KnowledgeMemoryTests(unittest.TestCase):
         self.assertFalse(other_context["terms"][0]["has_context"])
         self.assertEqual(other_context["indexed_documents"],0)
 
+    def test_questions_find_indexed_concepts_not_just_keywords(self):
+        with patch.object(library,"extract_pdf",side_effect=self.extractor):
+            memory.index_project({"project_id":self.pid})
+        for question in ["O que é CAPAG?","O que é despesa?",
+                         "O que é empenho?","Como funciona a liquidação da despesa?"]:
+            response=memory.ask_question({
+                "project_id":self.pid,"question":question})
+            self.assertEqual(response["answer_type"],"excerpt",question)
+            self.assertFalse(response["ai_enabled"])
+            self.assertTrue(response["evidence"])
+            self.assertIn("A capacidade de pagamento",response["answer"])
+            citation=response["evidence"][0]
+            self.assertEqual(citation["document_id"],self.doc["id"])
+            self.assertEqual(citation["page"],7)
+            self.assertEqual(citation["source_url"],self.doc["source_url"])
+        misspelled=memory.ask_question({
+            "project_id":self.pid,"question":"O que é papag?"})
+        self.assertTrue(misspelled["suggestion"])
+        self.assertIn("CAPAG",misspelled["suggestion"])
+        self.assertEqual(misspelled["answer_type"],"excerpt")
+
+    def test_questions_never_invent_or_use_deleted_documents(self):
+        no_index=memory.ask_question({
+            "project_id":self.pid,"question":"O que é CAPAG?"})
+        self.assertEqual(no_index["answer_type"],"not_indexed")
+        self.assertIsNone(no_index["answer"])
+        with patch.object(library,"extract_pdf",side_effect=self.extractor):
+            memory.index_project({"project_id":self.pid})
+        unknown=memory.ask_question({
+            "project_id":self.pid,"question":"O que é computação quântica?"})
+        self.assertEqual(unknown["answer_type"],"not_found")
+        self.assertIsNone(unknown["answer"])
+        library.delete_document(self.pid,self.doc["id"])
+        removed=memory.ask_question({
+            "project_id":self.pid,"question":"O que é CAPAG?"})
+        self.assertEqual(removed["answer_type"],"not_indexed")
+        self.assertFalse(removed["evidence"])
+
+    def test_question_uses_same_project_and_validates_input(self):
+        with self.assertRaises(ValueError):
+            memory.ask_question({"project_id":self.pid,"question":"?"})
+        with self.assertRaises(ValueError):
+            memory.ask_question({"project_id":self.pid,"question":"a"*241})
+        with self.assertRaises(ValueError):
+            memory.ask_question({"project_id":self.pid,"question":{}})
+        with patch.object(library,"extract_pdf",side_effect=self.extractor):
+            memory.index_project({"project_id":self.pid})
+        other="prj-question-other"
+        projects._write(projects.REGISTRY,[{"id":other,"name":"Outro projeto",
+                                            "theme":"Compras","scope":"Brasil"}])
+        no_leak=memory.ask_question({
+            "project_id":other,"question":"O que é CAPAG?"})
+        self.assertEqual(no_leak["answer_type"],"not_indexed")
+
     def test_invalid_requests_are_rejected(self):
         for payload in [
             {"project_id":self.pid,"max_files":0},
