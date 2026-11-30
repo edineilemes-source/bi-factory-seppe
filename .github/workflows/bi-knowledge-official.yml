@@ -11,9 +11,13 @@ on:
       - 'scripts/test_conhecimento_pagina_unica.py'
       - 'scripts/instalar_download_automatico_conhecimento.py'
       - 'scripts/bi_knowledge_library.py'
+      - 'scripts/bi_knowledge_memory.py'
+      - 'scripts/test_knowledge_memory.py'
+      - 'scripts/instalar_memoria_conhecimento.py'
       - 'scripts/test_knowledge_library.py'
       - 'scripts/bi_factory_projects.py'
       - 'web/bi_factory/src/KnowledgeLibrary.jsx'
+      - 'web/bi_factory/src/ModelKnowledgeContext.jsx'
       - 'web/bi_factory/src/ModelKnowledgeContext.jsx'
       - 'web/bi_factory/src/DataWorkspace.jsx'
       - 'requirements-knowledge.txt'
@@ -38,9 +42,13 @@ on:
       - 'scripts/test_conhecimento_pagina_unica.py'
       - 'scripts/instalar_download_automatico_conhecimento.py'
       - 'scripts/bi_knowledge_library.py'
+      - 'scripts/bi_knowledge_memory.py'
+      - 'scripts/test_knowledge_memory.py'
+      - 'scripts/instalar_memoria_conhecimento.py'
       - 'scripts/test_knowledge_library.py'
       - 'scripts/bi_factory_projects.py'
       - 'web/bi_factory/src/KnowledgeLibrary.jsx'
+      - 'web/bi_factory/src/ModelKnowledgeContext.jsx'
       - 'web/bi_factory/src/ModelKnowledgeContext.jsx'
       - 'web/bi_factory/src/DataWorkspace.jsx'
       - 'requirements-knowledge.txt'
@@ -77,6 +85,8 @@ jobs:
         run: python scripts/test_instalar_pesquisa_multifontes.py
       - name: Página única — roteamento React e compatibilidade com Codespaces
         run: python scripts/test_conhecimento_pagina_unica.py
+      - name: Memória persistente — indexação automática e contexto
+        run: python scripts/test_knowledge_memory.py
       - name: Biblioteca de PDFs, lixeira e conceitos da Modelagem
         run: python scripts/test_knowledge_library.py
       - name: Preservação da Modelagem local e integração idempotente
