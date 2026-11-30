@@ -67,3 +67,15 @@ O bootstrap:
 Testes offline de allowlist: `scripts/test_bi_factory_snapshot_agent.py`. Workflow: `.github/workflows/bi-bridge-v2.yml`. Registros de operação: comentários das Issues [BI-BRIDGE]. Erros/saídas extensas permanecem locais em `/tmp/bi-factory-bridge-v2` e **não são publicados em Issue pública**. Não interpretar `SUCCESS` de basic como homologação do sistema.
 
 **Status de entrega:** código de infraestrutura versionado; não houve alteração no Codespaces nem no banco, nem deploy. Ativação e testes reais pendentes.
+
+
+## Atualização: PREVIEW isolado (30/11/2026)
+- A Ponte V2 foi comprovada em Issues #28–#31 (diagnóstico, validação básica, Knowledge e UI).
+- Nova ação [BI-BRIDGE] PREVIEW aceita somente JSON com branch, commit SHA completo e profile ui. Não recebe shell arbitrário, patch, migração ou deploy.
+- A ação verifica o SHA na branch remota, cria snapshot Git Archive separado na pasta .git/bi-factory-bridge-v2/previews, instala dependências com npm ci --ignore-scripts, compila Vite e abre servidor temporário em 8520.
+- O servidor atende HTML e arquivos estáticos do build com faixa visível PREVIEW ISOLADO. Toda API GET de exemplo devolve SOMENTE dados sintéticos; operações de POST, PUT, PATCH e DELETE são bloqueadas com HTTP 403. Rotas inexistentes devolvem 404. Nenhum proxy consulta o backend real 8505 nem o storage.
+- A porta 8520 deve ficar Private em Codespaces. A instância expira em 30 minutos e elimina seu snapshot isolado. Se a porta estiver ocupada, bloqueia sem derrubar processos de outros serviços.
+- A ação PREVIEW exige atualizar a cópia instalada do agente na pasta .git. O bootstrap novo instala também preview_server.py e reinicia exclusivamente o processo identificado da Ponte V2, preservando checkout, dados, API 8505 e React 8506.
+- Comando único de atualização do bootstrap após baixar a branch: cd /workspaces/bi-factory-seppe && git fetch origin feat/ponte-fonte-unica-codespaces-bi-20261130 && git show FETCH_HEAD:scripts/bi_factory_bridge_bootstrap.py | python3 -
+- Após atualizar, a Issue PREVIEW pendente será atendida pelo agente. A confirmação PREVIEW_READY no comentário é necessária antes de declarar o preview operacional. O URL externo da porta deve ser obtido pelo painel Ports, não inventado.
+- Limite do recurso: o preview mostra o frontend com dados artificiais; não valida regras de negócio dos PDFs reais nem persistência operacional.
