@@ -34,7 +34,7 @@ class BridgeSafetyTests(unittest.TestCase):
                     agent.parse_request(payload)
 
     def test_fixed_allowed_issue_types(self):
-        self.assertEqual(set(agent.TITLES.values()), {"DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW"})
+        self.assertEqual(set(agent.TITLES.values()), {"DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR"})
         self.assertNotIn("APLICAR", agent.TITLES.values())
         self.assertNotIn("MIGRAR", agent.TITLES.values())
 
@@ -63,6 +63,20 @@ class BridgeSafetyTests(unittest.TestCase):
         self.assertIn('healthy.get("mode") == "synthetic-readonly"',source)
         self.assertIn("PORTA_8520_JA_OCUPADA",source)
         self.assertIn("SEM_PROXY_API_8505",source)
+
+    def test_conciliar_requires_full_profile_before_git(self):
+        request = agent.parse_request(self.body(profile="ui"))
+        with patch.object(agent, "verify") as verifier:
+            with self.assertRaisesRegex(RuntimeError, "CONCILIAR_REQUER_PERFIL_FULL"):
+                agent.reconcile_checkout(request, 998)
+            verifier.assert_not_called()
+
+    def test_conciliar_uses_ancestor_and_is_readonly(self):
+        source=PATH.read_text(encoding="utf-8")
+        self.assertIn('["git","merge-base","HEAD",sha]',source)
+        self.assertIn('with tempfile.TemporaryDirectory(prefix="bi-bridge-audit-")',source)
+        self.assertIn('reconcile.audit(base,remote,ROOT)',source)
+        self.assertIn("CONCILIAR_REQUER_PERFIL_FULL",source)
 
     def test_no_git_mutation_commands(self):
         source = PATH.read_text(encoding="utf-8")
