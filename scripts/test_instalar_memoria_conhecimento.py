@@ -38,21 +38,35 @@ class MemoryInstallerTests(unittest.TestCase):
         self.assertEqual(set(installer.UPDATES),{
             "scripts/serve_bi_factory_api.py",
             "web/bi_factory/src/KnowledgeLibrary.jsx",
-            "web/bi_factory/src/ModelKnowledgeContext.jsx"})
+            "web/bi_factory/src/ModelKnowledgeContext.jsx",
+            "web/bi_factory/src/OfficialKnowledgeSearch.jsx"})
         self.assertIn("scripts/bi_knowledge_memory.py",installer.ADDS)
         script=(ROOT/"scripts"/"instalar_memoria_conhecimento.py").read_text()
         self.assertNotIn('"reset"',script)
         self.assertNotIn('"checkout"',script)
 
+    def test_previous_memory_release_is_recognized(self):
+        from unittest.mock import patch
+        previous=b"memoria-versao-anterior"
+        base=b"codigo-antes-da-memoria"
+        latest=b"memoria-com-perguntas"
+        with patch.object(installer,"remote",return_value=previous):
+            actual=installer.prepare("example",previous,base,latest)
+        self.assertEqual(actual,latest)
+
     def test_routes_and_ui_use_same_memory_api(self):
         api=(ROOT/"scripts"/"serve_bi_factory_api.py").read_text()
         ui=(ROOT/"web"/"bi_factory"/"src"/"KnowledgeLibrary.jsx").read_text()
         model=(ROOT/"web"/"bi_factory"/"src"/"ModelKnowledgeContext.jsx").read_text()
-        for route in ["knowledge-memory","index-knowledge","knowledge-context"]:
+        for route in ["knowledge-memory","index-knowledge","knowledge-context","ask-knowledge"]:
             self.assertIn('parts[3] == "'+route+'"',api)
         self.assertIn('"/index-knowledge"',ui)
         self.assertIn('"/knowledge-memory"',ui)
         self.assertIn('"/knowledge-context"',model)
+        questions=(ROOT/"web"/"bi_factory"/"src"/"KnowledgeQuestions.jsx").read_text()
+        official=(ROOT/"web"/"bi_factory"/"src"/"OfficialKnowledgeSearch.jsx").read_text()
+        self.assertIn('"/ask-knowledge"',questions)
+        self.assertIn("<KnowledgeQuestions projectId={id}/>",official)
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
