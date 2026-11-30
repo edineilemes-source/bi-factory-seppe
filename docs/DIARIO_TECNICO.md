@@ -396,3 +396,8 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Usuário confirmou bootstrap no Codespaces. Consulta direta ao GitHub demonstrou Issue #28 fechada com DIAGNOSTICO e HTTP 200 em 8505/8506, branch local `teste/cadastro-filtros-20261113` com modificações mantidas.
 - Em seguida ChatGPT abriu Issue #29 VALIDAR basic para commit `96cb8687086ec24b2d0a5745cdcf916e1b96fc08`, recebendo SUCCESS / PYTHON_SYNTAX do agente em snapshot isolado. Não houve cópia de logs pelo usuário.
 - A automação de coordenação via Issues está comprovada para DIAGNOSTICO e VALIDAR basic. Preview de versão remota e outras validações ainda precisam ser homologadas.
+
+### 2026-11-30 — Validação knowledge por Issue #30
+- O agente V2 respondeu automaticamente à Issue https://github.com/edineilemes-source/bi-factory-seppe/issues/30 com `SUCCESS`, para o SHA `96cb8687086ec24b2d0a5745cdcf916e1b96fc08`.
+- Etapas: `PYTHON_SYNTAX`, `TEST_KNOWLEDGE_FEDERATED`, `TEST_KNOWLEDGE_MEMORY`. Snapshot temporário removido; checkout e dados preservados.
+- Comprova execução de testes offline da camada Conhecimento a partir do SHA remoto; não comprova execução de Ollama, API Conhecimento em ambiente real, preview isolado nem teste visual do editor.
