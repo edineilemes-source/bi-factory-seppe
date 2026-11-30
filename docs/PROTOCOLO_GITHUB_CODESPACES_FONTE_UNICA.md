@@ -79,3 +79,13 @@ Testes offline de allowlist: `scripts/test_bi_factory_snapshot_agent.py`. Workfl
 - Comando único de atualização do bootstrap após baixar a branch: cd /workspaces/bi-factory-seppe && git fetch origin feat/ponte-fonte-unica-codespaces-bi-20261130 && git show FETCH_HEAD:scripts/bi_factory_bridge_bootstrap.py | python3 -
 - Após atualizar, a Issue PREVIEW pendente será atendida pelo agente. A confirmação PREVIEW_READY no comentário é necessária antes de declarar o preview operacional. O URL externo da porta deve ser obtido pelo painel Ports, não inventado.
 - Limite do recurso: o preview mostra o frontend com dados artificiais; não valida regras de negócio dos PDFs reais nem persistência operacional.
+
+## Conciliação de código antes de promover à porta 8506
+- Issue [BI-BRIDGE] CONCILIAR aceita JSON exato com branch remota, commit SHA 40 e profile full, autor autorizado.
+- Verifica o SHA e branch local teste/cadastro-filtros-20261113; obtém ancestral comum via git merge-base HEAD SHA e faz snapshots temporários de ancestral e código remoto.
+- Compara SHA-256 somente dos arquivos de código selecionados: web/bi_factory/src, public, Vite/npm e scripts essenciais da API/Conhecimento. Não acessa dados, PDFs ou segredos.
+- Categorias: IGUAL, REMOTO_NOVO, REMOTO_APENAS, LOCAL_APENAS, LOCAL_NOVO, CONFLITO_DUAS_PONTAS, CONFLITO_NOVOS, CONFLITO_REMOCAO, REMOTO_REMOVEU, BLOCK_SYMLINK.
+- Publica resumo de contagens e nomes curtos de arquivos de código na Issue, nunca textos/diffs. Diretórios simbólicos fora da raiz são bloqueados.
+- É somente auditoria: não executa promoção, merge, patch nem alterações no checkout real. Conflitos/remoções não são tratados automaticamente.
+- Cópia residente instalada antes deste recurso precisa ser atualizada uma vez com o bootstrap de Ponte V2 já conhecido; então a Issue CONCILIAR pendente será processada.
+- Somente após evidência de conflitos e mudanças seguras pode ser preparada integração pontual em 8506, com backup e rollback, sem equiparar preview sintético à produção.
