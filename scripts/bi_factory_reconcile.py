@@ -50,18 +50,18 @@ def classify(base: str | None, remote: str | None, local: str | None) -> str:
         return "BLOCK_SYMLINK"
     if local == remote:
         return "IGUAL"
-    if remote is None and base is not None:
-        return "REMOTO_REMOVEU" if local == base else "CONFLITO_REMOCAO"
-    if local == base and remote != base:
-        return "REMOTO_APENAS"
-    if remote == base and local != base:
-        return "LOCAL_APENAS"
     if base is None:
         if local is None and remote is not None:
             return "REMOTO_NOVO"
         if remote is None:
             return "LOCAL_NOVO"
         return "CONFLITO_NOVOS"
+    if remote is None:
+        return "REMOTO_REMOVEU" if local == base else "CONFLITO_REMOCAO"
+    if local == base:
+        return "REMOTO_APENAS"
+    if remote == base:
+        return "LOCAL_APENAS"
     return "CONFLITO_DUAS_PONTAS"
 
 def tracked(root: Path) -> set[str]:
