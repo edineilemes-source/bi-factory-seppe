@@ -258,8 +258,10 @@ def ask_question(payload):
     concept=variants[0] if variants else focus
     # Conceitos já aprovados são reutilizados antes da pesquisa por termos.
     # A definição só permanece ativa enquanto documentos e hashes coincidirem.
-    approved=business_semantics.get_approved(pid,
-        business_semantics.classify_field(focus)["concept"])
+    approved=None
+    for candidate in [business_semantics.classify_field(focus)["concept"],*_queries(focus)]:
+        approved=business_semantics.get_approved(pid,candidate)
+        if approved:break
     if approved:
         return {"project_id":pid,"question":question,"subject":focus,
                 "answer":approved["definition"],
