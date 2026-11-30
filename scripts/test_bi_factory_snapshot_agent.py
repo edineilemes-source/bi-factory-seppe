@@ -33,8 +33,8 @@ class BridgeSafetyTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     agent.parse_request(payload)
 
-    def test_only_three_allowed_issue_types(self):
-        self.assertEqual(set(agent.TITLES.values()), {"DIAGNOSTICO", "VALIDAR", "ABRIR"})
+    def test_fixed_allowed_issue_types(self):
+        self.assertEqual(set(agent.TITLES.values()), {"DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW"})
         self.assertNotIn("APLICAR", agent.TITLES.values())
         self.assertNotIn("MIGRAR", agent.TITLES.values())
 
@@ -46,6 +46,23 @@ class BridgeSafetyTests(unittest.TestCase):
                     agent.validate(request, 999)
                 guard.assert_called_once()
                 archive.assert_not_called()
+
+    def test_preview_rejects_non_ui_before_any_network_or_git(self):
+        request = agent.parse_request(self.body(profile="basic"))
+        with patch.object(agent, "verify") as verifier:
+            with self.assertRaisesRegex(RuntimeError, "PREVIEW_REQUER_PERFIL_UI"):
+                agent.launch_preview(request, 998)
+            verifier.assert_not_called()
+
+    def test_preview_requires_synthetic_isolation(self):
+        source = PATH.read_text(encoding="utf-8")
+        self.assertIn("PREVIEW_PORT = 8520",source)
+        self.assertIn("PREVIEW_TTL = 1800",source)
+        self.assertIn('server_file = Path(__file__).with_name("preview_server.py")',source)
+        self.assertIn('["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"]',source)
+        self.assertIn('healthy.get("mode") == "synthetic-readonly"',source)
+        self.assertIn("PORTA_8520_JA_OCUPADA",source)
+        self.assertIn("SEM_PROXY_API_8505",source)
 
     def test_no_git_mutation_commands(self):
         source = PATH.read_text(encoding="utf-8")
