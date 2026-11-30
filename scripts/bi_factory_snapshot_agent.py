@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import signal
 import subprocess
 import sys
@@ -20,13 +21,15 @@ from urllib.error import URLError
 ROOT = Path("/workspaces/bi-factory-seppe")
 REPO = "edineilemes-source/bi-factory-seppe"
 OWNER = "edineilemes-source"
-TITLES = {f"[BI-BRIDGE] {x}": x for x in ("DIAGNOSTICO", "VALIDAR", "ABRIR")}
+TITLES = {f"[BI-BRIDGE] {x}": x for x in ("DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW")}
 PROFILES = frozenset(("basic", "knowledge", "ui", "full"))
 BRANCH = re.compile(r"(?:feat|fix|homolog|test|codespace-working)(?:/[A-Za-z0-9._/-]+)?\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 STATE = ROOT / ".git/bi-bridge-v2-processed.json"
 LOCK = ROOT / ".git/bi-bridge-v2.lock"
 LOG = Path("/tmp/bi-factory-bridge-v2")
+PREVIEW_PORT = 8520
+PREVIEW_TTL = 1800
 
 
 def gh(*args: str) -> str:
@@ -134,6 +137,75 @@ def validate(request: dict, number: int) -> str:
             " | snapshot temporário removido; checkout/dados originais preservados")
 
 
+
+def launch_preview(request: dict, number: int) -> str:
+    """Vite build em snapshot isolado; servidor sintético nunca acessa API 8505."""
+    branch, sha, profile = (request[k] for k in ("branch", "commit", "profile"))
+    if profile != "ui":
+        raise RuntimeError("PREVIEW_REQUER_PERFIL_UI")
+    log = LOG / ("preview-issue-" + str(number) + ".log")
+    verify(branch, sha, log)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        if sock.connect_ex(("127.0.0.1", PREVIEW_PORT)) == 0:
+            raise RuntimeError("PORTA_8520_JA_OCUPADA")
+    server_file = Path(__file__).with_name("preview_server.py")
+    if not server_file.is_file():
+        raise RuntimeError("SERVIDOR_PREVIEW_AINDA_NAO_INSTALADO")
+    base = ROOT / ".git/bi-factory-bridge-v2/previews"
+    base.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temporary = Path(tempfile.mkdtemp(prefix=f"issue-{number}-", dir=base))
+    started = False
+    try:
+        snapshot = temporary / "snapshot"
+        snapshot.mkdir()
+        archive_snapshot(sha, snapshot)
+        web = snapshot / "web/bi_factory"
+        if not (web / "package-lock.json").is_file():
+            raise RuntimeError("LOCKFILE_AUSENTE")
+        command(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], web, 240, log)
+        command(["npm", "run", "build"], web, 180, log)
+        dist = web / "dist"
+        if not (dist / "index.html").is_file():
+            raise RuntimeError("VITE_DIST_AUSENTE")
+        with log.open("a", encoding="utf-8") as output:
+            proc = subprocess.Popen(
+                [sys.executable, str(server_file), "--dist", str(dist),
+                 "--port", str(PREVIEW_PORT), "--issue", str(number),
+                 "--sha", sha, "--ttl", str(PREVIEW_TTL)],
+                cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output,
+                stderr=subprocess.STDOUT, start_new_session=True)
+        for _ in range(50):
+            if proc.poll() is not None:
+                break
+            try:
+                with urlopen(f"http://127.0.0.1:{PREVIEW_PORT}/__preview_health",
+                             timeout=2) as response:
+                    healthy = json.loads(response.read(3000))
+                if (healthy.get("status") == "PREVIEW_READY" and
+                        healthy.get("issue") == number and healthy.get("sha") == sha and
+                        healthy.get("mode") == "synthetic-readonly"):
+                    started = True
+                    break
+            except (URLError, OSError, TimeoutError, ValueError):
+                pass
+            time.sleep(.2)
+        if not started:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try: proc.wait(timeout=6)
+                except subprocess.TimeoutExpired: os.killpg(proc.pid, signal.SIGKILL)
+            raise RuntimeError("PREVIEW_NAO_INICIOU_OU_PORTA_OCUPADA")
+        return ("PREVIEW_READY | issue=" + str(number) + " | commit=" + sha +
+                " | porta=" + str(PREVIEW_PORT) + " | duracao=30_min | "
+                "DADOS_SINTETICOS | SOMENTE_LEITURA | SEM_PROXY_API_8505 | "
+                "checkout_8505_8506_e_storage_preservados | "
+                "Abra a porta 8520 como PRIVATE no painel Ports do Codespaces.")
+    finally:
+        if not started:
+            import shutil
+            shutil.rmtree(temporary, ignore_errors=True)
+
+
 def diagnose() -> str:
     branch = subprocess.run(["git", "branch", "--show-current"], cwd=ROOT,
                             capture_output=True, text=True, timeout=10).stdout.strip()
@@ -177,6 +249,8 @@ def cycle() -> None:
                 outcome = diagnose()
             elif action == "VALIDAR":
                 outcome = validate(parse_request(item.get("body") or ""), number)
+            elif action == "PREVIEW":
+                outcome = launch_preview(parse_request(item.get("body") or ""), number)
             else:
                 command(["bash", "scripts/start_bi_factory_codespaces.sh"], ROOT, 195,
                         LOG / "open.log")
