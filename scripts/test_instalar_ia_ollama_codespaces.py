@@ -21,6 +21,17 @@ class OllamaInstallTests(unittest.TestCase):
         self.assertIn("BI_KNOWLEDGE_OLLAMA_MODEL",SOURCE)
         self.assertIn('bash -n "$STARTER"',SOURCE)
 
+    def test_zstd_is_installed_noninteractively_before_ollama(self):
+        self.assertIn("if ! command -v zstd >/dev/null 2>&1; then",SOURCE)
+        self.assertIn("command -v apt-get",SOURCE)
+        self.assertIn("sudo -n true",SOURCE)
+        self.assertIn("DEBIAN_FRONTEND=noninteractive",SOURCE)
+        self.assertIn("apt-get update -qq",SOURCE)
+        self.assertIn("apt-get install -y --no-install-recommends zstd",SOURCE)
+        self.assertIn("command -v zstd >/dev/null 2>&1 || fail",SOURCE)
+        self.assertLess(SOURCE.index("apt-get install -y --no-install-recommends zstd"),
+                        SOURCE.index('sh "$TEMP/install.sh"'))
+        self.assertIn("Dependência zstd já está disponível.",SOURCE)
     def test_non_destructive_api_restart_and_persistence(self):
         self.assertIn("serve_bi_factory_api.py",SOURCE)
         self.assertIn("(p/\"cwd\").resolve()!=root",SOURCE)
