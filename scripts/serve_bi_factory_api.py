@@ -242,6 +242,9 @@ class Handler(visual_editor_server.Handler):
                 elif method == "POST" and len(parts) == 4 and parts[3] == "knowledge-context":
                     if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
                     result=knowledge_memory.resolve_context(data)
+                elif method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge":
+                    if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
+                    result=knowledge_memory.ask_question(data)
                 elif method == "POST" and len(parts) == 6 and parts[3] == "documents" and parts[5]=="restore":
                     if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
                     result=knowledge_library.restore_document(parts[2],parts[4])
