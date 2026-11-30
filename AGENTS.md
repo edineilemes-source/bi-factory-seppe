@@ -19,3 +19,9 @@
 - O agente `scripts/bi_factory_snapshot_agent.py` aceita apenas Issues `[BI-BRIDGE] DIAGNOSTICO`, `VALIDAR` e `ABRIR`; `VALIDAR` testa um commit remoto em snapshot temporário. Nunca aceitar shell arbitrário, patch local, migração ou deploy.
 - Antes de afirmar que a ponte está ativa, comprovar bootstrap real no Codespaces e resposta de uma Issue. Sucesso em CI não comprova execução local.
 - O diagnóstico das portas 8505/8506 não comprova que o código remoto novo foi aplicado. Preservar estado local personalizado e dados operacionais.
+
+## Ponte V2 — extensão de conciliação (30/11/2026)
+- Evidência real da Ponte: Issues #28–#33, inclusive PREVIEW_READY na porta 8520 e perfil full SUCCESS em snapshot.
+- CONCILIAR, perfil full, compara apenas hashes de código do ancestral comum, commit remoto e checkout local sem enviar conteúdos nem ler storage.
+- Nunca realizar merge, checkout, git apply, reset ou deploy automaticamente com o diagnóstico; preservar customizações.
+- A cópia residente do agente no Codespaces exige upgrade de bootstrap antes de reconhecer CONCILIAR.
