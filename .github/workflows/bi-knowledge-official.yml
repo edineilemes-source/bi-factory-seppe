@@ -28,6 +28,7 @@ on:
       - 'scripts/instalar_conhecimento_oficial_compat.py'
       - 'scripts/test_knowledge_compat_installer.py'
       - 'web/bi_factory/src/OfficialKnowledgeSearch.jsx'
+      - 'web/bi_factory/src/KnowledgeQuestions.jsx'
       - 'scripts/test_knowledge_official.py'
       - 'scripts/serve_bi_factory_api.py'
       - 'web/bi_factory/src/KnowledgeStart.jsx'
@@ -107,7 +108,7 @@ jobs:
         run: npm ci
       - name: Validar sintaxe JSX do novo componente isolado
         working-directory: web/bi_factory
-        run: node -e "const fs=require('fs'); const esbuild=require('esbuild'); esbuild.transformSync(fs.readFileSync('src/OfficialKnowledgeSearch.jsx','utf8'),{loader:'jsx'}); console.log('JSX componente isolado OK');"
+        run: node -e "const fs=require('fs'); const esbuild=require('esbuild'); ['OfficialKnowledgeSearch.jsx','KnowledgeQuestions.jsx'].forEach(f=>esbuild.transformSync(fs.readFileSync('src/'+f,'utf8'),{loader:'jsx'})); console.log('JSX componentes OK');"
       - name: Validar JSX da biblioteca e modelagem
         working-directory: web/bi_factory
         run: node -e "const fs=require('fs'),esbuild=require('esbuild'); ['KnowledgeLibrary.jsx','ModelKnowledgeContext.jsx'].forEach(f=>esbuild.transformSync(fs.readFileSync('src/'+f,'utf8'),{loader:'jsx'})); console.log('Biblioteca e Modelagem JSX OK')"
