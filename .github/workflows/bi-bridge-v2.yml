@@ -1,0 +1,25 @@
+name: BI Factory bridge V2 safety
+on:
+  push:
+    branches: [feat/ponte-fonte-unica-codespaces-bi-20261130]
+    paths:
+      - 'scripts/bi_factory_snapshot_agent.py'
+      - 'scripts/bi_factory_bridge_bootstrap.py'
+      - 'scripts/test_bi_factory_snapshot_agent.py'
+      - '.github/workflows/bi-bridge-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bridge-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python syntax
+        run: python -m py_compile scripts/bi_factory_snapshot_agent.py scripts/bi_factory_bridge_bootstrap.py scripts/test_bi_factory_snapshot_agent.py
+      - name: Offline allowlist and SHA tests
+        run: python scripts/test_bi_factory_snapshot_agent.py -v
