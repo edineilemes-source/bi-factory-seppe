@@ -102,3 +102,171 @@ def classify_field(name):
         "status": "hipotese_nao_validada",
         "requires_review": True,
     }
+
+
+# Este catálogo é diferente das hipóteses acima: só aceita definições geradas
+# por um modelo real, ancoradas em PDFs indexados e aprovadas explicitamente.
+# Não existe preenchimento artificial de conceitos quando a IA não está pronta.
+CATALOG_VERSION=1
+CANONICAL_TERMS=(
+    ("empenho","empenho"),
+    ("liquidacao","liquidação"),
+    ("pagamento","pagamento"),
+    ("despesa","despesa orçamentária"),
+    ("capag","capag"),
+    ("receita","receita orçamentária"),
+    ("rreo","rreo"),
+    ("rgf","rgf"),
+)
+
+
+def _catalog_path(pid):
+    import bi_factory_projects as projects
+    projects.get(pid)
+    return projects.DIR/pid/"business_concepts.json"
+
+
+def _data(pid):
+    import bi_factory_projects as projects
+    record=projects._read(_catalog_path(pid),
+                          {"version":CATALOG_VERSION,"concepts":{}})
+    if record.get("version")!=CATALOG_VERSION or not isinstance(record.get("concepts"),dict):
+        raise ValueError("Versão do dicionário semântico não suportada")
+    return record
+
+
+def _valid_sources(pid,entry):
+    """Ignora definições cujas fontes foram excluídas ou substituídas."""
+    import bi_knowledge_library as library
+    indexed=library.list_library(pid)["documents"]
+    active={doc["id"]:doc for doc in indexed
+            if doc.get("type")=="document" and not doc.get("deleted_at")
+            and doc.get("file_available")}
+    refs=entry.get("evidence",[])
+    return bool(refs) and all(
+        hit.get("document_id") in active and
+        hit.get("sha256")==active[hit["document_id"]].get("sha256") and
+        isinstance(hit.get("page"),int) and hit["page"]>0
+        for hit in refs
+    )
+
+
+def list_catalog(pid):
+    saved=_data(pid)["concepts"]
+    concepts=[]
+    for key,row in sorted(saved.items()):
+        valid=_valid_sources(pid,row)
+        concepts.append({**row,"concept":key,
+                         "source_current":valid,
+                         "usable_for_modeling":valid and row.get("status")=="approved"})
+    return {"project_id":pid,"concepts":concepts,
+            "approved":sum(bool(x["usable_for_modeling"]) for x in concepts),
+            "drafts":sum(x.get("status")=="draft" for x in concepts),
+            "model_required":True,
+            "message":"Somente conceitos gerados por IA e aprovados com fonte válida são reutilizados."}
+
+
+def get_approved(pid,concept):
+    if not concept:
+        return None
+    key=normalize(concept).replace(" ","_")
+    saved=_data(pid)["concepts"]
+    row=saved.get(key)
+    if row and row.get("status")=="approved" and _valid_sources(pid,row):
+        return {**row,"concept":key}
+    return None
+
+
+def learn_concepts(payload):
+    """Extrai explicações por IA local; salva apenas RASCUNHOS rastreáveis."""
+    from datetime import datetime,timezone
+    import bi_factory_projects as projects
+    import bi_knowledge_library as library
+    import os
+
+    if not isinstance(payload,dict):
+        raise ValueError("Parâmetros de aprendizagem inválidos")
+    pid=payload.get("project_id")
+    projects.get(pid)
+    count=payload.get("max_concepts",3)
+    if type(count)!=int or not 1<=count<=4:
+        raise ValueError("Processar de 1 a 4 conceitos por lote")
+    if not os.environ.get("BI_KNOWLEDGE_OLLAMA_MODEL","").strip():
+        return {"project_id":pid,"status":"model_not_configured",
+                "created":[],"failed":[],
+                "message":"Não há IA local configurada. O sistema não fingirá ter aprendido os PDFs.",
+                "catalog":list_catalog(pid)}
+    saved=_data(pid)
+    pending=[(key,term) for key,term in CANONICAL_TERMS
+             if key not in saved["concepts"] or
+             not (_valid_sources(pid,saved["concepts"][key]) and
+                  saved["concepts"][key].get("status") in ("approved","draft"))]
+    created,failed=[],[]
+    for key,term in pending[:count]:
+        answer=library.interpret_for_model({"project_id":pid,"question":term})
+        interpretation=answer.get("interpretation") or {}
+        explanation=interpretation.get("explicacao")
+        citations=interpretation.get("referencias",[])
+        evidence=answer.get("evidence",[])
+        chosen=[]
+        for ref in citations if isinstance(citations,list) else []:
+            try:
+                item=evidence[int(ref)-1]
+                if item not in chosen:chosen.append(item)
+            except (ValueError,TypeError,IndexError):
+                continue
+        if not answer.get("ai_enabled") or not isinstance(explanation,str) or len(explanation.strip())<20 or not chosen:
+            failed.append({"concept":key,"reason":answer.get("status","Fontes não suficientes")})
+            continue
+        # Não aceitar evidências de documentos alterados/excluídos durante a geração.
+        candidate={"concept":key,"title":term,
+                   "definition":explanation.strip()[:2000],
+                   "kind":str(interpretation.get("tipo_sugerido","indefinido"))[:40],
+                   "formula_unapproved":str(interpretation.get("formula_sugerida",""))[:500],
+                   "gaps":str(interpretation.get("lacunas",""))[:600],
+                   "evidence":[{k:v for k,v in hit.items()
+                       if k in ("document_id","sha256","page","title","source_url",
+                                 "validity_note","excerpt")} for hit in chosen[:5]],
+                   "status":"draft","engine":"ollama_local",
+                   "created_at":datetime.now(timezone.utc).isoformat()}
+        if not _valid_sources(pid,candidate):
+            failed.append({"concept":key,"reason":"Fonte mudou ou foi excluída"})
+            continue
+        saved["concepts"][key]=candidate
+        created.append(key)
+    if created:
+        with projects.LOCK:
+            # Não sobrescrever aprovações concorrentes.
+            latest=_data(pid)
+            for key in created:
+                if latest["concepts"].get(key,{}).get("status")!="approved":
+                    latest["concepts"][key]=saved["concepts"][key]
+            projects._write(_catalog_path(pid),latest)
+    return {"project_id":pid,"status":"drafts_generated" if created else "no_new_drafts",
+            "created":created,"failed":failed,"catalog":list_catalog(pid),
+            "message":"Rascunhos criados com IA e fontes. Aprovação humana obrigatória."}
+
+
+def approve_concept(payload):
+    """Aprovação explícita. É feita por um usuário da aplicação, não pela IA."""
+    from datetime import datetime,timezone
+    import bi_factory_projects as projects
+
+    if not isinstance(payload,dict) or payload.get("confirmed") is not True:
+        raise ValueError("Aprovação explícita é obrigatória")
+    pid=payload.get("project_id")
+    key=normalize(payload.get("concept","")).replace(" ","_")
+    if key not in dict(CANONICAL_TERMS):
+        raise ValueError("Conceito não reconhecido")
+    with projects.LOCK:
+        saved=_data(pid)
+        row=saved["concepts"].get(key)
+        if not row or row.get("status")!="draft":
+            raise ValueError("É necessário um rascunho antes da aprovação")
+        if not _valid_sources(pid,row):
+            raise ValueError("Fontes ausentes ou modificadas: impossível aprovar")
+        row["status"]="approved"
+        row["approved_at"]=datetime.now(timezone.utc).isoformat()
+        projects._write(_catalog_path(pid),saved)
+    return {"project_id":pid,"concept":key,"approved":True,
+            "catalog":list_catalog(pid)}
