@@ -39,7 +39,7 @@ def selected(path: str) -> bool:
 
 def digest(root: Path, name: str) -> str | None:
     item=root/name
-    if item.is_symlink():
+    if item.is_symlink() or not item.resolve().is_relative_to(root.resolve()):
         return "!SYMLINK"
     if not item.is_file():
         return None
