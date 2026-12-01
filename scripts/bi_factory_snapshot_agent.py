@@ -21,7 +21,7 @@ from urllib.error import URLError
 ROOT = Path("/workspaces/bi-factory-seppe")
 REPO = "edineilemes-source/bi-factory-seppe"
 OWNER = "edineilemes-source"
-TITLES = {f"[BI-BRIDGE] {x}": x for x in ("DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR")}
+TITLES = {f"[BI-BRIDGE] {x}": x for x in ("DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR", "CANDIDATO")}
 PROFILES = frozenset(("basic", "knowledge", "ui", "full"))
 BRANCH = re.compile(r"(?:feat|fix|homolog|test|codespace-working)(?:/[A-Za-z0-9._/-]+)?\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -29,6 +29,7 @@ STATE = ROOT / ".git/bi-bridge-v2-processed.json"
 LOCK = ROOT / ".git/bi-bridge-v2.lock"
 LOG = Path("/tmp/bi-factory-bridge-v2")
 PREVIEW_PORT = 8520
+CANDIDATE_PORT = 8521
 PREVIEW_TTL = 1800
 
 
@@ -206,6 +207,88 @@ def launch_preview(request: dict, number: int) -> str:
             shutil.rmtree(temporary, ignore_errors=True)
 
 
+def launch_local_candidate(request: dict, number: int) -> str:
+    """Build da árvore local PERSONALIZADA + duas adições remotas, só em .git."""
+    if request["profile"] != "ui":
+        raise RuntimeError("CANDIDATO_REQUER_PERFIL_UI")
+    branch, sha = request["branch"], request["commit"]
+    log = LOG / ("candidate-issue-" + str(number) + ".log")
+    verify(branch, sha, log)
+    local_branch = subprocess.run(
+        ["git","branch","--show-current"], cwd=ROOT, capture_output=True,
+        text=True, check=True, timeout=12).stdout.strip()
+    if local_branch != "teste/cadastro-filtros-20261113":
+        raise RuntimeError("CHECKOUT_FORA_DA_BRANCH_ESPERADA")
+    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
+        if sock.connect_ex(("127.0.0.1",CANDIDATE_PORT)) == 0:
+            raise RuntimeError("PORTA_8521_JA_OCUPADA")
+    module = Path(__file__).with_name("local_candidate.py")
+    server_file = Path(__file__).with_name("preview_server.py")
+    if not module.is_file() or not server_file.is_file():
+        raise RuntimeError("MODULO_CANDIDATO_NAO_INSTALADO")
+    import importlib.util
+    import shutil
+    spec=importlib.util.spec_from_file_location("bi_factory_local_candidate",module)
+    helper=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    base=ROOT/".git/bi-factory-bridge-v2/previews"
+    base.mkdir(parents=True,exist_ok=True,mode=0o700)
+    work=Path(tempfile.mkdtemp(prefix=f"issue-{number}-",dir=base))
+    started=False
+    try:
+        candidate=work/"snapshot"
+        candidate.mkdir()
+        copy_result=helper.copy_local(ROOT,candidate)
+        with tempfile.TemporaryDirectory(prefix="bi-bridge-remote-") as tmp:
+            remote=Path(tmp)/"snapshot"
+            remote.mkdir()
+            archive_snapshot(sha,remote)
+            additions=helper.overlay_additions(remote,ROOT,candidate)
+        checks=helper.run_static_checks(candidate,log)
+        inventory=helper.integration_inventory(candidate)
+        dist=candidate/"web/bi_factory/dist"
+        with log.open("a",encoding="utf-8") as output:
+            proc=subprocess.Popen(
+                [sys.executable,str(server_file),"--dist",str(dist),
+                 "--port",str(CANDIDATE_PORT),"--issue",str(number),
+                 "--sha",sha,"--ttl",str(PREVIEW_TTL)],
+                cwd=ROOT,stdin=subprocess.DEVNULL,stdout=output,
+                stderr=subprocess.STDOUT,start_new_session=True)
+        for _ in range(60):
+            if proc.poll() is not None:break
+            try:
+                with urlopen(f"http://127.0.0.1:{CANDIDATE_PORT}/__preview_health",timeout=2) as response:
+                    healthy=json.loads(response.read(3000))
+                if (healthy.get("status")=="PREVIEW_READY" and
+                        healthy.get("issue")==number and
+                        healthy.get("sha")==sha and
+                        healthy.get("kind")=="local-overlay-candidate" and
+                        healthy.get("mode")=="synthetic-readonly"):
+                    started=True
+                    break
+            except (URLError,OSError,TimeoutError,ValueError):
+                pass
+            time.sleep(.2)
+        if not started:
+            if proc.poll() is None:
+                os.killpg(proc.pid,signal.SIGTERM)
+            raise RuntimeError("CANDIDATO_PREVIEW_FALHOU")
+        bits=" | ".join(k+"="+("sim" if v else "nao")
+                        for k,v in inventory.items())
+        return ("CANDIDATO_READY | issue="+str(number)+" | sha="+sha+
+                " | branch_local="+local_branch+" | porta=8521 | duracao=30_min | "+
+                "arquivos_locais_copiados="+str(copy_result["copied"])+
+                " | novos_modulos="+str(len(additions["new"]))+
+                " | ja_presentes="+str(len(additions["already_local"]))+
+                " | PYTHON_SYNTAX,NPM_CI,VITE_BUILD | "+bits+
+                " | DADOS_SINTETICOS_SOMENTE_LEITURA | "+
+                "SEM_PROXY_8505 | NENHUM_ARQUIVO_LOCAL_MODIFICADO | "+
+                "Abra a porta 8521 como PRIVATE em Codespaces; "+
+                "candidato nao resolve os 10 conflitos de codigo.")
+    finally:
+        if not started:
+            shutil.rmtree(work,ignore_errors=True)
+
 def reconcile_checkout(request: dict, number: int) -> str:
     """Lê diferenças de código com base no ancestral; não toca no working tree."""
     if request["profile"] != "full":
@@ -290,6 +373,8 @@ def cycle() -> None:
                 outcome = launch_preview(parse_request(item.get("body") or ""), number)
             elif action == "CONCILIAR":
                 outcome = reconcile_checkout(parse_request(item.get("body") or ""), number)
+            elif action == "CANDIDATO":
+                outcome = launch_local_candidate(parse_request(item.get("body") or ""), number)
             else:
                 command(["bash", "scripts/start_bi_factory_codespaces.sh"], ROOT, 195,
                         LOG / "open.log")
