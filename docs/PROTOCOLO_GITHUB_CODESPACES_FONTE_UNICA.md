@@ -132,3 +132,14 @@ A operação atualiza somente refs auxiliares em `.git` e arquivos do agente em 
 - Evitar qualquer merge amplo da branch remota sobre o checkout com alterações locais (10 conflitos). Os recursos integrados são apenas as ligações aprovadas e testadas, e os módulos locais não conflitantes seguem preservados.
 - Próxima ação de sustentabilidade é construir mecanismo seguro para versionar a versão operacional única do checkout local no GitHub sem incluir PDFs, storage, secrets nem ignorados; planejar isoladamente para evitar expor conteúdos privados. Não afirmar que isso já ocorreu.
 - Homologação visual: verificar criar, visualizar, editar e apagar produtos; pastas; editor visual 8507 e ECharts, filtros; Conhecimento/memória; catálogo fiscal em cadastro. Em caso de falha, não executar `git reset` e preservar backup issue-48.
+
+## Atualização pontual da UI Conhecimento V2 — 01/12/2026
+Uso do instalador específico (não fazer merge da branch remota sobre o checkout com 10 divergências):
+```bash
+cd /workspaces/bi-factory-seppe && \
+git fetch --no-tags origin \
+  +refs/heads/feat/ponte-fonte-unica-codespaces-bi-20261130:refs/bi-factory-bridge-v2/knowledge-ui && \
+git show refs/bi-factory-bridge-v2/knowledge-ui:scripts/bi_factory_knowledge_ui_install.py | python3 -
+```
+Resultado `CONHECIMENTO_V2_APLICADO` significa 5 novos componentes + mudança mínima em `main.jsx` com compilação do snapshot e rotas HTTP testadas, com backup em `.git/bi-factory-bridge-v2/backups/knowledge-ui-*`. `BLOCKED` significa sem promoção ou rollback no checkout original. Não manipular arquivos de storage, PDFs, pastas, produtos e layouts. Não substitui Conhecimento antigo; ele continua disponível no checkout como cópia de segurança funcional.
+A interpretação da IA local depende de modelo Ollama já configurado. A interface é pronta para perguntas, mas sem modelo só recupera trechos; fonte, página e validação humana continuam obrigatórias.
