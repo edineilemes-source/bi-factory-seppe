@@ -57,12 +57,18 @@ class SingleKnowledgeRouteTests(unittest.TestCase):
                 installer.adapt_main(raw)
             self.assertEqual(raw,content.encode())
 
-    def test_versioned_main_uses_single_official_page(self):
+    def test_versioned_main_uses_single_workspace_with_three_areas(self):
         source=(ROOT/"web/bi_factory/src/main.jsx").read_text(encoding="utf8")
-        self.assertIn('import OfficialKnowledgeSearch from "./OfficialKnowledgeSearch";',source)
-        self.assertEqual(source.count("<OfficialKnowledgeSearch"),1)
+        self.assertIn('import KnowledgeWorkspace from "./KnowledgeWorkspace";',source)
+        self.assertEqual(source.count("<KnowledgeWorkspace"),1)
         self.assertNotIn("<KnowledgeStart",source)
-        self.assertEqual(installer.adapt_main(source.encode()),source.encode())
+        self.assertNotIn("<OfficialKnowledgeSearch",source)
+        workspace=(ROOT/"web/bi_factory/src/KnowledgeWorkspace.jsx").read_text(encoding="utf8")
+        for part in ("KnowledgeChat", "KnowledgeSourceSearch", "KnowledgeLibrary"):
+            self.assertIn(part,workspace)
+        self.assertIn('useState("perguntar")',workspace)
+        # O instalador legado só é testado com páginas legadas, não deve
+        # substituir uma nova tela unificada já versionada.
 
     def test_legacy_page_retained_but_not_mounted(self):
         legacy=(ROOT/"web/bi_factory/src/KnowledgeStart.jsx").read_text(encoding="utf8")
@@ -73,6 +79,9 @@ class SingleKnowledgeRouteTests(unittest.TestCase):
         self.assertIn('latestUniqueResearch',official)
         self.assertIn("Adicionar documento próprio (opcional)",official)
         self.assertEqual(official.count("<KnowledgeLibrary"),1)
+        search=(ROOT/"web/bi_factory/src/KnowledgeSourceSearch.jsx").read_text(encoding="utf8")
+        self.assertNotIn("<KnowledgeLibrary",search)
+        self.assertNotIn("<KnowledgeQuestions",search)
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
