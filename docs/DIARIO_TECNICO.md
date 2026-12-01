@@ -474,3 +474,9 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Novos testes `scripts/test_bi_factory_integrate_unified.py` cobrem rota fiscal, preservação de handlers locais, extensão da memória, injeção no formulário, CSS, falha fechada em fonte desconhecida, backups, rollback, processo não identificado e períodos fiscais reais sem invenção.
 - Ampliação do agente e bootstrap para ação `[BI-BRIDGE] INTEGRAR` controlada, profile full, branch local explícita e SHA autorizado. O agente atual do Codespaces ainda não possui a nova ação; executar upgrade de bootstrap antes de emitir a ação.
 - Gate: testes CI + validação full por Issue + bootstrap no Codespaces + Issue INTEGRAR com resposta real. Até lá nenhuma mudança ocorreu no checkout local, API 8505 ou UI 8506. Mesmo execução confirmada não implica substituição dos sete outros arquivos em conflito.
+
+### 2026-12-01 — Validação real #43 OK; integração #44 pendente de upgrade
+- Issue #43 VALIDAR full concluída SUCCESS para SHA e09f884f9d7dd856053a966478c704acd90251b2, com testes Python, federated knowledge, knowledge memory e Vite; sem alteração ao checkout.
+- Workflows CI de integração com 10 testes específicos de backup, rollback, mudanças idempotentes e leitura fiscal aprovados no commit df2413b74bdc58036979e5b11f727a9c82761fb2, run https://github.com/edineilemes-source/bi-factory-seppe/actions/runs/46694904447.
+- Aberta Issue #44 `[BI-BRIDGE] INTEGRAR`, profile full, SHA e09f884f9d7dd856053a966478c704acd90251b2. Não será processada pelo agente antigo até atualizar o bootstrap; nenhuma alteração local feita até emissão do comando de atualização.
+- Após bootstrap, verificar comentário da #44: `INTEGRACAO_APLICADA` ou `BLOCKED`. Só declarar sucesso e unificação parcial dos recursos fiscais/semânticos quando houver confirmação real de endpoints e backup. Persistem diferenças de versão nos outros sete módulos personalizados, que não podem ser sobrescritos cegamente.
