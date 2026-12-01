@@ -45,13 +45,35 @@ def index_project(payload):
         self.assertEqual(unify.change_memory(updated),updated)
 
     def test_main_adds_picker_only_to_product_form(self):
-        code='import React from "react";\nfunction App(){return <section><label>Responsável técnico<input /></label></section>}\n'
+        code=('import React from "react";\\n'
+              'function App(){const [draft,setDraft]=useState({});return <section>{creation==="product"&&'
+              '<label>Responsável técnico<input value={draft.technical_owner}/></label>}</section>}\\n')
         patched=unify.change_main(code)
         self.assertIn('import FiscalSourcePicker',patched)
         self.assertIn('bimester={draft.fiscal_bimestre}',patched)
         self.assertEqual(patched.count('<FiscalSourcePicker'),1)
         self.assertEqual(unify.change_main(patched),patched)
         self.assertIn('<label>Responsável técnico',patched)
+
+    def test_main_with_local_product_name_field_and_no_technical_owner(self):
+        source=('import React from "react";\\n'
+                'function App(){const [draft,setDraft]=useState({});return <div>'
+                '{creation==="product"&&<label>Nome do produto'
+                '<input value={draft.name}/></label>}</div>}\\n')
+        patched=unify.change_main(source)
+        self.assertIn('<FiscalSourcePicker year={draft.fiscal_ano}',patched)
+        self.assertIn('<label>Nome do produto',patched)
+        self.assertEqual(unify.change_main(patched),patched)
+
+    def test_main_unknown_form_reports_only_safe_structural_counts(self):
+        source=('import React from "react";\\n'
+                'function App(){const [draft,setDraft]=useState({});'
+                'return <div>{creation==="product"&&<span>ALGO_SIGILOSO_XYZ'
+                '</span>}</div>}')
+        with self.assertRaisesRegex(RuntimeError,"FORMULARIO_PRODUTO_NAO_RECONHECIDO") as exc:
+            unify.change_main(source)
+        self.assertNotIn("ALGO_SIGILOSO_XYZ",str(exc.exception))
+        self.assertIn("creation_product:1",str(exc.exception))
 
     def test_main_unknown_product_form_fails_closed(self):
         with self.assertRaisesRegex(RuntimeError,"FORMULARIO_PRODUTO_NAO_RECONHECIDO"):
