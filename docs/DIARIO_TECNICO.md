@@ -433,3 +433,10 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Issue #37 [BI-BRIDGE] VALIDAR full foi processada com SUCCESS em snapshot remoto SHA 75c4d8fb4150d912b6d57adf671cb93d4b43198d. Evidência https://github.com/edineilemes-source/bi-factory-seppe/issues/37.
 - Issue #36 [BI-BRIDGE] CONCILIAR foi processada pela versão antiga do agente antes de receber o módulo de simulação: resultado sem SIMULACAO_MERGE_3VIAS, ainda 10 conflitos e 2 novas adições, sem sobrescrita. Evidência https://github.com/edineilemes-source/bi-factory-seppe/issues/36.
 - Evitar emitir nova CONCILIAR até verificar BOOTSTRAP_OK da atualização no Codespaces; emitir Issue fresca e confirmar que o comentário inclui SIMULACAO_MERGE_3VIAS. Não há plano de aplicação confirmado para a porta 8506.
+
+### 2026-11-30 — Triagem real de merge #38, plano de integração #39
+- Após bootstrap `BI_BRIDGE_V2_BOOTSTRAP_OK` com CONCILIAR, a Issue #38 [BI-BRIDGE] CONCILIAR foi emitida com SHA 19b1d53be00e741e155c6aa6b075185922ef95ab. O agente residente retornou 24 arquivos: 12 iguais, 2 novos remotos e 10 conflitos manuais; simulação git merge-file --diff3 encontrou 0 mesclas automáticas e 0 bloqueios. Issue fechada com checkout/API/storage preservados.
+- Os 10 conflitos são API, biblioteca de Conhecimento/Modelagem, componentes React Conhecimento/Modelagem, main.jsx e style.css. Os dois arquivos novos não funcionam isoladamente, pois são referenciados por módulos conflitantes.
+- Criado `docs/PLANO_CONCILIACAO_BI_8506_20261130.md` contendo ordenação da integração em quatro etapas, gates de regressão, cuidado com PDF/lixeira, produtos/pastas/layouts, e necessidade de backup/rollback antes de qualquer promoção para 8506.
+- Issue #39 de acompanhamento criada, sem título de comando do agente e sem autorização de patch. Link https://github.com/edineilemes-source/bi-factory-seppe/issues/39.
+- Não houve mudança em arquivos do Codespaces. Pendência: obter meio autorizado para reconciliar conteúdo de arquivos localmente sem revelar dados privados em Issue pública; planejar integrações pontuais, testá-las em candidato isolado e só então promover.
