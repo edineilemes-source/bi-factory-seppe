@@ -34,7 +34,7 @@ class BridgeSafetyTests(unittest.TestCase):
                     agent.parse_request(payload)
 
     def test_fixed_allowed_issue_types(self):
-        self.assertEqual(set(agent.TITLES.values()), {"DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR", "CANDIDATO"})
+        self.assertEqual(set(agent.TITLES.values()), {"DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR", "CANDIDATO", "INTEGRAR"})
         self.assertNotIn("APLICAR", agent.TITLES.values())
         self.assertNotIn("MIGRAR", agent.TITLES.values())
 
@@ -94,6 +94,24 @@ class BridgeSafetyTests(unittest.TestCase):
         self.assertIn("healthy.get(\"kind\")==\"local-overlay-candidate\"",source)
         self.assertIn("NENHUM_ARQUIVO_LOCAL_MODIFICADO",source)
         self.assertNotIn("git checkout",source)
+
+    def test_integrar_requires_full_profile_and_locked_branch(self):
+        request = agent.parse_request(self.body(profile="ui"))
+        with patch.object(agent, "verify") as verifier:
+            with self.assertRaisesRegex(RuntimeError, "INTEGRAR_REQUER_PERFIL_FULL"):
+                agent.integrate_unified(request, 999)
+            verifier.assert_not_called()
+        request = agent.parse_request(self.body(profile="full"))
+        with patch.object(agent, "verify") as verifier:
+            with self.assertRaisesRegex(RuntimeError, "INTEGRAR_RAMO_NAO_AUTORIZADO"):
+                agent.integrate_unified(request, 999)
+            verifier.assert_not_called()
+
+    def test_integrar_import_only_known_integrator(self):
+        source=PATH.read_text(encoding="utf-8")
+        self.assertIn('with tempfile.TemporaryDirectory(prefix="bi-factory-integration-remote-")',source)
+        self.assertIn("return integrator.integrate(ROOT,remote,number,sha,log)",source)
+        self.assertIn("INTEGRAR_CHECKOUT_LOCAL_NAO_ESPERADO",source)
 
     def test_no_git_mutation_commands(self):
         source = PATH.read_text(encoding="utf-8")
