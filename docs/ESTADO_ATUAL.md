@@ -409,3 +409,15 @@ Foi implementada na branch de ponte a operação `[BI-BRIDGE] CANDIDATO` (profil
 
 ### 2026-12-01 — CANDIDATO #40 preparado e validação real da Ponte #41
 Issue #40 [BI-BRIDGE] CANDIDATO foi criada para SHA 042811632bfa648adabb4440182395f2688e69e6 e continua pendente: o agente residente ainda não tem a ação e não abriu porta 8521. Issue #41 [BI-BRIDGE] VALIDAR profile full para o mesmo SHA foi processada pelo agente no Codespaces com SUCCESS, incluindo PYTHON_SYNTAX, TEST_KNOWLEDGE_FEDERATED, TEST_KNOWLEDGE_MEMORY, NPM_CI e VITE_BUILD. Snapshot temporário removido, checkout e dados preservados. Execução real do candidato local depende de atualizar o agente via bootstrap a partir da branch da Ponte. Após atualizar, a Issue #40 deverá processar; verificar CANDIDATO_READY e flags de importações antes de homologar a integração. Nenhum arquivo dos dez conflitos foi aplicado na 8506.
+
+### 2026-12-01 — Correção do bootstrap: `FETCH_HEAD` sobrescrito entre comandos
+Usuário executou `git fetch origin feat/ponte-fonte-unica-codespaces-bi-20261130 && git show FETCH_HEAD:scripts/bi_factory_bridge_bootstrap.py | python3 -`, recebendo `BLOCKED: RuntimeError FETCH_HEAD nao corresponde a branch autorizada`. O código antigo verificava igualdade exata entre o `FETCH_HEAD` global e `git ls-remote` da branch, comparação vulnerável a `git fetch` concorrente do agente residente ou avanço remoto. A causa específica da divergência não foi comprovada sem logs adicionais, mas a implementação era propensa a corrida. O bloqueio ocorreu antes de instalar/reiniciar agentes e antes de qualquer alteração de produtos, PDFs ou API/UI.
+Correção remota: `scripts/bi_factory_bridge_bootstrap.py` agora valida a URL de origin como repositório canônico, faz `git fetch --no-tags origin +refs/heads/feat/ponte-fonte-unica-codespaces-bi-20261130:refs/bi-factory-bridge-v2/bootstrap` e lê o SHA por ref exclusiva; elimina dependência de `FETCH_HEAD` e preserva check estrito do SHA de 40 caracteres. Testes de origem permitida, ref exclusiva, SHA inválido e ausência de git checkout/reset/merge adicionados em `scripts/test_bi_factory_bridge_bootstrap.py`; workflow GitHub Actions executou SUCCESS https://github.com/edineilemes-source/bi-factory-seppe/actions/runs/46689752078. Refspec exclusivo também comprovado com repositório Git temporário local; não é execução no Codespaces.
+Para atualização única no Codespaces, buscar também o instalador pela ref própria `refs/bi-factory-bridge-v2/installer` em vez de `FETCH_HEAD`. Comando:
+```bash
+cd /workspaces/bi-factory-seppe && \
+git fetch --no-tags origin \
+  +refs/heads/feat/ponte-fonte-unica-codespaces-bi-20261130:refs/bi-factory-bridge-v2/installer && \
+git show refs/bi-factory-bridge-v2/installer:scripts/bi_factory_bridge_bootstrap.py | python3 -
+```
+Após `BI_BRIDGE_V2_BOOTSTRAP_OK`, Issue #40 CANDIDATO deve ser recebida pelo agente. Até comentário CANDIDATO_READY real, porta 8521 não foi confirmada em execução. Porta 8506 permanece não modificada.
