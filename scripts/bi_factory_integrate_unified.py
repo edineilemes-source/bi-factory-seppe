@@ -21,7 +21,10 @@ import time
 from urllib.request import urlopen
 from urllib.error import URLError
 
-from bi_factory_local_candidate import copy_local, overlay_additions, run_static_checks, integration_inventory, safe_file
+try:
+    from local_candidate import copy_local, overlay_additions, run_static_checks, integration_inventory, safe_file
+except ModuleNotFoundError:
+    from bi_factory_local_candidate import copy_local, overlay_additions, run_static_checks, integration_inventory, safe_file
 
 ROOT = Path("/workspaces/bi-factory-seppe")
 BRIDGE = ROOT / ".git/bi-factory-bridge-v2"
@@ -59,7 +62,7 @@ def change_api(source: str) -> str:
         return source  # Preserva rota já implantada.
     if PY_MARK in source:
         raise RuntimeError("API_MARCADOR_INCONSISTENTE")
-    anchor = re.search(r"(?m)^    def do_GET\(self\)(?: -> None)?:\s*\n", source)
+    anchor = re.search(r"(?m)^    def do_GET\(self\)(?: -> None)?:[ \t]*\n", source)
     if not anchor:
         raise RuntimeError("API_DO_GET_NAO_RECONHECIDO")
     insertion = '''        # BI-FACTORY-UNIFICADO-20261201: catálogo somente leitura.
@@ -359,15 +362,22 @@ def install_candidate(candidate: Path, number: int, preflight: dict,
                 _write_atomic(path,original)
         manifest["result"]="rollback"
         (backup/"manifest.json").write_text(json.dumps(manifest,indent=2))
-        # Se a API já tinha parado, tentamos iniciar código original restaurado.
-        if not http_health(("8505/api/overview",)):
-            try:
+        # Mesmo que a API nova responda HTTP, restaurar o processo original
+        # depois de devolver seus arquivos. Não manter handlers novos em RAM.
+        try:
+            old_pid,old_argv,old_env=api_process()
+        except RuntimeError:
+            old_pid,old_argv,old_env=None,argv,env
+        try:
+            if old_pid is not None:
+                _restart_api(old_pid,old_argv,old_env,log)
+            elif not http_health(("8505/api/overview",)):
                 with log.open("a",encoding="utf-8") as f:
                     subprocess.Popen(argv,cwd=ROOT,env=env,stdin=subprocess.DEVNULL,
                                      stdout=f,stderr=subprocess.STDOUT,
                                      start_new_session=True,close_fds=True)
-            except OSError:
-                pass
+        except (OSError,RuntimeError):
+            pass
         raise
 
 
