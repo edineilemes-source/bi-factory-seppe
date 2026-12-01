@@ -25,3 +25,9 @@
 - CONCILIAR, perfil full, compara apenas hashes de código do ancestral comum, commit remoto e checkout local sem enviar conteúdos nem ler storage.
 - Nunca realizar merge, checkout, git apply, reset ou deploy automaticamente com o diagnóstico; preservar customizações.
 - A cópia residente do agente no Codespaces exige upgrade de bootstrap antes de reconhecer CONCILIAR.
+
+## Ponte V2 — candidato local isolado (01/12/2026)
+- Ação fixa `[BI-BRIDGE] CANDIDATO` aceita JSON branch, SHA e profile `ui` e requer branch local `teste/cadastro-filtros-20261113`.
+- Combina cópia dos arquivos permitidos de código da árvore local, incluindo personalizações não rastreadas, com os dois arquivos novos remotos previamente identificados. NÃO altera nenhum dos 10 arquivos conflitantes nem o checkout original.
+- Executa sintaxe Python e npm ci/Vite build em diretório temporário separado, sem variáveis secretas do processo; preview temporário na porta 8521 com dados sintéticos, CSP connect-src self, gravações 403 e TTL 30 minutos.
+- Ação requer upgrade do agente instalado para reconhecimento. CI não comprova execução real no Codespaces; confirmar retorno da Issue e abertura do navegador.
