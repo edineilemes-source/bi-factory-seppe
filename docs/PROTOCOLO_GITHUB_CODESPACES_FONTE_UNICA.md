@@ -125,3 +125,10 @@ A operação atualiza somente refs auxiliares em `.git` e arquivos do agente em 
 - Em falha após promoção restaura arquivos originais e tenta restaurar API anterior. Issue registra resultado sem código-fonte local, segredo ou dados. Backup retido para inspeção; não exclui arquivos não rastreados, PDFs ou produtos.
 - **Escopo:** conecta as funções pontuais novas (seletor fiscal, catálogo, memória semântica), mas não impõe o conteúdo remoto de todos os dez arquivos divergentes. O conjunto de personalizações locais segue sendo a única aplicação em execução. Verificações HTTP e build não substituem conferência visual pelo usuário.
 - Instalar versão de agente via bootstrap restrito (ref Git dedicada, não FETCH_HEAD) antes de permitir execução real da Issue. Não criar Issue se CI estiver com testes falhando.
+
+## Aplicação integrada real confirmada — Issue #48 (01/12/2026)
+- O agente residente aplicou de verdade o integrador na branch personalizada local, com retorno `INTEGRACAO_APLICADA | arquivos=7` e backup `.git/bi-factory-bridge-v2/backups/issue-48`.
+- Existe UMA aplicação operacional alvo: React na porta 8506, API na porta 8505 e Editor Visual 8507 integrado na visualização. As portas 8520/8521 foram ferramentas temporárias de preview sintético e não devem ser promovidas.
+- Evitar qualquer merge amplo da branch remota sobre o checkout com alterações locais (10 conflitos). Os recursos integrados são apenas as ligações aprovadas e testadas, e os módulos locais não conflitantes seguem preservados.
+- Próxima ação de sustentabilidade é construir mecanismo seguro para versionar a versão operacional única do checkout local no GitHub sem incluir PDFs, storage, secrets nem ignorados; planejar isoladamente para evitar expor conteúdos privados. Não afirmar que isso já ocorreu.
+- Homologação visual: verificar criar, visualizar, editar e apagar produtos; pastas; editor visual 8507 e ECharts, filtros; Conhecimento/memória; catálogo fiscal em cadastro. Em caso de falha, não executar `git reset` e preservar backup issue-48.
