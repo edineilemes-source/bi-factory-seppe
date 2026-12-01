@@ -493,3 +493,9 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Issue #45 do agente V2 retornou SUCCESS profile full para SHA ac9d79179d1370229ebf96e7d4a65734651ab664 após correção, com syntax/knowledge/npm/Vite. É validação remota, não implantação no checkout.
 - A próxima Issue INTEGRAR deve ser criada somente depois que bootstrap for atualizado; usar SHA efetivamente buscado pelo bootstrap e não `FETCH_HEAD`, evitando corrida com consultas concorrentes.
 - Gate de aceitação: `INTEGRACAO_APLICADA` ou `INTEGRACAO_JA_PRESENTE`; qualquer `BLOCKED` mantém aplicação atual intacta e exige leitura do diagnóstico antes de novas tentativas. Mesmo sucesso requer verificação visual e funcional dos produtos/filtros/editor.
+
+### 2026-12-01 — Issue #46 bloqueada; parser JSX sem rótulos ambíguos
+- Issue #46 processada com BLOCKED; diagnóstico estrutural do formulário no Codespaces reportou muitos campos `draft`, `setDraft`, `creation_product`, `label_name`. Sem alterações de código, data, PDFs ou layout: a recusa ocorreu no candidato isolado.
+- Em `scripts/bi_factory_integrate_unified.py`, substituída seleção por campos Nome/Responsável por seleção de JSX condicionado à criação de produto, exigindo contrato `draft` e ponto único. Fallback usa contêiner do cadastro compartilhado e adiciona guarda `creation===product` ao componente. Diante de ambiguidade, bloqueia sem escrita.
+- Atualizado `scripts/test_bi_factory_integrate_unified.py` com casos de muitos nomes, fragmentos, fallback e duas expressões de criação conflitantes, além do caso representativo completo da UI remota sem seletor. CI success https://github.com/edineilemes-source/bi-factory-seppe/actions/runs/46752106475.
+- Próximo gate: validação full do commit no agente residente e posterior bootstrap atualizado; somente então nova Issue INTEGRAR, sem reutilizar Issue #46. Não presumir que o código local foi mesclado ou que a tela foi testada visualmente.
