@@ -31,3 +31,10 @@
 - Combina cópia dos arquivos permitidos de código da árvore local, incluindo personalizações não rastreadas, com os dois arquivos novos remotos previamente identificados. NÃO altera nenhum dos 10 arquivos conflitantes nem o checkout original.
 - Executa sintaxe Python e npm ci/Vite build em diretório temporário separado, sem variáveis secretas do processo; preview temporário na porta 8521 com dados sintéticos, CSP connect-src self, gravações 403 e TTL 30 minutos.
 - Ação requer upgrade do agente instalado para reconhecimento. CI não comprova execução real no Codespaces; confirmar retorno da Issue e abertura do navegador.
+
+## Integração unificada controlada (01/12/2026)
+- O usuário autorizou explicitamente integrar a aplicação e abandonar múltiplas versões de teste. Isso NÃO autoriza sobrescrever customizações do checkout nem dados/arquivos PDF.
+- Ação `[BI-BRIDGE] INTEGRAR` exige author proprietário, commit SHA remoto autorizado, profile `full` e checkout local na branch conhecida. Instala exclusivamente sete caminhos fixos de código, incluindo duas adições UI/semântica e catálogo fiscal read-only.
+- Antes da promoção deve copiar código para candidato isolado, adicionar componentes pontuais, compilar sintaxe Python e React, verificar API 8505/React 8506/editor 8507; deve fazer backup de todos os arquivos alterados em `.git/bi-factory-bridge-v2/backups/issue-N` e rollback em erro.
+- Arquivos divergentes não autorizados, produtos, PDFs, layouts, dados, storage, ECharts e Editor Visual não podem ser substituídos. Não afirmar integração de todos os dez arquivos conflitantes quando apenas ligações pontuais estiverem aplicadas.
+- O agente instalado precisa ser atualizado via bootstrap versionado. GitHub Actions SUCCESS é validação de código, não execução nem homologação da aplicação local.
