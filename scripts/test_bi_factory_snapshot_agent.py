@@ -34,7 +34,7 @@ class BridgeSafetyTests(unittest.TestCase):
                     agent.parse_request(payload)
 
     def test_fixed_allowed_issue_types(self):
-        self.assertEqual(set(agent.TITLES.values()), {"DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR"})
+        self.assertEqual(set(agent.TITLES.values()), {"DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR", "CANDIDATO"})
         self.assertNotIn("APLICAR", agent.TITLES.values())
         self.assertNotIn("MIGRAR", agent.TITLES.values())
 
@@ -77,6 +77,23 @@ class BridgeSafetyTests(unittest.TestCase):
         self.assertIn('with tempfile.TemporaryDirectory(prefix="bi-bridge-audit-")',source)
         self.assertIn('reconcile.audit(base,remote,ROOT)',source)
         self.assertIn("CONCILIAR_REQUER_PERFIL_FULL",source)
+
+    def test_candidato_requires_ui_profile_before_git(self):
+        request = agent.parse_request(self.body(profile="basic"))
+        with patch.object(agent, "verify") as verifier:
+            with self.assertRaisesRegex(RuntimeError, "CANDIDATO_REQUER_PERFIL_UI"):
+                agent.launch_local_candidate(request, 999)
+            verifier.assert_not_called()
+
+    def test_candidato_is_local_copy_and_synthetic_preview_only(self):
+        source=PATH.read_text(encoding="utf-8")
+        self.assertIn("CANDIDATE_PORT = 8521",source)
+        self.assertIn("helper.copy_local(ROOT,candidate)",source)
+        self.assertIn("helper.overlay_additions(remote,ROOT,candidate)",source)
+        self.assertIn("helper.run_static_checks(candidate,log)",source)
+        self.assertIn("healthy.get(\"kind\")==\"local-overlay-candidate\"",source)
+        self.assertIn("NENHUM_ARQUIVO_LOCAL_MODIFICADO",source)
+        self.assertNotIn("git checkout",source)
 
     def test_no_git_mutation_commands(self):
         source = PATH.read_text(encoding="utf-8")
