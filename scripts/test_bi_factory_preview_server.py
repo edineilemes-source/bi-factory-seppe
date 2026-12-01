@@ -77,6 +77,16 @@ class PreviewServerTests(unittest.TestCase):
             self.assertEqual(e.exception.code,403,method)
             self.assertIn("nenhuma gravação",e.exception.read().decode("utf-8"))
 
+    def test_candidate_banner_and_no_external_connections(self):
+        self.server.server_port=preview.CANDIDATE_PORT
+        _,headers,body=self.get("/")
+        self.assertIn("CANDIDATO LOCAL",body)
+        self.assertIn("SOMENTE LEITURA",body)
+        self.assertIn("connect-src 'self'",headers["Content-Security-Policy"])
+        _,_,health=self.get("/__preview_health")
+        self.assertEqual(json.loads(health)["kind"],"local-overlay-candidate")
+        self.assertEqual(json.loads(health)["mode"],"synthetic-readonly")
+        self.assertEqual(self.get("/api/overview")[0],200)
     def test_cannot_run_outside_preview_root(self):
         with self.assertRaisesRegex(ValueError,"snapshot isolado"):
             preview.run(self.dist,preview.PORT,123,"a"*40,60)
