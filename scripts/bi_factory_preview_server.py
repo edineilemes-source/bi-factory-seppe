@@ -17,6 +17,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path("/workspaces/bi-factory-seppe")
 PREVIEWS = ROOT / ".git/bi-factory-bridge-v2/previews"
 PORT = 8520
+CANDIDATE_PORT = 8521
 TTL_SECONDS = 1800
 
 PROJECT = {
@@ -66,6 +67,11 @@ class PreviewHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, directory=None, **kwargs):
         super().__init__(*args, directory=directory, **kwargs)
 
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self' data:; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'")
+        super().end_headers()
+
     def log_message(self, fmt, *args):
         # Logs não podem incluir corpos de requisições ou documentos privados.
         return None
@@ -96,7 +102,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             return self._json(200, {
                 "status": "PREVIEW_READY", "issue": self.server.issue_number,
                 "sha": self.server.commit_sha, "mode": "synthetic-readonly",
-                "ttl_seconds": TTL_SECONDS, "port": self.server.server_port})
+                "ttl_seconds": TTL_SECONDS, "port": self.server.server_port,
+                "kind": "local-overlay-candidate" if self.server.server_port == CANDIDATE_PORT else "remote-preview"})
         if path == "/api" or path.startswith("/api/"):
             code, payload = fixtures(path)
             return self._json(code, payload)
@@ -108,10 +115,13 @@ class PreviewHandler(SimpleHTTPRequestHandler):
                 page = filename.read_text(encoding="utf-8")
             except OSError:
                 return self._json(404, {"error": "Prévia não compilada."})
+            caption = ("CANDIDATO LOCAL · CÓDIGO PERSONALIZADO + MÓDULOS NOVOS · DADOS SINTÉTICOS · SOMENTE LEITURA"
+                       if self.server.server_port == CANDIDATE_PORT else
+                       "PREVIEW ISOLADO · DADOS SINTÉTICOS · SOMENTE LEITURA")
             banner = ('<div style="position:sticky;top:0;z-index:99999;'
                       'background:#44216b;color:#fff;padding:8px 16px;'
                       'font:600 13px Arial,sans-serif;text-align:center">'
-                      'PREVIEW ISOLADO · DADOS SINTÉTICOS · SOMENTE LEITURA'
+                      + caption +
                       '</div>')
             page = page.replace("<body>", "<body>" + banner, 1)
             raw = page.encode("utf-8")
@@ -134,7 +144,7 @@ def run(dist: Path, port: int, issue: int, sha: str, ttl: int = TTL_SECONDS):
         raise ValueError("Preview deve estar em snapshot isolado de .git")
     if not (dist / "index.html").is_file():
         raise ValueError("Build Vite ausente")
-    if port != PORT or ttl < 60 or ttl > TTL_SECONDS:
+    if port not in (PORT, CANDIDATE_PORT) or ttl < 60 or ttl > TTL_SECONDS:
         raise ValueError("Porta/TTL fora dos limites permitidos")
     from functools import partial
     server = ThreadingHTTPServer(
