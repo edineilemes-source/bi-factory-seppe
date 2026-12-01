@@ -487,3 +487,9 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - `scripts/bi_factory_integrate_unified.py` agora identifica pontos de inserção conservadores por estado `draft`/`setDraft`, condição `creation===product` e rótulos alternativos, com prioridade para campos do produto. Recusa múltiplos ou nenhum ponto comprovável. Relata só contagens de marcadores de código predefinidos para diagnóstico, jamais o conteúdo local.
 - `test_bi_factory_integrate_unified.py` cobre campo técnico, Nome do produto, formulários desconhecidos, resposta sem dados privados, preservação de pastas/produtos e rollback. CI da Ponte aprovado em https://github.com/edineilemes-source/bi-factory-seppe/actions/runs/46696748288.
 - Pendente executar bootstrap atualizado no Codespaces e criar nova Issue INTEGRAR com SHA atual após o bootstrap. Não declarar integração concluída sem mensagem `INTEGRACAO_APLICADA` ou `INTEGRACAO_JA_PRESENTE` e verificação de funcionalidades.
+
+### 2026-12-01 — CI e VALIDAR full comprovados para correção do formulário
+- GitHub Actions de segurança, candidato e integração #46696748288 concluiu success em SHA 7138c535ba62107fe8619e25dacf82d9a01e9d8a; suíte da nova identificação do cadastro e rollback passou.
+- Issue #45 do agente V2 retornou SUCCESS profile full para SHA ac9d79179d1370229ebf96e7d4a65734651ab664 após correção, com syntax/knowledge/npm/Vite. É validação remota, não implantação no checkout.
+- A próxima Issue INTEGRAR deve ser criada somente depois que bootstrap for atualizado; usar SHA efetivamente buscado pelo bootstrap e não `FETCH_HEAD`, evitando corrida com consultas concorrentes.
+- Gate de aceitação: `INTEGRACAO_APLICADA` ou `INTEGRACAO_JA_PRESENTE`; qualquer `BLOCKED` mantém aplicação atual intacta e exige leitura do diagnóstico antes de novas tentativas. Mesmo sucesso requer verificação visual e funcional dos produtos/filtros/editor.
