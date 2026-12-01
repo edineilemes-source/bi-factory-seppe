@@ -526,3 +526,8 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Novo script `scripts/bi_factory_knowledge_ui_install.py`: aceita somente ref Git e branch local conhecidos, usa allowlist dos cinco novos arquivos + `main.jsx`, compila snapshot de todo código local selecionado antes de qualquer escrita, verifica URLs essenciais, guarda originais e hash SHA256 em backups privados dentro de .git, escreve por atomic replace, reverte em erro. Testes `scripts/test_bi_factory_knowledge_ui_install.py` cobrem patch mínimo/idempotente, import alternativo, ambiguidades, links simbólicos, allowlist de dados e endpoint de consulta.
 - Atenção: backend atual responde `excerpt` quando não há Ollama; não dizer que existe IA gerativa configurada. Chat é a UI de consulta pronta para usar a IA local se conectada, com aviso claro de que a indexação não é treinamento.
 - CI da Ponte #46770867054 SUCCESS com npm ci/Vite build + segurança, backend não alterado. **Pendente instalar no checkout personalizado do Codespaces**, homologar visualmente, conferir perguntas sobre os 2 PDFs reais e verificar que buscar/baixar/indexar continuam funcionais.
+
+### 2026-12-01 — Conhecimento V2 compilado e validado pelo agente real
+- Workflow CI 46770867054 concluiu sucesso com testes de roteamento e preservação de código local e build React/Vite.
+- Issue #52 VALIDAR full no Codespaces concluiu SUCCESS em SHA 9fe849328bfc89101a077893a31491b4c603cf74, incluindo sintaxe, testes da memória e busca federada, npm ci e Vite build em snapshot. Checkout e dados originais preservados.
+- O script de instalação segura no checkout `scripts/bi_factory_knowledge_ui_install.py` aguarda execução do usuário; sem saída real dele não alegar que a tela 8506 já está com novo layout.
