@@ -57,15 +57,8 @@ def stop_previous_bridge(target: Path) -> None:
             raise RuntimeError("AGENTE_ANTIGO_NAO_ENCERROU; inicializacao bloqueada")
 
 
-def install() -> None:
-    if not (ROOT / ".git").is_dir():
-        raise RuntimeError("Codespaces nao localizado; nenhuma alteracao executada")
-    if not shutil.which("gh"):
-        raise RuntimeError("CLI gh indisponivel")
-    auth = subprocess.run(["gh", "auth", "status"], cwd=ROOT,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-    if auth.returncode:
-        raise RuntimeError("CLI gh nao autenticado")
+def authorized_commit() -> str:
+    """Busca diretamente a branch autorizada em ref própria, nunca FETCH_HEAD."""
     # FETCH_HEAD é global ao repositório: o agente residente ou outro fetch
     # pode sobrescrevê-lo enquanto o bootstrap está sendo executado.
     # Resolver a branch por refspec explícito evita esta condição de corrida.
@@ -85,6 +78,18 @@ def install() -> None:
     sha = git("rev-parse", "--verify", ref + "^{commit}").strip()
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise RuntimeError("COMMIT_REMOTO_NAO_VERIFICADO")
+    return sha
+
+def install() -> None:
+    if not (ROOT / ".git").is_dir():
+        raise RuntimeError("Codespaces nao localizado; nenhuma alteracao executada")
+    if not shutil.which("gh"):
+        raise RuntimeError("CLI gh indisponivel")
+    auth = subprocess.run(["gh", "auth", "status"], cwd=ROOT,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+    if auth.returncode:
+        raise RuntimeError("CLI gh nao autenticado")
+    sha = authorized_commit()
     content = git("show", sha + ":" + AGENT_FILE)
     server_content = git("show", sha + ":" + SERVER_FILE)
     reconcile_content = git("show", sha + ":" + RECONCILE_FILE)
