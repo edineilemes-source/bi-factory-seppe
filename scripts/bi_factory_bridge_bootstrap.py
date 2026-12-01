@@ -18,6 +18,7 @@ AGENT_FILE = "scripts/bi_factory_snapshot_agent.py"
 SERVER_FILE = "scripts/bi_factory_preview_server.py"
 RECONCILE_FILE = "scripts/bi_factory_reconcile.py"
 CANDIDATE_FILE = "scripts/bi_factory_local_candidate.py"
+INTEGRATE_FILE = "scripts/bi_factory_integrate_unified.py"
 START = "# >>> BI_FACTORY_GITHUB_BRIDGE_V2 >>>"
 END = "# <<< BI_FACTORY_GITHUB_BRIDGE_V2 <<<"
 
@@ -94,9 +95,11 @@ def install() -> None:
     server_content = git("show", sha + ":" + SERVER_FILE)
     reconcile_content = git("show", sha + ":" + RECONCILE_FILE)
     candidate_content = git("show", sha + ":" + CANDIDATE_FILE)
+    integrate_content = git("show", sha + ":" + INTEGRATE_FILE)
     if ("def parse_request(" not in content or "def serve(" not in content
             or "def launch_preview(" not in content or "def reconcile_checkout(" not in content
-            or "def launch_local_candidate(" not in content):
+            or "def launch_local_candidate(" not in content
+            or "def integrate_unified(" not in content):
         raise RuntimeError("Conteudo do agente nao reconhecido")
     if "class PreviewHandler(" not in server_content or "DADOS SINTÉTICOS" not in server_content:
         raise RuntimeError("Servidor sintético não reconhecido")
@@ -105,15 +108,19 @@ def install() -> None:
         raise RuntimeError("Modulo de conciliação não reconhecido")
     if "def copy_local(" not in candidate_content or "def overlay_additions(" not in candidate_content:
         raise RuntimeError("Candidato de código local não reconhecido")
+    if "def integrate(" not in integrate_content or "def install_candidate(" not in integrate_content:
+        raise RuntimeError("Integrador versionado não reconhecido")
     directory = ROOT / ".git/bi-factory-bridge-v2"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     target = directory / "agent.py"
     server_target = directory / "preview_server.py"
     reconcile_target = directory / "reconcile.py"
     candidate_target = directory / "local_candidate.py"
+    integrate_target = directory / "integrate_unified.py"
     for destination, text in ((target, content), (server_target, server_content),
                               (reconcile_target, reconcile_content),
-                              (candidate_target, candidate_content)):
+                              (candidate_target, candidate_content),
+                              (integrate_target, integrate_content)):
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory, delete=False) as tmp:
             tmp.write(text)
             temporary = Path(tmp.name)
@@ -149,7 +156,7 @@ def install() -> None:
     stop_previous_bridge(target)
     subprocess.run([sys.executable, str(target), "--ensure"],
                    cwd=ROOT, check=True, timeout=15)
-    print("BI_BRIDGE_V2_BOOTSTRAP_OK; PREVIEW, CONCILIAR e CANDIDATO isolado ativados; checkout, branch, produtos, PDFs e layouts preservados.")
+    print("BI_BRIDGE_V2_BOOTSTRAP_OK; PREVIEW, CONCILIAR, CANDIDATO e INTEGRAR com backup/rollback autorizados; checkout atual ainda preservado.")
     print("Agente reativado ao abrir terminal. Persistencia apos rebuild completo nao homologada.")
 
 
