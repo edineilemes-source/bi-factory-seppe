@@ -8,6 +8,13 @@ on:
       - 'scripts/bi_factory_reconcile.py'
       - 'scripts/bi_factory_local_candidate.py'
       - 'scripts/bi_factory_integrate_unified.py'
+      - 'scripts/bi_factory_knowledge_ui_install.py'
+      - 'scripts/test_bi_factory_knowledge_ui_install.py'
+      - 'web/bi_factory/src/KnowledgeChat.jsx'
+      - 'web/bi_factory/src/KnowledgeWorkspace.jsx'
+      - 'web/bi_factory/src/KnowledgeSourceSearch.jsx'
+      - 'web/bi_factory/src/KnowledgeLibraryOverview.jsx'
+      - 'web/bi_factory/src/knowledge-workspace.css'
       - 'scripts/bi_factory_repair_browser_8506.py'
       - 'scripts/test_bi_factory_repair_browser_8506.py'
       - 'scripts/bi_factory_fiscal_catalog.py'
@@ -32,7 +39,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Python syntax
-        run: python -m py_compile scripts/bi_factory_snapshot_agent.py scripts/bi_factory_preview_server.py scripts/bi_factory_reconcile.py scripts/bi_factory_local_candidate.py scripts/bi_factory_integrate_unified.py scripts/bi_factory_fiscal_catalog.py scripts/bi_factory_repair_browser_8506.py scripts/bi_factory_bridge_bootstrap.py scripts/test_bi_factory_snapshot_agent.py scripts/test_bi_factory_preview_server.py scripts/test_bi_factory_reconcile.py scripts/test_bi_factory_local_candidate.py scripts/test_bi_factory_bridge_bootstrap.py scripts/test_bi_factory_integrate_unified.py scripts/test_bi_factory_repair_browser_8506.py
+        run: python -m py_compile scripts/bi_factory_snapshot_agent.py scripts/bi_factory_preview_server.py scripts/bi_factory_reconcile.py scripts/bi_factory_local_candidate.py scripts/bi_factory_integrate_unified.py scripts/bi_factory_knowledge_ui_install.py scripts/bi_factory_fiscal_catalog.py scripts/bi_factory_repair_browser_8506.py scripts/bi_factory_bridge_bootstrap.py scripts/test_bi_factory_snapshot_agent.py scripts/test_bi_factory_preview_server.py scripts/test_bi_factory_reconcile.py scripts/test_bi_factory_local_candidate.py scripts/test_bi_factory_bridge_bootstrap.py scripts/test_bi_factory_integrate_unified.py scripts/test_bi_factory_knowledge_ui_install.py scripts/test_bi_factory_repair_browser_8506.py
       - name: Offline allowlist and SHA tests
         run: python scripts/test_bi_factory_snapshot_agent.py -v
       - name: Preview isolado, sem acesso a dados reais
@@ -47,3 +54,11 @@ jobs:
         run: python scripts/test_bi_factory_integrate_unified.py -v
       - name: "Navegador 8506 host Vite e rollback seguro"
         run: python scripts/test_bi_factory_repair_browser_8506.py -v
+      - name: "Conhecimento UI nova, roteamento único e arquivos preservados"
+        run: python scripts/test_bi_factory_knowledge_ui_install.py -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: "Compilar interface completa de Conhecimento e BI Factory"
+        working-directory: web/bi_factory
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
