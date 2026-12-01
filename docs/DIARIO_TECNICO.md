@@ -504,3 +504,11 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Issue #47 `[BI-BRIDGE] VALIDAR` executou com SUCCESS em SHA df630737a19e256f67e55f232b4ed5141060d454: Python syntax, Knowledge Federated, Knowledge Memory, NPM_CI, VITE_BUILD, sem modificação no checkout.
 - GitHub Actions run 46752106475 concluiu SUCCESS: identificação do container JSX específico de produto e fallback com condição de produto sobre cadastro compartilhado; rótulos repetidos não são tratados como âncora, casos ambíguos bloqueiam.
 - A última Issue de integração real #46 continua BLOCKED e não houve alteração da porta 8506 ou dados. Futuro gate: bootstrap atualizado com ref Git exclusiva, depois nova Issue INTEGRAR. Só declarar aplicação quando comentário do agente comprovar `INTEGRACAO_APLICADA` ou `INTEGRACAO_JA_PRESENTE`.
+
+### 2026-12-01 — Issue #48 INTEGRACAO_APLICADA, 7 destinos, backup preservado
+- Atualização de bootstrap realizada pelo usuário via `refs/bi-factory-bridge-v2/installer`; criou Issue #48 de integração remota SHA de branch autorizada.
+- A Ponte residente processou Issue #48 com `INTEGRACAO_APLICADA`, modificando 7 arquivos permitidos no checkout real. Verificações Python, Vite, endpoint fiscal, 8505, 8506, Editor Visual 8507 responderam OK; Issue fechada. URL https://github.com/edineilemes-source/bi-factory-seppe/issues/48.
+- Backup confirmado pelo agente em `.git/bi-factory-bridge-v2/backups/issue-48` (não no repositório remoto), mantido para rollback se necessário.
+- Integrado à árvore personalizada: seletor fiscal `FiscalSourcePicker` no cadastro, `/api/fiscal-catalog`, `bi_business_semantics` na memória, CSS correspondente. Não houve substituição integral dos 10 arquivos conflitantes; os demais módulos foram preservados.
+- A execução preservou arquivos não permitidos, storage, produtos, pastas, PDFs e layouts. Ainda falta homologação funcional no navegador e decisão sobre versão Git canônica da árvore local atualizada; CI/health checks não validam todos os cliques.
+- Aberta Issue #49 DIAGNOSTICO pós-integração para segunda conferência HTTP independente. Não alterar checkout para registrar documentos nesta etapa.
