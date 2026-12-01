@@ -38,3 +38,9 @@
 - Antes da promoção deve copiar código para candidato isolado, adicionar componentes pontuais, compilar sintaxe Python e React, verificar API 8505/React 8506/editor 8507; deve fazer backup de todos os arquivos alterados em `.git/bi-factory-bridge-v2/backups/issue-N` e rollback em erro.
 - Arquivos divergentes não autorizados, produtos, PDFs, layouts, dados, storage, ECharts e Editor Visual não podem ser substituídos. Não afirmar integração de todos os dez arquivos conflitantes quando apenas ligações pontuais estiverem aplicadas.
 - O agente instalado precisa ser atualizado via bootstrap versionado. GitHub Actions SUCCESS é validação de código, não execução nem homologação da aplicação local.
+
+## Conhecimento: interface em 3 áreas (01/12/2026)
+- A nova interface de Conhecimento é `web/bi_factory/src/KnowledgeWorkspace.jsx`, com `KnowledgeChat.jsx`, `KnowledgeSourceSearch.jsx`, `KnowledgeLibraryOverview.jsx` e CSS isolado `knowledge-workspace.css`.
+- A navegação é **Pesquisar documentos**, **Biblioteca de PDFs**, **Conversar com o conhecimento**, com a conversa selecionada ao abrir para tornar evidente o prompt de perguntas. Fonte e página devem estar disponíveis na resposta. Sem Ollama configurado, a aplicação exibe somente trechos documentais e NÃO afirma haver uma síntese feita por IA.
+- `web/bi_factory/src/main.jsx` remoto usa uma única rota `<KnowledgeWorkspace>`. No Codespaces o checkout personalizado pode ter mudanças locais: instalação somente por `scripts/bi_factory_knowledge_ui_install.py`, substituição pontual do import/mount antigo com verificação, Vite build de snapshot isolado, backup e rollback. **Jamais sobrescrever os componentes antigos locais `OfficialKnowledgeSearch.jsx`, `KnowledgeLibrary.jsx`, `KnowledgeStart.jsx` ou storage.**
+- Priorizar modelo IA local somente se estiver configurado e autorizado; nunca enviar PDFs a provedores externos sem consentimento.
