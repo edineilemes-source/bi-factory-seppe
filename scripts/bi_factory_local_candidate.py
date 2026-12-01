@@ -8,7 +8,7 @@ commit remoto verificado. Nunca mescla/reescreve módulos divergentes.
 from __future__ import annotations
 
 import ast
-import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -55,20 +55,25 @@ def safe_file(root: Path, name: str) -> Path:
 
 
 def files(root: Path) -> list[str]:
-    """Descobre código local inclusive componentes personalizados não rastreados."""
-    names = set()
+    """Descobre só código da árvore local, inclusive componentes não rastreados."""
+    names=set()
     for base in (root / "scripts", root / "web/bi_factory"):
         if not base.is_dir() or base.is_symlink():
             continue
-        for p in base.rglob("*"):
-            if p.is_file() or p.is_symlink():
-                n = p.relative_to(root).as_posix()
+        for current, dirs, filenames in os.walk(base, followlinks=False):
+            dirs[:]=[d for d in dirs if d not in
+                     ("node_modules","dist","storage","uploads","private",
+                      "temp","tmp","cache","data","backups")
+                     and not d.startswith(".")
+                     and not (Path(current)/d).is_symlink()]
+            for filename in filenames:
+                n=(Path(current)/filename).relative_to(root).as_posix()
                 if permitted(n):
                     names.add(n)
+            if len(names)>COUNT_LIMIT:
+                raise ValueError("QUANTIDADE_DE_ARQUIVOS_EXCESSIVA")
     if (root / "requirements-knowledge.txt").is_file():
         names.add("requirements-knowledge.txt")
-    if len(names) > COUNT_LIMIT:
-        raise ValueError("QUANTIDADE_DE_ARQUIVOS_EXCESSIVA")
     return sorted(names)
 
 
@@ -142,6 +147,11 @@ def run_static_checks(candidate: Path, log: Path) -> dict:
         ast.parse((candidate / module).read_text(encoding="utf-8"), filename=module)
     result = {"PYTHON_SYNTAX": True}
     web = candidate / "web/bi_factory"
+    env={k:os.environ[k] for k in ("PATH","LANG","LC_ALL","TMPDIR") if k in os.environ}
+    env["HOME"]=str(candidate)
+    env["npm_config_cache"]=str(candidate/".npm-cache")
+    env["CI"]="true"
+    env["NODE_ENV"]="development"
     with log.open("a",encoding="utf-8") as output:
         for argv,timeout in (
             (["npm","ci","--ignore-scripts","--no-audit","--no-fund"],240),
@@ -149,7 +159,7 @@ def run_static_checks(candidate: Path, log: Path) -> dict:
         ):
             proc = subprocess.run(argv,cwd=web,stdin=subprocess.DEVNULL,
                                   stdout=output,stderr=subprocess.STDOUT,
-                                  timeout=timeout,check=False)
+                                  timeout=timeout,check=False,env=env)
             if proc.returncode:
                 raise RuntimeError("CANDIDATO_" + ("NPM_CI" if "ci" in argv else "VITE_BUILD") + "_FALHOU")
     if not (web / "dist/index.html").is_file():
