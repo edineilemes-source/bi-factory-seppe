@@ -128,27 +128,74 @@ def index_project(payload):
     return result
 
 
+def _form_signals(source: str) -> dict[str, int]:
+    """Apenas contagens de identificadores estruturais, nunca código de usuário."""
+    patterns = {
+        "draft": r"\bdraft\b",
+        "setDraft": r"\bsetDraft\b",
+        "creation_product": r"creation\s*={2,3}\s*['\"]product['\"]",
+        "product_name": r"(?i)nome\s+(?:do\s+)?produto",
+        "label_name": r"(?i)<label\b[^>]*>\s*nome\b",
+        "label_technical": r"(?i)<label\b[^>]*>\s*respons[aá]vel",
+        "label_description": r"(?i)<label\b[^>]*>\s*descri[cç][aã]o",
+        "draft_name": r"\bdraft\.name\b",
+        "draft_owner": r"\bdraft\.technical_owner\b",
+        "product_editor": r"<ProductEditor\b",
+    }
+    return {key: min(99,len(re.findall(pattern,source)))
+            for key,pattern in patterns.items()}
+
+
+def _locate_product_insert(source: str) -> int:
+    """Usa somente rótulos da FICHA e exige estado draft já existente.
+
+    Não altera outra tela se os critérios não forem suficientemente claros.
+    """
+    signals=_form_signals(source)
+    if not signals["draft"] or not signals["setDraft"]:
+        raise RuntimeError("FORMULARIO_PRODUTO_NAO_RECONHECIDO | sinais="+
+                           ",".join(k+":"+str(v) for k,v in signals.items()))
+    patterns=(
+        r"(?i)<label\b[^>]*>\s*respons[aá]vel\s+t[eé]cnico\b",
+        r"(?i)<label\b[^>]*>\s*nome\s+do\s+produto\b",
+        r"(?i)<label\b[^>]*>\s*descri[cç][aã]o\b",
+        r"(?i)<label\b[^>]*>\s*nome\b",
+    )
+    # Prioridade: campos técnicos ou específicos do cadastro, não campos de projeto.
+    for pattern in patterns:
+        candidates=[]
+        for match in re.finditer(pattern,source):
+            pos=match.start()
+            window=source[max(0,pos-6000):min(len(source),pos+2200)]
+            if not re.search(r"\bdraft\.(?:name|description|technical_owner|type|folder_id)\b",window):
+                continue
+            # O cadastro de produto deve ser explicitamente identificável.
+            prev=source[max(0,pos-10000):pos]
+            in_product=bool(re.search(r"creation\s*={2,3}\s*['\"]product['\"]",prev))
+            explicitly_product=bool(re.search(r"(?i)produto",match.group(0)))
+            if in_product or explicitly_product:
+                candidates.append(pos)
+        if len(candidates)==1:
+            return candidates[0]
+    raise RuntimeError("FORMULARIO_PRODUTO_NAO_RECONHECIDO | sinais="+
+                       ",".join(k+":"+str(v) for k,v in signals.items()))
+
+
 def change_main(source: str) -> str:
     if "FiscalSourcePicker" in source:
         return source
-    # A intervenção é APENAS na ficha de criação de produtos.
-    # Nunca substituir importações, filtros ou implementações personalizadas.
-    anchor = "<label>Responsável técnico"
-    if source.count(anchor) != 1:
-        raise RuntimeError("FORMULARIO_PRODUTO_NAO_RECONHECIDO")
     if "draft.fiscal_ano" in source:
         raise RuntimeError("FISCAL_JA_EXISTE_SEM_COMPONENTE")
-    import_line = 'import FiscalSourcePicker from "./FiscalSourcePicker";\n'
-    imported = list(re.finditer(r"(?m)^import\b[^\n]*;\s*$", source))
+    point=_locate_product_insert(source)
+    imported=list(re.finditer(r"(?m)^import\b[^\n]*;\s*$",source))
     if not imported:
         raise RuntimeError("IMPORTACOES_REACT_NAO_RECONHECIDAS")
-    position = imported[-1].end()
-    source = source[:position] + "\n" + import_line + source[position:]
-    widget = ('<FiscalSourcePicker year={draft.fiscal_ano} '
-              'bimester={draft.fiscal_bimestre} '
-              'onChange={patch=>setDraft(old=>({...old,...patch}))}/>')
-    source = source.replace(anchor, widget + anchor, 1)
-    return source
+    widget=('<FiscalSourcePicker year={draft.fiscal_ano} '
+            'bimester={draft.fiscal_bimestre} '
+            'onChange={patch=>setDraft(old=>({...old,...patch}))}/>')
+    source=source[:point]+widget+source[point:]
+    position=imported[-1].end()
+    return source[:position]+'\nimport FiscalSourcePicker from "./FiscalSourcePicker";\n'+source[position:]
 
 
 def change_style(source: str) -> str:
