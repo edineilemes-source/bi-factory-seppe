@@ -58,7 +58,7 @@
 .knowledgeSourceTitle span{color:#657387}
 .knowledgeSourceActions{display:flex;flex-wrap:wrap;gap:7px 14px;font-size:12px}
 .knowledgeSourceActions a{color:#216f94}
-.knowledgeChatComposer{padding:17px 24px 20px;border-top:1px solid #e3eaf0;display:grid;gap:8px;background:#fff}
+.knowledgeChatComposer{padding:17px 24px 20px;border-bottom:1px solid #e3eaf0;display:grid;gap:8px;background:#fff}
 .knowledgeChatComposer>label{font-size:12px;font-weight:750;color:#415a71}
 .knowledgeChatInputRow{display:flex;gap:10px;align-items:stretch}
 .knowledgeChatInputRow textarea{border-radius:10px;border:1px solid #c7d8e5;outline:0;padding:12px 13px;flex:1;resize:vertical;max-height:150px;min-height:58px;line-height:1.5;color:#21384b;font:inherit;font-size:14px}
