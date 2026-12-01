@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import signal
 import time
 from pathlib import Path
@@ -65,10 +66,25 @@ def install() -> None:
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
     if auth.returncode:
         raise RuntimeError("CLI gh nao autenticado")
-    sha = git("rev-parse", "FETCH_HEAD").strip()
-    remote = git("ls-remote", "origin", "refs/heads/" + BRANCH).strip()
-    if not remote or remote.split()[0] != sha:
-        raise RuntimeError("FETCH_HEAD nao corresponde a branch autorizada")
+    # FETCH_HEAD é global ao repositório: o agente residente ou outro fetch
+    # pode sobrescrevê-lo enquanto o bootstrap está sendo executado.
+    # Resolver a branch por refspec explícito evita esta condição de corrida.
+    origin = git("remote", "get-url", "origin").strip().rstrip("/")
+    if origin.endswith(".git"):
+        origin = origin[:-4]
+    valid_origins = {
+        "https://github.com/edineilemes-source/bi-factory-seppe",
+        "git@github.com:edineilemes-source/bi-factory-seppe",
+        "ssh://git@github.com/edineilemes-source/bi-factory-seppe",
+    }
+    if origin not in valid_origins:
+        raise RuntimeError("ORIGIN_DO_REPOSITORIO_NAO_AUTORIZADO")
+    ref = "refs/bi-factory-bridge-v2/bootstrap"
+    git("fetch", "--no-tags", "origin",
+        "+refs/heads/" + BRANCH + ":" + ref)
+    sha = git("rev-parse", "--verify", ref + "^{commit}").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise RuntimeError("COMMIT_REMOTO_NAO_VERIFICADO")
     content = git("show", sha + ":" + AGENT_FILE)
     server_content = git("show", sha + ":" + SERVER_FILE)
     reconcile_content = git("show", sha + ":" + RECONCILE_FILE)
