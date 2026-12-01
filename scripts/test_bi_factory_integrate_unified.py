@@ -47,7 +47,7 @@ def index_project(payload):
     def test_main_adds_picker_only_to_product_form(self):
         code=('import React from "react";\n'
               'function App(){const [draft,setDraft]=useState({});return <section>{creation==="product"&&'
-              '<label>Responsável técnico<input value={draft.technical_owner}/></label>}</section>}\n')
+              '<><label>Responsável técnico<input value={draft.technical_owner}/></label></>}</section>}\n')
         patched=unify.change_main(code)
         self.assertIn('import FiscalSourcePicker',patched)
         self.assertIn('bimester={draft.fiscal_bimestre}',patched)
@@ -58,12 +58,57 @@ def index_project(payload):
     def test_main_with_local_product_name_field_and_no_technical_owner(self):
         source=('import React from "react";\n'
                 'function App(){const [draft,setDraft]=useState({});return <div>'
-                '{creation==="product"&&<label>Nome do produto'
-                '<input value={draft.name}/></label>}</div>}\n')
+                '{creation==="product"&&<section className="form"><label>Nome do produto'
+                '<input value={draft.name}/></label></section>}</div>}\n')
         patched=unify.change_main(source)
         self.assertIn('<FiscalSourcePicker year={draft.fiscal_ano}',patched)
         self.assertIn('<label>Nome do produto',patched)
         self.assertEqual(unify.change_main(patched),patched)
+
+    def test_main_shared_catalog_form_keeps_other_sections_and_many_labels(self):
+        source=('import React from "react";\n'
+                'function App(){const [draft,setDraft]=useState({}); return <main>'
+                '<label>Nome <input value={another.name}/></label>'
+                '{creation&&<div className="catalogForm">'
+                '<h3>{creation==="product"?"Novo produto":"Novo componente"}</h3>'
+                '<label>Nome <input value={draft.name}/></label>'
+                '{creation==="product"?<label>Nome do produto<input value={draft.name}/></label>:null}'
+                '</div>}<label>Nome <input value={item.name}/></label></main>}\n')
+        changed=unify.change_main(source)
+        self.assertIn('{creation==="product"&&<FiscalSourcePicker',changed)
+        self.assertEqual(changed.count("<FiscalSourcePicker"),1)
+        self.assertIn("<label>Nome <input value={another.name}/></label>",changed)
+        self.assertEqual(unify.change_main(changed),changed)
+
+    def test_main_fragment_product_form_with_multiple_names(self):
+        source=('import React from "react";\n'
+                'function App(){const [draft,setDraft]=useState({});return <div>'
+                '<label>Nome <input value={other.name}/></label>'
+                '{creation==="product"&&<><label>Tipo<input value={draft.type}/></label>'
+                '<label>Nome<input value={draft.name}/></label></>}'
+                '<label>Nome<input value={last.name}/></label></div>}\n')
+        changed=unify.change_main(source)
+        self.assertIn('creation==="product"&&<><FiscalSourcePicker',changed)
+        self.assertEqual(changed.count("<FiscalSourcePicker"),1)
+
+    def test_main_two_product_sections_blocks_instead_of_guessing(self):
+        source=('import React from "react";\n'
+                'function App(){const [draft,setDraft]=useState({});return <div>'
+                '{creation==="product"&&<><input value={draft.type}/></>}'
+                '{creation==="product"&&<><input value={draft.folder_id}/></>}'
+                '</div>}\n')
+        with self.assertRaisesRegex(RuntimeError,"FORMULARIO_PRODUTO_NAO_RECONHECIDO"):
+            unify.change_main(source)
+
+    def test_main_full_remote_form_without_new_widget(self):
+        main=Path(__file__).parents[1]/"web/bi_factory/src/main.jsx"
+        source=main.read_text(encoding="utf-8")
+        source=source.replace('import FiscalSourcePicker from "./FiscalSourcePicker";', "")
+        source=source.replace('<FiscalSourcePicker year={draft.fiscal_ano} bimester={draft.fiscal_bimestre} onChange={patch=>setDraft(old=>({...old,...patch}))}/>',"")
+        self.assertNotIn("FiscalSourcePicker",source)
+        changed=unify.change_main(source)
+        self.assertIn("import FiscalSourcePicker",changed)
+        self.assertEqual(changed.count("<FiscalSourcePicker"),1)
 
     def test_main_unknown_form_reports_only_safe_structural_counts(self):
         source=('import React from "react";\n'
