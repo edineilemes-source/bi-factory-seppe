@@ -21,7 +21,7 @@ from urllib.error import URLError
 ROOT = Path("/workspaces/bi-factory-seppe")
 REPO = "edineilemes-source/bi-factory-seppe"
 OWNER = "edineilemes-source"
-TITLES = {f"[BI-BRIDGE] {x}": x for x in ("DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR", "CANDIDATO")}
+TITLES = {f"[BI-BRIDGE] {x}": x for x in ("DIAGNOSTICO", "VALIDAR", "ABRIR", "PREVIEW", "CONCILIAR", "CANDIDATO", "INTEGRAR")}
 PROFILES = frozenset(("basic", "knowledge", "ui", "full"))
 BRANCH = re.compile(r"(?:feat|fix|homolog|test|codespace-working)(?:/[A-Za-z0-9._/-]+)?\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -289,6 +289,33 @@ def launch_local_candidate(request: dict, number: int) -> str:
         if not started:
             shutil.rmtree(work,ignore_errors=True)
 
+def integrate_unified(request: dict, number: int) -> str:
+    """Integra funções selecionadas sobre personalizações, com backup/rollback."""
+    if request["profile"] != "full":
+        raise RuntimeError("INTEGRAR_REQUER_PERFIL_FULL")
+    if request["branch"] != "feat/ponte-fonte-unica-codespaces-bi-20261130":
+        raise RuntimeError("INTEGRAR_RAMO_NAO_AUTORIZADO")
+    sha=request["commit"]
+    log=LOG/("integrate-issue-"+str(number)+".log")
+    verify(request["branch"],sha,log)
+    local_branch=subprocess.run(
+        ["git","branch","--show-current"],cwd=ROOT,capture_output=True,
+        text=True,timeout=12,check=True).stdout.strip()
+    if local_branch != "teste/cadastro-filtros-20261113":
+        raise RuntimeError("INTEGRAR_CHECKOUT_LOCAL_NAO_ESPERADO")
+    module=Path(__file__).with_name("integrate_unified.py")
+    if not module.is_file():
+        raise RuntimeError("INTEGRADOR_AINDA_NAO_INSTALADO")
+    import importlib.util
+    spec=importlib.util.spec_from_file_location("bi_factory_integrate_unified",module)
+    integrator=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(integrator)
+    with tempfile.TemporaryDirectory(prefix="bi-factory-integration-remote-") as temp:
+        remote=Path(temp)/"snapshot"
+        remote.mkdir()
+        archive_snapshot(sha,remote)
+        return integrator.integrate(ROOT,remote,number,sha,log)
+
 def reconcile_checkout(request: dict, number: int) -> str:
     """Lê diferenças de código com base no ancestral; não toca no working tree."""
     if request["profile"] != "full":
@@ -375,6 +402,8 @@ def cycle() -> None:
                 outcome = reconcile_checkout(parse_request(item.get("body") or ""), number)
             elif action == "CANDIDATO":
                 outcome = launch_local_candidate(parse_request(item.get("body") or ""), number)
+            elif action == "INTEGRAR":
+                outcome = integrate_unified(parse_request(item.get("body") or ""), number)
             else:
                 command(["bash", "scripts/start_bi_factory_codespaces.sh"], ROOT, 195,
                         LOG / "open.log")
