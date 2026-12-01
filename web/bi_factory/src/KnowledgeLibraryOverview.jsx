@@ -77,7 +77,7 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
     </div>
    </article>)}
   </div>:<div className="knowledgeNoPdfs">
-   Nenhum PDF disponível no projeto. Use **Buscar ou adicionar PDF** para começar.
+   Nenhum PDF disponível no projeto. Clique em Buscar ou adicionar PDF para começar.
   </div>}
   {!!memory?.pending_documents&&<div className="knowledgeIndexPrompt">
    <div><strong>{memory.pending_documents} documento(s) aguardando leitura</strong>
@@ -86,7 +86,7 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
     {busy?"Lendo PDFs…":"Indexar PDFs pendentes"}</button>
   </div>}
   {!!memory?.indexed_documents&&<p className="knowledgeLibraryReady">
-   Os textos indexados já podem ser consultados na aba **Conversar com o conhecimento**.
+   Os textos indexados já podem ser consultados na aba Conversar com o conhecimento.
    Indexar documentos não é treinar um modelo de IA; as respostas com IA dependem de um modelo conectado.
   </p>}
   <details className="knowledgeLibraryAdvanced" onToggle={e=>setAdvanced(e.currentTarget.open)}>
