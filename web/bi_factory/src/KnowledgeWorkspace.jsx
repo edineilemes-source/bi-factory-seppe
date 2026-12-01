@@ -1,7 +1,7 @@
 import React,{useCallback,useId,useState} from "react";
 import KnowledgeChat from "./KnowledgeChat.jsx";
 import KnowledgeSourceSearch from "./KnowledgeSourceSearch.jsx";
-import KnowledgeLibrary from "./KnowledgeLibrary.jsx";
+import KnowledgeLibraryOverview from "./KnowledgeLibraryOverview.jsx";
 import "./knowledge-workspace.css";
 
 const AREAS=[
@@ -67,9 +67,8 @@ export default function KnowledgeWorkspace({project}){
      Pesquisar mais documentos
     </button>
    </div>
-   <KnowledgeLibrary project={project} revision={revision}
-    onDocumentDeleted={refresh}
-    onResearchAgain={()=>select("buscar")} researchEnabled={true}/>
+   <KnowledgeLibraryOverview project={project} revision={revision}
+    onUpdated={refresh} onGoSearch={()=>select("buscar")}/>
   </section>
   <section id={prefix+"-panel-perguntar"} role="tabpanel"
    aria-labelledby={prefix+"-tab-perguntar"} hidden={active!=="perguntar"}
