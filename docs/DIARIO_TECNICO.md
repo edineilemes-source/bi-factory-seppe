@@ -531,3 +531,6 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 - Workflow CI 46770867054 concluiu sucesso com testes de roteamento e preservação de código local e build React/Vite.
 - Issue #52 VALIDAR full no Codespaces concluiu SUCCESS em SHA 9fe849328bfc89101a077893a31491b4c603cf74, incluindo sintaxe, testes da memória e busca federada, npm ci e Vite build em snapshot. Checkout e dados originais preservados.
 - O script de instalação segura no checkout `scripts/bi_factory_knowledge_ui_install.py` aguarda execução do usuário; sem saída real dele não alegar que a tela 8506 já está com novo layout.
+
+### 2026-12-01 — Prompt visível no topo e CI final aprovado
+A pedido do usuário, o campo para perguntar aos PDFs foi movido para antes da lista de mensagens, garantindo que o prompt apareça imediatamente ao abrir a aba padrão Conversar com o conhecimento, inclusive em telas menores. CSS adaptado com separação por borda. A última execução do GitHub Actions da ponte, https://github.com/edineilemes-source/bi-factory-seppe/actions/runs/46771279285, concluiu SUCCESS incluindo os testes de segurança e build Vite da UI final. O instalador do Codespaces ainda deve ser executado para promover o código local real; nenhuma alteração de documentos/PDFs foi feita por esta mudança remota.
