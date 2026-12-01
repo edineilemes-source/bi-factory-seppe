@@ -100,6 +100,24 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
    {onGoToLibrary&&<button type="button" className="knowledgeTextButton"
     onClick={onGoToLibrary}>Gerenciar PDFs</button>}
   </div>
+  <form className="knowledgeChatComposer" onSubmit={e=>{e.preventDefault();ask(text)}}>
+   <label htmlFor="knowledge-chat-input">Sua pergunta aos documentos</label>
+   <div className="knowledgeChatInputRow">
+    <textarea id="knowledge-chat-input" rows={2} value={text} maxLength={240}
+     disabled={busy||!memory?.indexed_documents}
+     onChange={e=>setText(e.target.value)}
+     onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();ask(text)}}}
+     placeholder="Pergunte algo sobre o conteúdo dos PDFs indexados…" />
+    <button type="submit" disabled={busy||text.trim().length<3||!memory?.indexed_documents}>
+     {busy?"Consultando…":"Perguntar"}
+    </button>
+   </div>
+   <p className="knowledgeChatFootnote">
+    {aiMode?"IA local conectada para a última resposta. ":"O sistema consultará primeiro os textos dos PDFs. "}
+    Sem modelo de IA local conectado, exibirá passagens documentais com fonte e página,
+    sem inventar uma síntese. O histórico desta conversa não é salvo.
+   </p>
+  </form>
   <div className="knowledgeChatHistory" aria-live="polite" aria-relevant="additions text">
    {!messages.length&&<div className="knowledgeChatEmpty">
     <div className="knowledgeChatMark" aria-hidden="true">✦</div>
@@ -139,24 +157,6 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
    </div>}
    <div ref={bottom}/>
   </div>
-  <form className="knowledgeChatComposer" onSubmit={e=>{e.preventDefault();ask(text)}}>
-   <label htmlFor="knowledge-chat-input">Sua pergunta aos documentos</label>
-   <div className="knowledgeChatInputRow">
-    <textarea id="knowledge-chat-input" rows={2} value={text} maxLength={240}
-     disabled={busy||!memory?.indexed_documents}
-     onChange={e=>setText(e.target.value)}
-     onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();ask(text)}}}
-     placeholder="Pergunte algo sobre o conteúdo dos PDFs indexados…" />
-    <button type="submit" disabled={busy||text.trim().length<3||!memory?.indexed_documents}>
-     {busy?"Consultando…":"Perguntar"}
-    </button>
-   </div>
-   <p className="knowledgeChatFootnote">
-    {aiMode?"IA local conectada para a última resposta. ":"O sistema consultará primeiro os textos dos PDFs. "}
-    Sem modelo de IA local conectado, exibirá passagens documentais com fonte e página,
-    sem inventar uma síntese. O histórico desta conversa não é salvo.
-   </p>
-  </form>
   {requestError&&<p className="knowledgeError" role="alert">{requestError}</p>}
  </section>;
 }
