@@ -105,3 +105,14 @@ Testes offline de allowlist: `scripts/test_bi_factory_snapshot_agent.py`. Workfl
 - Publica relatório resumido: CANDIDATO_READY, testes, números de módulos e indicadores se os novos módulos já estão importados na tela principal/memória, sem trechos do código. Não representa aplicação funcional de um conflito, nem homologação com dados reais.
 - A cópia residente do agente precisa receber a extensão pelo bootstrap V2 já utilizado anteriormente para reconhecer CANDIDATO. A Issue pode ser criada antes e será executada após o upgrade.
 - Se o candidato local não compilar, a Issue será BLOCKED; preservar o log local para tratar sem sobrescrever a aplicação.
+
+## Bootstrap resistente a fetch concorrente — atualização 01/12/2026
+**Evitar `git show FETCH_HEAD:...` na inicialização da Ponte**: `FETCH_HEAD` é estado global mutável do repositório e outro processo Git pode sobrescrevê-lo entre operações, produzindo `BLOCKED` sem representar corrupção do checkout.
+O instalador agora busca a branch canônica usando ref Git independente `refs/bi-factory-bridge-v2/bootstrap`, valida a origem oficial e o SHA. Usar também referência independente para obter o script instalado, sem alterar branch de trabalho:
+```bash
+cd /workspaces/bi-factory-seppe && \
+git fetch --no-tags origin \
+  +refs/heads/feat/ponte-fonte-unica-codespaces-bi-20261130:refs/bi-factory-bridge-v2/installer && \
+git show refs/bi-factory-bridge-v2/installer:scripts/bi_factory_bridge_bootstrap.py | python3 -
+```
+A operação atualiza somente refs auxiliares em `.git` e arquivos do agente em `.git/bi-factory-bridge-v2`; nenhuma operação `checkout`, `merge`, `reset`, patch de componentes ou alteração de storage/portas principais. `BI_BRIDGE_V2_BOOTSTRAP_OK` confirma instalação, não garante que Issue #40 já tenha processado ou que preview 8521 esteja visível.
