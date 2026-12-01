@@ -146,39 +146,53 @@ def _form_signals(source: str) -> dict[str, int]:
             for key,pattern in patterns.items()}
 
 
-def _locate_product_insert(source: str) -> int:
-    """Usa somente rótulos da FICHA e exige estado draft já existente.
+def _locate_product_insert(source: str) -> tuple[int, bool]:
+    """Seleciona um container JSX de produto, não rótulos repetidos.
 
-    Não altera outra tela se os critérios não forem suficientemente claros.
+    Resultado (posição, exige guarda de criação de produto).
+    Funciona com labels personalizadas: injeta apenas no container já
+    condicionado a creation=product ou dentro do cadastro compartilhado.
     """
     signals=_form_signals(source)
     if not signals["draft"] or not signals["setDraft"]:
         raise RuntimeError("FORMULARIO_PRODUTO_NAO_RECONHECIDO | sinais="+
                            ",".join(k+":"+str(v) for k,v in signals.items()))
-    patterns=(
-        r"(?i)<label\b[^>]*>\s*respons[aá]vel\s+t[eé]cnico\b",
-        r"(?i)<label\b[^>]*>\s*nome\s+do\s+produto\b",
-        r"(?i)<label\b[^>]*>\s*descri[cç][aã]o\b",
-        r"(?i)<label\b[^>]*>\s*nome\b",
-    )
-    # Prioridade: campos técnicos ou específicos do cadastro, não campos de projeto.
-    for pattern in patterns:
-        candidates=[]
-        for match in re.finditer(pattern,source):
-            pos=match.start()
-            window=source[max(0,pos-6000):min(len(source),pos+2200)]
-            if not re.search(r"\bdraft\.(?:name|description|technical_owner|type|folder_id)\b",window):
-                continue
-            # O cadastro de produto deve ser explicitamente identificável.
-            prev=source[max(0,pos-10000):pos]
-            in_product=bool(re.search(r"creation\s*={2,3}\s*['\"]product['\"]",prev))
-            explicitly_product=bool(re.search(r"(?i)produto",match.group(0)))
-            if in_product or explicitly_product:
-                candidates.append(pos)
-        if len(candidates)==1:
-            return candidates[0]
-    raise RuntimeError("FORMULARIO_PRODUTO_NAO_RECONHECIDO | sinais="+
-                       ",".join(k+":"+str(v) for k,v in signals.items()))
+    # Preferência 1: o container só é renderizado para produto.
+    # JSX Fragment <> é o padrão da versão remota, mas div/section/form
+    # são admitidos se a estrutura e os campos do formulário existirem.
+    candidates=[]
+    product_cond=re.compile(
+        r"\{\s*creation\s*={2,3}\s*(['\"])product\1\s*&&\s*"
+        r"(?P<opening><>|<(?:div|section|form)\b[^>]{0,350}>)",
+        flags=re.I)
+    for m in product_cond.finditer(source):
+        near=source[m.end():m.end()+4500]
+        if re.search(r"\bdraft\.(?:name|description|technical_owner|type|folder_id)\b",near):
+            candidates.append(m.end())
+    if len(candidates)==1:
+        return candidates[0],False
+
+    # Preferência 2: o bloco inteiro é cadastrado com creation&&.
+    # Nessa situação o widget recebe sua PRÓPRIA guarda "product", para
+    # não aparecer durante cadastro de pastas/componentes reutilizáveis.
+    form_cond=re.compile(
+        r"\{\s*creation\s*&&\s*<(?:div|section|form)\b"
+        r"(?=[^>]{0,250}\bclassName\s*=\s*['\"][^'\"]*(?:catalogForm|productForm|cadastro))"
+        r"[^>]{0,350}>", flags=re.I)
+    forms=[]
+    for m in form_cond.finditer(source):
+        near=source[m.end():m.end()+9000]
+        if (re.search(r"creation\s*={2,3}\s*(['\"])product\1",near) and
+                re.search(r"\bdraft\.(?:name|description|type|folder_id)\b",near)):
+            forms.append(m.end())
+    if len(forms)==1:
+        return forms[0],True
+
+    # Nenhuma decisão baseada em rótulos como "Nome" ou "Responsável",
+    # pois podem existir muitas vezes no cadastro/edição e em pastas.
+    report=",".join(k+":"+str(v) for k,v in signals.items())
+    report+=(",condicoes:"+str(len(candidates))+",cadastros:"+str(len(forms)))
+    raise RuntimeError("FORMULARIO_PRODUTO_NAO_RECONHECIDO | sinais="+report)
 
 
 def change_main(source: str) -> str:
@@ -186,16 +200,18 @@ def change_main(source: str) -> str:
         return source
     if "draft.fiscal_ano" in source:
         raise RuntimeError("FISCAL_JA_EXISTE_SEM_COMPONENTE")
-    point=_locate_product_insert(source)
-    imported=list(re.finditer(r"(?m)^import\b[^\n]*;\s*$",source))
+    point,guard=_locate_product_insert(source)
+    imported=list(re.finditer(r"(?m)^import\b[^\n]*;[ \t]*$",source))
     if not imported:
         raise RuntimeError("IMPORTACOES_REACT_NAO_RECONHECIDAS")
     widget=('<FiscalSourcePicker year={draft.fiscal_ano} '
             'bimester={draft.fiscal_bimestre} '
             'onChange={patch=>setDraft(old=>({...old,...patch}))}/>')
+    if guard:
+        widget='{creation==="product"&&'+widget+'}'
     source=source[:point]+widget+source[point:]
     position=imported[-1].end()
-    return source[:position]+'\nimport FiscalSourcePicker from "./FiscalSourcePicker";\n'+source[position:]
+    return source[:position]+'\nimport FiscalSourcePicker from "./FiscalSourcePicker";'+source[position:]
 
 
 def change_style(source: str) -> str:
