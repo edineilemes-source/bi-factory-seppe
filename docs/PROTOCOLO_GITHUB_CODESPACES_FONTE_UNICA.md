@@ -95,3 +95,13 @@ Testes offline de allowlist: `scripts/test_bi_factory_snapshot_agent.py`. Workfl
 - Uma nova versão de reconcile.py classifica se git merge-file -p --diff3 conseguiria mesclar cada conflito de código sem sobreposição ou se precisaria de integração manual. Usa três cópias temporárias, não escreve no checkout, não envia o texto mesclado à Issue e não analisa storage ou segredos.
 - A mensagem apresenta SIMULACAO_MERGE_3VIAS, MESCLA_TEXTUAL_LIMPA_REQUER_TESTES, MESCLA_MANUAL_NECESSARIA e MESCLA_BLOQUEADA. Mesmo resultado limpo não significa que a aplicação está homologada: faltam testes e tratamento de execução.
 - Repetir bootstrap da Ponte V2 apenas para substituir a cópia de código do agente e do reconciler dentro de .git/bi-factory-bridge-v2; então emitir nova Issue CONCILIAR (profile=full). Não reiniciar API 8505/React 8506.
+
+## Próximo gate: candidato sobre o código local de verdade
+- `CANDIDATO`: action allowlist de Issues `[BI-BRIDGE] CANDIDATO`, JSON estrito branch/commit/profile=ui. Verifica SHA e branch local conhecida.
+- Diferentemente do PREVIEW remoto, lê apenas arquivos de código permitidos sob scripts e web/bi_factory, inclusive arquivos personalizados não rastreados, sem arquivos ocultos, variáveis `.env`, dependências node_modules, storage, PDFs ou dumps. Todos os arquivos permanecem no checkout; cópias vão ao espaço temporário `.git/bi-factory-bridge-v2/previews/issue-*/snapshot`.
+- Adiciona na cópia apenas `scripts/bi_business_semantics.py` e `web/bi_factory/src/FiscalSourcePicker.jsx` vindos do SHA remoto. Se um deles já existir localmente, preserva o original. Não mescla nem aplica mudanças nos dez arquivos divergentes.
+- Valida sintaxe das entradas Python, instala módulos JS na cópia via npm ci --ignore-scripts e compila com Vite. Limita o tamanho de arquivos; limpa variáveis de ambiente durante npm/build. Guarda logs somente no diretório local temporário da ponte, sem publicar código das personalizações nas Issues.
+- Se compilar, abre preview privado em porta 8521, com dados artificiais, HTTP 403 para todas as escritas, CSP `connect-src 'self'`, sem acesso à API real 8505; dura até 30 minutos e remove snapshot ao encerrar.
+- Publica relatório resumido: CANDIDATO_READY, testes, números de módulos e indicadores se os novos módulos já estão importados na tela principal/memória, sem trechos do código. Não representa aplicação funcional de um conflito, nem homologação com dados reais.
+- A cópia residente do agente precisa receber a extensão pelo bootstrap V2 já utilizado anteriormente para reconhecer CANDIDATO. A Issue pode ser criada antes e será executada após o upgrade.
+- Se o candidato local não compilar, a Issue será BLOCKED; preservar o log local para tratar sem sobrescrever a aplicação.
