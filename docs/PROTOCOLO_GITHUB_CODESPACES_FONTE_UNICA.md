@@ -116,3 +116,12 @@ git fetch --no-tags origin \
 git show refs/bi-factory-bridge-v2/installer:scripts/bi_factory_bridge_bootstrap.py | python3 -
 ```
 A operação atualiza somente refs auxiliares em `.git` e arquivos do agente em `.git/bi-factory-bridge-v2`; nenhuma operação `checkout`, `merge`, `reset`, patch de componentes ou alteração de storage/portas principais. `BI_BRIDGE_V2_BOOTSTRAP_OK` confirma instalação, não garante que Issue #40 já tenha processado ou que preview 8521 esteja visível.
+
+## INTEGRAR: consolidação protegida na versão local
+- Ação fixa `[BI-BRIDGE] INTEGRAR`, profile `full`, SHA remoto em branch `feat/ponte-fonte-unica-codespaces-bi-20261130`, proprietário único. É a única operação nova com escrita controlada no checkout; não admite comandos arbitrários.
+- Operação de integração em `scripts/bi_factory_integrate_unified.py`: copia até 85 MB de arquivos selecionados para candidato isolado, sem storage, `.env`, PDFs ou node_modules. Copia três adições novas: `bi_business_semantics.py`, `FiscalSourcePicker.jsx`, `bi_factory_fiscal_catalog.py`. Ajusta apenas `serve_bi_factory_api.py`, `bi_knowledge_memory.py`, `main.jsx`, `style.css` a partir de âncoras verificadas; preserva resto dos arquivos sem merge.
+- Testa AST Python, npm ci/Vite build no candidato. Verifica processo API 8505 por PID/cwd/args, endpoints existentes 8505/8506/editor8507. Em caso de conflito de âncora, erro de teste, PID ambíguo ou porta sem saúde, bloqueia sem aplicar nada.
+- Backups de bytes originais/sha256 em `.git/bi-factory-bridge-v2/backups/issue-N` com manifest JSON; verifica hashes antes da troca atômica, altera somente sete caminhos permitidos. Reinicia APENAS a API 8505 identificada e checa `/api/fiscal-catalog` e serviços antigos. React Vite 8506 acompanha alterações no checkout, sem reiniciar processo à força.
+- Em falha após promoção restaura arquivos originais e tenta restaurar API anterior. Issue registra resultado sem código-fonte local, segredo ou dados. Backup retido para inspeção; não exclui arquivos não rastreados, PDFs ou produtos.
+- **Escopo:** conecta as funções pontuais novas (seletor fiscal, catálogo, memória semântica), mas não impõe o conteúdo remoto de todos os dez arquivos divergentes. O conjunto de personalizações locais segue sendo a única aplicação em execução. Verificações HTTP e build não substituem conferência visual pelo usuário.
+- Instalar versão de agente via bootstrap restrito (ref Git dedicada, não FETCH_HEAD) antes de permitir execução real da Issue. Não criar Issue se CI estiver com testes falhando.
