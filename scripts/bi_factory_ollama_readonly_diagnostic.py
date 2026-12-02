@@ -60,6 +60,7 @@ def _get_json(address,timeout=5):
 
 
 def _classified_reason(message):
+    """Classifica status da biblioteca sem imprimir textos ou detalhes internos."""
     low=str(message).lower()
     if "timed out" in low or "timeout" in low:
         return "TIMEOUT_OLLAMA_CPU"
@@ -67,12 +68,37 @@ def _classified_reason(message):
         return "MODELO_NAO_CONFIGURADO"
     if "não autorizada" in low:
         return "ENDERECO_OLLAMA_NAO_AUTORIZADO"
-    if "ia local indisponível" in low:
-        return "RESPOSTA_OLLAMA_INVALIDA_OU_FALHA_HTTP"
     if "rascunho produzido" in low:
         return "GERACAO_OLLAMA_FUNCIONANDO"
     if "nenhum trecho" in low:
         return "SEM_TRECHOS_PARA_PERGUNTA"
+    if "http error 500" in low:
+        return "OLLAMA_HTTP_500"
+    if "http error 404" in low:
+        return "OLLAMA_HTTP_404"
+    if "http error 400" in low:
+        return "OLLAMA_HTTP_400"
+    if "http error 503" in low:
+        return "OLLAMA_HTTP_503"
+    if "http error " in low:
+        return "OLLAMA_ERRO_HTTP"
+    if "expecting value: line 1 column 1" in low:
+        return "OLLAMA_JSON_VAZIO_OU_INVALIDO"
+    if ("unterminated string" in low or "expecting ',' delimiter" in low
+            or "expecting property name" in low or "expecting ':' delimiter" in low):
+        return "OLLAMA_JSON_TRUNCADO_OU_MALFORMADO"
+    if "extra data:" in low or "invalid control character" in low:
+        return "OLLAMA_JSON_MALFORMADO"
+    if "referências válidas" in low:
+        return "OLLAMA_REFERENCIAS_INVALIDAS"
+    if "resposta ia inesperada" in low:
+        return "OLLAMA_JSON_TIPO_INCORRETO"
+    if "connection refused" in low:
+        return "OLLAMA_CONEXAO_RECUSADA"
+    if "remote end closed" in low or "connection reset" in low:
+        return "OLLAMA_CONEXAO_INTERROMPIDA"
+    if "ia local indisponível" in low:
+        return "OLLAMA_FALHA_NAO_CLASSIFICADA"
     return "FALLBACK_DOCUMENTAL"
 
 
