@@ -1,5 +1,7 @@
 """Regressões offline para consultas por jobs; sem Ollama, rede ou dados reais."""
 import sys
+import io
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -59,6 +61,36 @@ class KnowledgeAsyncTests(unittest.TestCase):
                 result=self._done(receipt["job_id"])
             self.assertEqual(result["status"],"failed")
             self.assertNotIn("segredo",result["message"])
+
+    def test_dispatch_request_routes_get_post_and_leaves_other_paths_intact(self):
+        class FakeHandler:
+            def __init__(self,path,body=b""):
+                self.path=path
+                self.headers={"Content-Length":str(len(body))}
+                self.rfile=io.BytesIO(body)
+                self.sent=None
+            def _analytics_send(self,payload,status=200):
+                self.sent=(status,payload)
+        base="/api/projects/"+self.project+"/ask-knowledge-jobs"
+        other=FakeHandler("/api/projects/"+self.project+"/knowledge-memory")
+        self.assertFalse(jobs.dispatch_request(other,"GET"))
+        self.assertIsNone(other.sent)
+        body=json.dumps({"project_id":self.project,"question":"O que é CAPAG?"}).encode()
+        handler=FakeHandler(base,body)
+        receipt={"status":"queued","job_id":"a"*32}
+        with patch.object(jobs,"submit",return_value=receipt) as submit:
+            self.assertTrue(jobs.dispatch_request(handler,"POST"))
+            self.assertEqual(handler.sent,(200,receipt))
+            submit.assert_called_once()
+        finished={"status":"completed","result":{"answer_type":"ai_local","answer":"CAPAG"}}
+        with patch.object(jobs,"status",return_value=finished) as query:
+            handler=FakeHandler(base+"/"+"a"*32)
+            self.assertTrue(jobs.dispatch_request(handler,"GET"))
+            self.assertEqual(handler.sent,(200,finished))
+            query.assert_called_once_with(self.project,"a"*32)
+        incorrect=FakeHandler(base,json.dumps({"project_id":"outro","question":"CAPAG"}).encode())
+        self.assertTrue(jobs.dispatch_request(incorrect,"POST"))
+        self.assertEqual(incorrect.sent[0],400)
 
     def test_question_limits_and_saturation(self):
         with patch.object(jobs.projects,"get",return_value={}):
