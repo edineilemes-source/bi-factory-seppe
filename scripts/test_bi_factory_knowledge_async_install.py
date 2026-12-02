@@ -36,6 +36,35 @@ class AsyncInstallerTests(unittest.TestCase):
         self.assertEqual(changed.count('def _projects_dispatch'),1)
         self.assertEqual(changed.count('def _analytics_send'),1)
 
+    def test_duplicate_memory_imports_preserved_without_double_injection(self):
+        original=(Path(__file__).with_name("serve_bi_factory_api.py")).read_text()
+        marker="import bi_knowledge_memory as knowledge_memory"
+        self.assertEqual(original.count(marker),1)
+        repeated=original.replace(marker,marker+"\\n"+marker,1)
+        patched=installer.patch_api(repeated)
+        self.assertEqual(patched.count(marker),2)
+        self.assertEqual(patched.count("import bi_knowledge_async as knowledge_async"),1)
+        self.assertEqual(patched.count("knowledge_async.submit("),1)
+        self.assertEqual(patched.count("knowledge_async.status("),1)
+        self.assertEqual(installer.patch_api(patched),patched)
+        compile(patched,installer.API,"exec")
+
+    def test_nested_duplicate_does_not_change_global_injection(self):
+        original=(Path(__file__).with_name("serve_bi_factory_api.py")).read_text()
+        marker="import bi_knowledge_memory as knowledge_memory"
+        nested=original+"\\ndef other_function():\\n    "+marker+"\\n"
+        patched=installer.patch_api(nested)
+        self.assertIn("\\nimport bi_knowledge_async as knowledge_async\\n",patched)
+        self.assertIn("def other_function():\\n    "+marker,patched)
+        compile(patched,installer.API,"exec")
+
+    def test_without_global_memory_import_blocks_safely(self):
+        original=(Path(__file__).with_name("serve_bi_factory_api.py")).read_text()
+        marker="import bi_knowledge_memory as knowledge_memory"
+        local_only=original.replace(marker,"    "+marker,1)
+        with self.assertRaisesRegex(RuntimeError,"ANCORAS_API_DESCONHECIDAS_IMPORT_GLOBAL"):
+            installer.patch_api(local_only)
+
     def test_ambiguity_rejected_without_edits(self):
         with self.assertRaisesRegex(RuntimeError,"ANCORAS"):
             installer.patch_api("import bi_knowledge_memory as knowledge_memory\n")
