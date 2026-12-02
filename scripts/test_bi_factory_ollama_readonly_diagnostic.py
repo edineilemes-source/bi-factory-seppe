@@ -16,7 +16,13 @@ class DiagnosticTests(unittest.TestCase):
             "IA local não configurada; trechos documentais disponíveis":"MODELO_NAO_CONFIGURADO",
             "Configuração da IA local não autorizada":"ENDERECO_OLLAMA_NAO_AUTORIZADO",
             "IA local indisponível: timed out":"TIMEOUT_OLLAMA_CPU",
-            "IA local indisponível: HTTP Error 500":"RESPOSTA_OLLAMA_INVALIDA_OU_FALHA_HTTP",
+            "IA local indisponível: HTTP Error 500":"OLLAMA_HTTP_500",
+            "IA local indisponível: HTTP Error 404":"OLLAMA_HTTP_404",
+            "IA local indisponível: HTTP Error 400":"OLLAMA_HTTP_400",
+            "IA local indisponível: Expecting value: line 1 column 1 (char 0)":"OLLAMA_JSON_VAZIO_OU_INVALIDO",
+            "IA local indisponível: Unterminated string starting at":"OLLAMA_JSON_TRUNCADO_OU_MALFORMADO",
+            "IA local indisponível: IA não indicou referências válidas":"OLLAMA_REFERENCIAS_INVALIDAS",
+            "IA local indisponível: connection refused":"OLLAMA_CONEXAO_RECUSADA",
             "Rascunho produzido por IA local, sujeito à validação das fontes":"GERACAO_OLLAMA_FUNCIONANDO",
             "Nenhum trecho correspondente nos PDFs já indexados":"SEM_TRECHOS_PARA_PERGUNTA"
         }
