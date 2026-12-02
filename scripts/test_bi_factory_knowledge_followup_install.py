@@ -11,7 +11,7 @@ SPEC.loader.exec_module(mod)
 
 class FollowupTests(unittest.TestCase):
     def test_keep_warm_preserves_compact_context(self):
-        raw=(ROOT/"bi_knowledge_library.py").read_text()
+        raw=(ROOT/"bi_knowledge_library.py").read_text().replace('"keep_alive":"10m",','',1)
         a,z=mod.func_range(raw,"interpret_for_model")
         body=raw[a:z]
         self.assertIn('    snippets=[]',body)
