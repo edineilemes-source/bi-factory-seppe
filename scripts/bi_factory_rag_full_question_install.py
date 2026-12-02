@@ -111,10 +111,8 @@ def patch_library(source,profile=PROFILES[0]):
         'Responda em JSON com chaves explicacao, tipo_sugerido, '
         'formula_sugerida, referencias (números como [1]) e lacunas. '
         'Escreva uma explicação objetiva da pergunta em até 80 palavras.")\n'
-        '    snippets=[f"[{i}] {str(item.get(chr(116)+chr(105)+chr(116)+chr(108)+chr(101),chr(32)))[:48]} '
-        '(p. {item[chr(112)+chr(97)+chr(103)+chr(101)]}): {str(item[chr(101)+chr(120)+chr(99)+chr(101)+chr(114)+chr(112)+chr(116)])[:'
-        +str(characters)+']}" '
-        'for i,item in enumerate(evidence["matches"][:'+str(count)+'],1)]\n'
+    ) + (
+        f'''    snippets=[f"[{{i}}] {{str(item.get('title',''))[:48]}} (p. {{item['page']}}): {{str(item['excerpt'])[:{characters}]}}" for i,item in enumerate(evidence["matches"][:{count}],1)]\n'''
     )
     # O código gerado usa apenas dados das mesmas evidências, sem novos acessos.
     body=body.replace(before,compact+before,1)
