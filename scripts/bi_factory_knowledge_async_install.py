@@ -125,11 +125,11 @@ def patch_api(source):
         if source.count("knowledge_async.submit(")!=1 or source.count("knowledge_async.status(")!=1:
             raise RuntimeError("PATCH_API_PREEXISTENTE_AMBIGUO")
         return source
-    # Aceita imports idênticos repetidos no backend personalizado, mas insere
-    # a nova dependência uma única vez e somente após um import em nível global.
-    # Nunca remover ou reordenar imports existentes: mudanças locais ficam intactas.
+    # Imports repetidos são preservados, mas adicionamos uma única dependência.
     imports=re.findall(r'(?m)^([ \t]*)import[ \t]+bi_knowledge_memory'
-                       r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?
+                       r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?$',source)
+    if not imports or "" not in imports:
+        raise RuntimeError("ANCORAS_API_DESCONHECIDAS_IMPORT_GLOBAL_"+str(len(imports)))
     # Garantir que ambas as rotas se encontram na função de projetos, não no
     # catálogo fiscal ou em outro controlador com strings parecidas.
     beginning=source.find("def _projects_dispatch(")
@@ -154,7 +154,7 @@ def patch_api(source):
     for position,new_text in sorted(changes,reverse=True):
         source=source[:position]+new_text+source[position:]
     import_match=re.search(r'(?m)^import[ \t]+bi_knowledge_memory'
-                           r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?
+                           r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?$',source)
     source=(source[:import_match.end()]
             +"\nimport bi_knowledge_async as knowledge_async"
             +source[import_match.end():])
