@@ -70,8 +70,80 @@ if ! command -v ollama >/dev/null 2>&1; then
       APT_RUN=(sudo -n env DEBIAN_FRONTEND=noninteractive)
     fi
     info "Dependência zstd ausente. Instalando automaticamente via apt-get (Debian/Ubuntu)."
-    "${APT_RUN[@]}" apt-get update -qq || fail "apt-get update falhou; Ollama ainda não foi instalado."
-    "${APT_RUN[@]}" apt-get install -y --no-install-recommends zstd || fail "Falha ao instalar zstd; Ollama ainda não foi instalado."
+    # Repositório Yarn pode ter chave expirada/ausente no Codespaces. Não
+    # modificar /etc/apt, aceitar pacotes sem assinatura ou apagar repositórios.
+    install_zstd_without_broken_yarn() (
+      set -Eeuo pipefail
+      local isolated_sources
+      isolated_sources="$(mktemp -d -t seppe-apt-sources-XXXXXX)"
+      trap 'rm -rf -- "$isolated_sources"' EXIT
+      chmod 755 "$isolated_sources"
+      python3 - "$isolated_sources" <<'PYAPT'
+from pathlib import Path
+import re
+import sys
+
+destination = Path(sys.argv[1])
+root = Path("/etc/apt")
+directory = root / "sources.list.d"
+paths = [root / "sources.list"]
+if directory.is_dir():
+    paths.extend(sorted(directory.iterdir()))
+ignored = 0
+enabled = 0
+for source in paths:
+    if not source.is_file() or source.suffix not in (".list", ".sources"):
+        continue
+    original = source.read_text(encoding="utf-8", errors="replace")
+    if source.suffix == ".list":
+        lines = []
+        for line in original.splitlines(keepends=True):
+            active = line.lstrip()
+            if (active.startswith(("deb ", "deb-src ")) and
+                    "dl.yarnpkg.com/debian" in active.lower()):
+                ignored += 1
+                continue
+            lines.append(line)
+        remaining = "".join(lines)
+        active_source = any(line.lstrip().startswith(("deb ", "deb-src "))
+                            for line in lines)
+    else:
+        blocks = re.split(r"\n\s*\n", original)
+        kept = []
+        for block in blocks:
+            if ("dl.yarnpkg.com/debian" in block.lower() and
+                    re.search(r"(?im)^\s*URIs:\s*", block)):
+                ignored += 1
+                continue
+            kept.append(block)
+        remaining = "\n\n".join(kept) + "\n"
+        active_source = any(re.search(r"(?im)^\s*Types:\s*deb\b", block)
+                            for block in kept)
+    if not remaining.strip():
+        continue
+    output_name = "00-seppe-main.list" if source == root / "sources.list" else source.name
+    (destination / output_name).write_text(remaining, encoding="utf-8")
+    enabled += int(active_source)
+if not ignored or not enabled:
+    raise SystemExit("Fontes APT confiáveis não identificadas após isolar Yarn; nada foi instalado.")
+print("OK: origem Yarn com problema isolada apenas nesta instalação; fontes originais preservadas.")
+PYAPT
+      # APT verifica normalmente as assinaturas dos repositórios restantes.
+      local -a options=(
+        -o "Dir::Etc::sourcelist=/dev/null"
+        -o "Dir::Etc::sourceparts=$isolated_sources"
+      )
+      "${APT_RUN[@]}" apt-get "${options[@]}" update -qq &&
+      "${APT_RUN[@]}" apt-get "${options[@]}" install -y --no-install-recommends zstd
+    )
+    if "${APT_RUN[@]}" apt-get update -qq; then
+      "${APT_RUN[@]}" apt-get install -y --no-install-recommends zstd ||
+        fail "Falha ao instalar zstd pelos repositórios verificados."
+    else
+      info "APT geral bloqueado. Tentando instalar zstd com fontes temporárias, excluindo somente Yarn."
+      install_zstd_without_broken_yarn ||
+        fail "Instalação zstd bloqueada mesmo com Yarn isolado; fontes e assinaturas originais preservadas."
+    fi
     command -v zstd >/dev/null 2>&1 || fail "Pacote zstd solicitado, mas comando indisponível."
     info "Dependência zstd instalada e validada."
   else
