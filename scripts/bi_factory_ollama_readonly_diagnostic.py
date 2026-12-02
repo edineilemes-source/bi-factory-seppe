@@ -123,11 +123,16 @@ def main():
     import bi_knowledge_library as library
     try:
         outcome=library.interpret_for_model({"project_id":PROJECT,"question":"capag"})
-        reason=_classified_reason(outcome.get("status",""))
+        interpreted=outcome.get("interpretation") or {}
+        explanation=str(interpreted.get("explicacao") or "").strip()
+        synthesized=bool(outcome.get("ai_enabled") and explanation)
+        reason=(_classified_reason(outcome.get("status","")) if not outcome.get("ai_enabled")
+                else "GERACAO_OLLAMA_FUNCIONANDO" if synthesized
+                else "IA_RETORNOU_JSON_SEM_EXPLICACAO")
         print("TRECHOS_RAG="+str(len(outcome.get("evidence",[]))))
-        print("SINTese_IA="+("SIM" if outcome.get("ai_enabled") else "NAO"))
+        print("SINTESE_IA="+("SIM" if synthesized else "NAO"))
         print("RESULTADO="+reason)
-        return 0 if outcome.get("ai_enabled") else 2
+        return 0 if synthesized else 2
     except Exception as exc:
         # Nunca vazar caminhos internos, documentos ou segredos.
         print("RESULTADO=ERRO_BIBLIOTECA_"+type(exc).__name__.upper())
