@@ -40,7 +40,7 @@ class AsyncInstallerTests(unittest.TestCase):
         original=(Path(__file__).with_name("serve_bi_factory_api.py")).read_text()
         marker="import bi_knowledge_memory as knowledge_memory"
         self.assertEqual(original.count(marker),1)
-        repeated=original.replace(marker,marker+"\\n"+marker,1)
+        repeated=original.replace(marker,marker+"\n"+marker,1)
         patched=installer.patch_api(repeated)
         self.assertEqual(patched.count(marker),2)
         self.assertEqual(patched.count("import bi_knowledge_async as knowledge_async"),1)
@@ -52,10 +52,10 @@ class AsyncInstallerTests(unittest.TestCase):
     def test_nested_duplicate_does_not_change_global_injection(self):
         original=(Path(__file__).with_name("serve_bi_factory_api.py")).read_text()
         marker="import bi_knowledge_memory as knowledge_memory"
-        nested=original+"\\ndef other_function():\\n    "+marker+"\\n"
+        nested=original+"\ndef other_function():\n    "+marker+"\n"
         patched=installer.patch_api(nested)
-        self.assertIn("\\nimport bi_knowledge_async as knowledge_async\\n",patched)
-        self.assertIn("def other_function():\\n    "+marker,patched)
+        self.assertIn("\nimport bi_knowledge_async as knowledge_async\n",patched)
+        self.assertIn("def other_function():\n    "+marker,patched)
         compile(patched,installer.API,"exec")
 
     def test_without_global_memory_import_blocks_safely(self):
