@@ -74,29 +74,94 @@ def local(path):
         raise RuntimeError("ARQUIVO_LOCAL_INVALIDO")
     return path.read_bytes()
 
+def _route_anchor(source, route, *, method=None):
+    """Encontra um único elif conhecido por semântica, sem fixar espaços/aspas.
+
+    Não aceita rotas em outros métodos nem guarda-código arbitrário. O endpoint
+    original deve continuar contendo a chamada conhecida no corpo do ramo.
+    """
+    found=[]
+    lines=source.splitlines(keepends=True)
+    offset=0
+    for number,line in enumerate(lines):
+        line_start=offset
+        offset+=len(line)
+        match=re.match(r'^([ \t]*)elif[ \t]+(.+?)[ \t]*:[ \t]*(?:#.*)?(?:\r?\n)?$',line)
+        if not match:
+            continue
+        indent,test=match.groups()
+        if not re.search(r'(?<![\w])["\']'+re.escape(route)+r'["\']',test):
+            continue
+        normalized=re.sub(r'\s+','',test)
+        if "len(parts)==4" not in normalized:
+            continue
+        if not re.search(r'parts\[3\]==["\']'+re.escape(route)+r'["\']',normalized):
+            continue
+        if method is None:
+            if "method" in normalized:
+                continue
+            expected_call="knowledge_memory.memory_status("
+        else:
+            if not re.search(r'method==["\']'+re.escape(method)+r'["\']',normalized):
+                continue
+            expected_call="knowledge_memory.ask_question("
+        next_body=[]
+        for line_after in lines[number+1:]:
+            if line_after.strip() and len(line_after)-len(line_after.lstrip())<=len(indent):
+                break
+            next_body.append(line_after)
+        if expected_call not in "".join(next_body):
+            continue
+        found.append((line_start,indent))
+    if len(found)!=1:
+        raise RuntimeError("ANCORAS_API_DESCONHECIDAS_"+route.replace("-","_").upper()
+                           +"_"+str(len(found)))
+    return found[0]
+
+
 def patch_api(source):
+    """Acrescenta duas rotas apenas na cadeia de Conhecimento já reconhecida."""
     if "import bi_knowledge_async as knowledge_async" in source:
         if source.count("knowledge_async.submit(")!=1 or source.count("knowledge_async.status(")!=1:
             raise RuntimeError("PATCH_API_PREEXISTENTE_AMBIGUO")
         return source
-    imports="import bi_knowledge_memory as knowledge_memory"
-    get_anchor='                elif len(parts) == 5 and parts[3] == "discovery":'
-    post_anchor='                elif method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge":'
-    if any(source.count(x)!=1 for x in (imports,get_anchor,post_anchor)):
-        raise RuntimeError("ANCORAS_API_DESCONHECIDAS")
-    source=source.replace(imports,imports+"\nimport bi_knowledge_async as knowledge_async",1)
-    source=source.replace(get_anchor,
-        '                elif len(parts) == 5 and parts[3] == "ask-knowledge-jobs":\n'
-        '                    result = knowledge_async.status(parts[2],parts[4])\n'
-        +get_anchor,1)
-    source=source.replace(post_anchor,
-        '                elif method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge-jobs":\n'
-        '                    if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")\n'
-        '                    result=knowledge_async.submit(data)\n'
-        +post_anchor,1)
+    imports=re.findall(r'(?m)^([ \t]*)import[ \t]+bi_knowledge_memory'
+                       r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?$',source)
+    if len(imports)!=1:
+        raise RuntimeError("ANCORAS_API_DESCONHECIDAS_IMPORT_"+str(len(imports)))
+    # Garantir que ambas as rotas se encontram na função de projetos, não no
+    # catálogo fiscal ou em outro controlador com strings parecidas.
+    beginning=source.find("def _projects_dispatch(")
+    ending=source.find("def _analytics_send(",beginning)
+    if beginning<0 or ending<0:
+        raise RuntimeError("ANCORAS_API_DESCONHECIDAS_DISPATCH")
+    scope=source[beginning:ending]
+    _route_anchor(scope,"knowledge-memory")
+    _route_anchor(scope,"ask-knowledge",method="POST")
+    # Trabalhar de trás para frente para que offsets anteriores não mudem.
+    get_position,get_indent=_route_anchor(source,"knowledge-memory")
+    post_position,post_indent=_route_anchor(source,"ask-knowledge",method="POST")
+    changes=[
+        (get_position,
+         get_indent+'elif len(parts) == 5 and parts[3] == "ask-knowledge-jobs":\n'
+         +get_indent+'    result = knowledge_async.status(parts[2],parts[4])\n'),
+        (post_position,
+         post_indent+'elif method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge-jobs":\n'
+         +post_indent+'    if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")\n'
+         +post_indent+'    result=knowledge_async.submit(data)\n'),
+    ]
+    for position,new_text in sorted(changes,reverse=True):
+        source=source[:position]+new_text+source[position:]
+    import_match=re.search(r'(?m)^([ \t]*)import[ \t]+bi_knowledge_memory'
+                           r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?$',source)
+    source=(source[:import_match.end()]+"\n"+import_match.group(1)
+            +"import bi_knowledge_async as knowledge_async"
+            +source[import_match.end():])
     if source.count("knowledge_async.submit(")!=1 or source.count("knowledge_async.status(")!=1:
         raise RuntimeError("PATCH_API_INCOMPLETO")
+    compile(source,API,"exec")
     return source
+
 
 def write_atomic(path,data):
     target=ROOT/path
