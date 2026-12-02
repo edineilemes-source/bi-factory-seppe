@@ -52,6 +52,9 @@ class QuestionFixTests(unittest.TestCase):
         local=local_library_simulation()
         candidate=fix.patch_library(local)
         self.assertIn('search_query=payload.get("search_query",question)',candidate)
+        self.assertIn(fix.MARKER,candidate)
+        self.assertIn('"Responda em português somente com base nas fontes.',candidate)
+        self.assertEqual(candidate.count(fix.MARKER),1)
         self.assertIn('evidence=query_concepts(pid,search_query,limit=5)',candidate)
         self.assertIn('"num_predict":220,"num_ctx":1024',candidate)
         self.assertIn('evidence["matches"][:2]',candidate)
@@ -72,6 +75,22 @@ class QuestionFixTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(RuntimeError,"ANCORA_LOCAL_DESCONHECIDA"):
             fix.patch_library(damaged)
+
+    def test_all_profiles_compile_and_keep_two_sources_when_expected(self):
+        local=local_library_simulation()
+        for profile in fix.PROFILES:
+            patched=fix.patch_library(local,profile)
+            compile(patched,"candidate.py","exec")
+            self.assertIn(fix.MARKER,patched)
+            self.assertIn('"num_ctx":'+str(profile[3]),patched)
+            self.assertIn('evidence["matches"][:'+str(profile[1])+']',patched)
+            self.assertIn('item.get(chr(116)',patched)
+        for status,expected in (
+            ("IA local indisponível: HTTP Error 500: internal server error","OLLAMA_HTTP500"),
+            ("IA local indisponível: timed out","OLLAMA_TIMEOUT"),
+            ("IA local indisponível: IA não indicou referências válidas","REFERENCIAS_INVALIDAS")
+        ):
+            self.assertEqual(fix._status_code(status),expected)
 
     def test_local_candidate_uses_full_question_and_focused_lookup(self):
         candidate=fix.patch_library(local_library_simulation())
@@ -110,7 +129,7 @@ class QuestionFixTests(unittest.TestCase):
             with patch.dict(os.environ,{"BI_KNOWLEDGE_OLLAMA_MODEL":"qwen3:1.7b",
                   "BI_KNOWLEDGE_OLLAMA_URL":"http://127.0.0.1:11434"}):
                 with patch("urllib.request.urlopen",side_effect=mock_http):
-                    self.assertTrue(fix.real_candidate_test(candidate))
+                    self.assertEqual(fix.real_candidate_test(candidate),(True,"SINTESE_VALIDA"))
         self.assertEqual(captured["search_query"],"capag")
         self.assertIn(fix.QUESTION,captured["prompt"])
         self.assertEqual(captured["num_ctx"],1024)
