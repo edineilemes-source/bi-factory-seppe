@@ -155,8 +155,8 @@ def patch_api(source):
         source=source[:position]+new_text+source[position:]
     import_match=re.search(r'(?m)^import[ \t]+bi_knowledge_memory'
                            r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?
-    source=(source[:import_match.end()]+"\n"+import_match.group(1)
-            +"import bi_knowledge_async as knowledge_async"
+    source=(source[:import_match.end()]
+            +"\nimport bi_knowledge_async as knowledge_async"
             +source[import_match.end():])
     if source.count("knowledge_async.submit(")!=1 or source.count("knowledge_async.status(")!=1:
         raise RuntimeError("PATCH_API_INCOMPLETO")
