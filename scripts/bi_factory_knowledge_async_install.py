@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import hashlib
+import ast
 import importlib.util
 import json
 import os
@@ -74,94 +75,85 @@ def local(path):
         raise RuntimeError("ARQUIVO_LOCAL_INVALIDO")
     return path.read_bytes()
 
-def _route_anchor(source, route, *, method=None):
-    """Encontra um único elif conhecido por semântica, sem fixar espaços/aspas.
-
-    Não aceita rotas em outros métodos nem guarda-código arbitrário. O endpoint
-    original deve continuar contendo a chamada conhecida no corpo do ramo.
-    """
-    found=[]
-    lines=source.splitlines(keepends=True)
-    offset=0
-    for number,line in enumerate(lines):
-        line_start=offset
-        offset+=len(line)
-        match=re.match(r'^([ \t]*)elif[ \t]+(.+?)[ \t]*:[ \t]*(?:#.*)?(?:\r?\n)?$',line)
-        if not match:
-            continue
-        indent,test=match.groups()
-        if not re.search(r'(?<![\w])["\']'+re.escape(route)+r'["\']',test):
-            continue
-        normalized=re.sub(r'\s+','',test)
-        if "len(parts)==4" not in normalized:
-            continue
-        if not re.search(r'parts\[3\]==["\']'+re.escape(route)+r'["\']',normalized):
-            continue
-        if method is None:
-            if "method" in normalized:
-                continue
-            expected_call="knowledge_memory.memory_status("
-        else:
-            if not re.search(r'method==["\']'+re.escape(method)+r'["\']',normalized):
-                continue
-            expected_call="knowledge_memory.ask_question("
-        next_body=[]
-        for line_after in lines[number+1:]:
-            if line_after.strip() and len(line_after)-len(line_after.lstrip())<=len(indent):
-                break
-            next_body.append(line_after)
-        if expected_call not in "".join(next_body):
-            continue
-        found.append((line_start,indent))
-    if len(found)!=1:
-        raise RuntimeError("ANCORAS_API_DESCONHECIDAS_"+route.replace("-","_").upper()
-                           +"_"+str(len(found)))
-    return found[0]
-
-
 def patch_api(source):
-    """Acrescenta duas rotas apenas na cadeia de Conhecimento já reconhecida."""
-    if "import bi_knowledge_async as knowledge_async" in source:
-        if source.count("knowledge_async.submit(")!=1 or source.count("knowledge_async.status(")!=1:
-            raise RuntimeError("PATCH_API_PREEXISTENTE_AMBIGUO")
-        return source
-    imports=re.findall(r'(?m)^([ \t]*)import[ \t]+bi_knowledge_memory'
-                       r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?$',source)
-    # Duplicatas locais são preservadas; ao menos uma deve ser global.
-    if not imports or "" not in imports:
-        raise RuntimeError("ANCORAS_API_DESCONHECIDAS_IMPORT_GLOBAL_"+str(len(imports)))
-    # Garantir que ambas as rotas se encontram na função de projetos, não no
-    # catálogo fiscal ou em outro controlador com strings parecidas.
-    beginning=source.find("def _projects_dispatch(")
-    ending=source.find("def _analytics_send(",beginning)
-    if beginning<0 or ending<0:
-        raise RuntimeError("ANCORAS_API_DESCONHECIDAS_DISPATCH")
-    scope=source[beginning:ending]
-    _route_anchor(scope,"knowledge-memory")
-    _route_anchor(scope,"ask-knowledge",method="POST")
-    # Trabalhar de trás para frente para que offsets anteriores não mudem.
-    get_position,get_indent=_route_anchor(source,"knowledge-memory")
-    post_position,post_indent=_route_anchor(source,"ask-knowledge",method="POST")
-    changes=[
-        (get_position,
-         get_indent+'elif len(parts) == 5 and parts[3] == "ask-knowledge-jobs":\n'
-         +get_indent+'    result = knowledge_async.status(parts[2],parts[4])\n'),
-        (post_position,
-         post_indent+'elif method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge-jobs":\n'
-         +post_indent+'    if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")\n'
-         +post_indent+'    result=knowledge_async.submit(data)\n'),
-    ]
-    for position,new_text in sorted(changes,reverse=True):
-        source=source[:position]+new_text+source[position:]
-    import_match=re.search(r'(?m)^()import[ \t]+bi_knowledge_memory'
-                           r'[ \t]+as[ \t]+knowledge_memory[ \t]*(?:#.*)?$',source)
-    source=(source[:import_match.end()]+"\n"+import_match.group(1)
-            +"import bi_knowledge_async as knowledge_async"
-            +source[import_match.end():])
-    if source.count("knowledge_async.submit(")!=1 or source.count("knowledge_async.status(")!=1:
+    """Encaixa roteador na entrada do dispatcher, sem depender de rotas antigas.
+
+    Analisa a AST local. Não exige a presença literal de ask-knowledge:
+    outras versões da API podem usar funções ou roteamento personalizado.
+    Apenas acrescenta uma chamada no início de _projects_dispatch e um import.
+    """
+    marker="# BI_KNOWLEDGE_ASYNC_DISPATCH_V3"
+    call="knowledge_async.dispatch_request(self, method)"
+    new_import="import bi_knowledge_async as knowledge_async"
+    if marker in source:
+        if (source.count(marker)==1 and source.count(call)==1
+                and source.count(new_import)==1):
+            compile(source,API,"exec")
+            return source
+        raise RuntimeError("PATCH_API_PREEXISTENTE_AMBIGUO")
+    if call in source or new_import in source:
+        raise RuntimeError("PATCH_API_PARCIAL_NAO_ALTERADO")
+    tree=ast.parse(source,filename=API)
+    handlers=[n for n in tree.body if isinstance(n,ast.ClassDef)
+              and n.name=="Handler"]
+    if len(handlers)!=1:
+        raise RuntimeError("ESTRUTURA_API_HANDLER_"+str(len(handlers)))
+    handler=handlers[0]
+    methods={}
+    for child in handler.body:
+        if isinstance(child,(ast.FunctionDef,ast.AsyncFunctionDef)):
+            methods.setdefault(child.name,[]).append(child)
+    for name in ("_projects_dispatch","_analytics_send","do_GET","do_POST"):
+        if len(methods.get(name,[]))!=1:
+            raise RuntimeError("ESTRUTURA_API_METODO_"+name)
+    target=methods["_projects_dispatch"][0]
+    if not isinstance(target,ast.FunctionDef):
+        raise RuntimeError("DISPATCH_NAO_SINCRONO")
+    args=[a.arg for a in target.args.posonlyargs+target.args.args]
+    if args != ["self","method"] or target.args.kwarg or target.args.vararg:
+        raise RuntimeError("ASSINATURA_DISPATCH_DESCONHECIDA")
+    # A integração só pode ser aplicada se GET e POST já passarem pelo
+    # dispatcher conhecido. Caso contrário, não temos garantia de uso.
+    for name in ("do_GET","do_POST"):
+        calls=[node for node in ast.walk(methods[name][0])
+               if isinstance(node,ast.Call)
+               and isinstance(node.func,ast.Attribute)
+               and isinstance(node.func.value,ast.Name)
+               and node.func.value.id=="self"
+               and node.func.attr=="_projects_dispatch"]
+        if len(calls)!=1:
+            raise RuntimeError("DISPATCH_NAO_CONECTADO_"+name)
+    imports=[n for n in tree.body if isinstance(n,ast.Import)
+             and any(a.name=="bi_knowledge_memory" and
+                     a.asname=="knowledge_memory" for a in n.names)]
+    if not imports:
+        raise RuntimeError("IMPORT_MEMORIA_GLOBAL_AUSENTE")
+    # Insert after a docstring if one is declared, otherwise before the
+    # first executable statement; preserve all other code and all imports.
+    if not target.body:
+        raise RuntimeError("DISPATCH_VAZIO")
+    lines=source.splitlines(keepends=True)
+    first=target.body[0]
+    docstring=(isinstance(first,ast.Expr)
+               and isinstance(first.value,(ast.Constant,))
+               and isinstance(first.value.value,str))
+    index=first.end_lineno if docstring else first.lineno-1
+    next_stmt=target.body[1] if docstring and len(target.body)>1 else first
+    indent=re.match(r'^([ \t]+)',lines[next_stmt.lineno-1])
+    if not indent or len(indent.group(1))<4:
+        raise RuntimeError("DISPATCH_INDENTACAO_DESCONHECIDA")
+    prefix=indent.group(1)
+    snippet=(prefix+marker+"\n"
+             +prefix+"if "+call+":\n"
+             +prefix+"    return True\n")
+    changes=[(index,snippet),(imports[0].end_lineno,new_import+"\n")]
+    for position,text_insert in sorted(changes,reverse=True):
+        lines.insert(position,text_insert)
+    modified="".join(lines)
+    compile(modified,API,"exec")
+    if modified.count(marker)!=1 or modified.count(call)!=1:
         raise RuntimeError("PATCH_API_INCOMPLETO")
-    compile(source,API,"exec")
-    return source
+    return modified
 
 
 def write_atomic(path,data):
