@@ -32,6 +32,20 @@ class OllamaInstallTests(unittest.TestCase):
         self.assertLess(SOURCE.index("apt-get install -y --no-install-recommends zstd"),
                         SOURCE.index('sh "$TEMP/install.sh"'))
         self.assertIn("Dependência zstd já está disponível.",SOURCE)
+    def test_broken_yarn_repository_isolated_without_disabling_gpg(self):
+        self.assertIn("install_zstd_without_broken_yarn()", SOURCE)
+        self.assertIn("dl.yarnpkg.com/debian", SOURCE)
+        self.assertIn("sources.list.d", SOURCE)
+        self.assertIn("Dir::Etc::sourcelist=/dev/null", SOURCE)
+        self.assertIn("Dir::Etc::sourceparts=$isolated_sources", SOURCE)
+        self.assertIn("apt-get \"${options[@]}\" update -qq", SOURCE)
+        self.assertIn("apt-get \"${options[@]}\" install -y --no-install-recommends zstd", SOURCE)
+        self.assertIn("trap 'rm -rf -- \"$isolated_sources\"' EXIT", SOURCE)
+        self.assertNotIn("Acquire::AllowInsecureRepositories", SOURCE)
+        self.assertNotIn("--allow-unauthenticated", SOURCE)
+        self.assertNotIn("trusted=yes", SOURCE)
+        self.assertNotIn("apt-key add", SOURCE)
+
     def test_non_destructive_api_restart_and_persistence(self):
         self.assertIn("serve_bi_factory_api.py",SOURCE)
         self.assertIn("(p/\"cwd\").resolve()!=root",SOURCE)
