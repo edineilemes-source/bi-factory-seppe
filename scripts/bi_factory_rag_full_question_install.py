@@ -74,15 +74,58 @@ def patch_memory(source):
         '    generated=library.interpret_for_model({"project_id":pid,"question":question,"search_query":concept})'
     )
 
-def patch_library(source):
-    return replace_in_func(
-        source,"interpret_for_model",
-        '    evidence=query_concepts(pid,question,limit=5)',
-        '    '+MARKER+'\n'
+# Testa prompts mais enxutos sem voltar ao contexto que causou HTTP 500.
+# Cada perfil mantém as fontes documentais; apenas a quantidade transmitida
+# ao modelo é limitada. As evidências completas continuam disponíveis na UI.
+PROFILES=(
+    ("COMPACTO_2",2,260,1024),
+    ("COMPACTO_2_1280",2,260,1280),
+    ("MINIMO_1",1,300,1024),
+)
+
+def patch_library(source,profile=PROFILES[0]):
+    name,count,characters,context=profile
+    if MARKER in source:raise RuntimeError("CORRECAO_JA_APLICADA_INTERPRETADOR")
+    start,end=function_range(source,"interpret_for_model")
+    body=source[start:end]
+    if body.count(LOCAL_PROFILE_MARKER)!=1:
+        raise RuntimeError("PERFIL_LOCAL_DESCONHECIDO")
+    before='    evidence=query_concepts(pid,question,limit=5)'
+    if body.count(before)!=1:
+        raise RuntimeError("ANCORA_LOCAL_DESCONHECIDA_interpret_for_model")
+    body=body.replace(before,
         '    search_query=payload.get("search_query",question)\n'
-        '    evidence=query_concepts(pid,search_query,limit=5)',
-        required_marker=LOCAL_PROFILE_MARKER
+        '    evidence=query_concepts(pid,search_query,limit=5)',1)
+    # O prompt original contém cabeçalhos longos, hashes e várias instruções.
+    # A geração compacta mantém a mesma validação das referências já existente.
+    before='    body=json.dumps({"model":model,"stream":False,"format":"json","think":False,'
+    if body.count(before)!=1:
+        raise RuntimeError("ANCORA_PROMPT_LOCAL_DESCONHECIDA")
+    if body.count('"num_predict":220,"num_ctx":1024')!=1:
+        raise RuntimeError("PERFIL_OLLAMA_LOCAL_MODIFICADO")
+    compact=(
+        '    '+MARKER+'\n'
+        '    system=("Responda em português somente com base nas fontes. '
+        'Não invente normas, definições ou fórmulas. '
+        'Se faltar informação, indique não demonstrado nas fontes. '
+        'Responda em JSON com chaves explicacao, tipo_sugerido, '
+        'formula_sugerida, referencias (números como [1]) e lacunas. '
+        'Escreva uma explicação objetiva da pergunta em até 80 palavras.")\n'
+        '    snippets=[f"[{i}] {str(item.get(chr(116)+chr(105)+chr(116)+chr(108)+chr(101),chr(32)))[:48]} '
+        '(p. {item[chr(112)+chr(97)+chr(103)+chr(101)]}): {str(item[chr(101)+chr(120)+chr(99)+chr(101)+chr(114)+chr(112)+chr(116)])[:'
+        +str(characters)+']}" '
+        'for i,item in enumerate(evidence["matches"][:'+str(count)+'],1)]\n'
     )
+    # O código gerado usa apenas dados das mesmas evidências, sem novos acessos.
+    body=body.replace(before,compact+before,1)
+    if context!=1024:
+        body=body.replace('"num_predict":220,"num_ctx":1024',
+                          '"num_predict":220,"num_ctx":'+str(context),1)
+    updated=source[:start]+body+source[end:]
+    compile(updated,str(LIBRARY),"exec")
+    if updated[:start]!=source[:start] or updated[start+len(body):]!=source[end:]:
+        raise RuntimeError("ALTERACAO_FORA_DA_FUNCAO_INTERPRETADOR")
+    return updated
 
 def processes():
     result=[]
