@@ -72,7 +72,7 @@ def merge_ui(name,current,base,updated):
         paths=[root/"local",root/"base",root/"remote"]
         for p,data in zip(paths,[current,base,updated]):
             p.write_bytes(data)
-        res=call(["git","merge-file","-p",*map(str,paths)],timeout=15)
+        res=call(["git","merge-file","-p",*map(str,paths)],cwd=root,timeout=15)
     if res.returncode!=0 or b"<<<<<<<" in res.stdout or b">>>>>>>" in res.stdout:
         raise RuntimeError("CONFLITO_UI_LOCAL_"+Path(name).name)
     merged=res.stdout
