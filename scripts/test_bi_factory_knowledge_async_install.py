@@ -12,25 +12,40 @@ SPEC.loader.exec_module(installer)
 
 class AsyncInstallerTests(unittest.TestCase):
     def test_patches_only_three_distinct_positions_and_is_idempotent(self):
-        old=('import bi_knowledge_memory as knowledge_memory\n'
-             'def dispatch():\n'
-             '    if True:\n'
-             '                elif len(parts) == 5 and parts[3] == "discovery":\n'
-             '                    pass\n'
-             '                elif method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge":\n'
-             '                    pass\n')
-        updated=installer.patch_api(old)
+        api=(Path(__file__).with_name("serve_bi_factory_api.py")).read_text()
+        updated=installer.patch_api(api)
         self.assertIn('knowledge_async.status(parts[2],parts[4])',updated)
         self.assertIn('knowledge_async.submit(data)',updated)
         self.assertEqual(installer.patch_api(updated),updated)
         self.assertEqual(updated.count('import bi_knowledge_async'),1)
-        self.assertIn("elif len(parts) == 5 and parts[3] == \"discovery\"",updated)
+        self.assertEqual(updated.count('knowledge_memory.ask_question(data)'),1)
+        self.assertEqual(updated.count('knowledge_memory.memory_status(parts[2])'),1)
+        compile(updated,installer.API,"exec")
+
+    def test_route_variants_preserve_unrelated_source_and_quotation(self):
+        original=(Path(__file__).with_name("serve_bi_factory_api.py")).read_text()
+        custom=original.replace('len(parts) == 5 and parts[3] == "discovery"',
+                                "len(parts)==5 and parts[3]=='discovery'")
+        custom=custom.replace('len(parts) == 4 and parts[3] == "knowledge-memory"',
+                              "len(parts)==4 and parts[3]=='knowledge-memory'")
+        custom=custom.replace('method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge"',
+                              'method=="POST" and len(parts)==4 and parts[3]=="ask-knowledge"')
+        changed=installer.patch_api(custom)
+        self.assertIn("parts[3]=='knowledge-memory'",changed)
+        self.assertIn('knowledge_async.submit(data)',changed)
+        self.assertEqual(changed.count('def _projects_dispatch'),1)
+        self.assertEqual(changed.count('def _analytics_send'),1)
 
     def test_ambiguity_rejected_without_edits(self):
         with self.assertRaisesRegex(RuntimeError,"ANCORAS"):
             installer.patch_api("import bi_knowledge_memory as knowledge_memory\n")
         with self.assertRaisesRegex(RuntimeError,"PATCH_API_PREEXISTENTE"):
             installer.patch_api("import bi_knowledge_async as knowledge_async\n")
+        api=(Path(__file__).with_name("serve_bi_factory_api.py")).read_text()
+        ambiguous=api.replace('elif len(parts) == 4 and parts[3] == "knowledge-memory":',
+                              'elif len(parts) == 4 and parts[3] == "unrelated":')
+        with self.assertRaisesRegex(RuntimeError,"ANCORAS"):
+            installer.patch_api(ambiguous)
 
     def test_allowlist_excludes_storage_and_existing_knowledge(self):
         self.assertEqual(set(installer.TARGETS),{
