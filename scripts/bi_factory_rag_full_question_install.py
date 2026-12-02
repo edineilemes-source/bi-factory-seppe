@@ -129,7 +129,7 @@ def real_candidate_test(library_source):
       outcome.get("ai_enabled") is True
       and isinstance(answer,str) and len(answer.strip())>=25
       and isinstance(references,list) and bool(references)
-      and all(isinstance(x,int) and 1<=x<=2 for x in references)
+      and all(str(x).isdigit() and 1<=int(x)<=2 for x in references)
       and len(outcome.get("evidence") or [])>=1
     )
 
