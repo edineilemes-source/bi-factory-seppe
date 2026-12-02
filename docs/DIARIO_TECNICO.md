@@ -609,3 +609,9 @@ A pedido do usuário, o campo para perguntar aos PDFs foi movido para antes da l
 - Retorno real no Codespaces: `TESTE_OLLAMA_PERGUNTA_INTEGRAL=EXECUTANDO` seguido de `BLOCKED: TESTE_NAO_PRODUZIU_EXPLICACAO_REFERENCIADA; SEM_ALTERACOES`. O instalador não gravou arquivos nem reiniciou API; perfil REDUZIDO_2 confirmado anteriormente continua intacto.
 - Ajustado o reparo no GitHub para testar até três variações compactas de instruções e trechos no modelo local, sem imprimir textos, cada uma distinguindo erro HTTP/timeout/JSON/explicação/referência. O código só será gravado quando um candidato emitir resposta com referências válidas. A biblioteca personalizada e os PDFs permanecem intactos enquanto os testes falharem.
 - Regressões unitárias atualizadas e execução de GitHub Actions solicitada pela alteração. A aprovação CI não prova execução do Ollama real; pendência de homologação no navegador.
+
+
+### 2026-12-02 — Aplicação real do perfil COMPACTO_2 com pergunta integral
+- Terminal enviado pelo usuário: perfil COMPACTO_2 testado com Ollama real `SINTESE_VALIDA` e instalado `RAG_PERGUNTA_INTEGRAL_APLICADO`; API 8505 e React 8506 confirmados operacionais. Candidato anterior bloqueado com segurança, sem alterações, e o novo instalador só gravou código após teste com sucesso.
+- O código local de `bi_knowledge_memory.py` agora repassa a pergunta integral ao modelo, separando o termo focal da busca documental. `bi_knowledge_library.py` usa contexto e prompt compactos (2 trechos de 260 caracteres, 1024 tokens). Backup em `.git/bi-factory-bridge-v2/backups/rag-full-question-20261202T165219-893c3035`.
+- Pendente: homologação da qualidade factual na interface do Conhecimento com fontes verificáveis. Não presumir que a resposta técnica correta já foi obtida apenas a partir do teste do instalador.
