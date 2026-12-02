@@ -84,7 +84,7 @@ class QuestionFixTests(unittest.TestCase):
             self.assertIn(fix.MARKER,patched)
             self.assertIn('"num_ctx":'+str(profile[3]),patched)
             self.assertIn('evidence["matches"][:'+str(profile[1])+']',patched)
-            self.assertIn('item.get(chr(116)',patched)
+            self.assertIn("item.get('title','')",patched)
         for status,expected in (
             ("IA local indisponível: HTTP Error 500: internal server error","OLLAMA_HTTP500"),
             ("IA local indisponível: timed out","OLLAMA_TIMEOUT"),
