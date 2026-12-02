@@ -82,7 +82,7 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
  async function ask(value){
   const question=String(value||"").trim();
   if(busy||!projectId||question.length<3)return;
-  const key=question.toLocaleLowerCase("pt-BR").replace(/\\s+/g," ");
+  const key=question.toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
   const cached=answerCache.current.get(key);
   if(cached){
    setMessages(old=>[...old,{role:"user",text:question},
