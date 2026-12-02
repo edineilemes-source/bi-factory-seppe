@@ -72,6 +72,7 @@ class RagRepairTests(unittest.TestCase):
             def read(self,n):return self.body
         dummy=Lib([1],"CAPAG é avaliada pelos indicadores presentes na norma.")
         # Monta namespace com os mesmos nomes importados pela biblioteca.
+        dummy.query_concepts=dummy.query_concepts
         dummy.os=os
         dummy.json=json
         dummy.Request=Request
