@@ -37,15 +37,16 @@ class KnowledgeAsyncTests(unittest.TestCase):
             ask.assert_called_once_with({"project_id":self.project,"question":"O que é CAPAG?"})
 
     def test_isolation_and_expiration_without_disclosing_other_project(self):
-        with patch.object(jobs.projects,"get",return_value={}):
+        with patch.object(jobs.projects,"get",return_value={}),\
+             patch.object(jobs.memory,"ask_question",return_value={"answer":"ok"}):
             receipt=jobs.submit({"project_id":self.project,"question":"CAPAG?"})
             self.assertEqual(jobs.status("outro-projeto",receipt["job_id"])["status"],"expired")
             self.assertEqual(jobs.status(self.project,"0"*32)["status"],"expired")
             with self.assertRaisesRegex(ValueError,"Identificador"):
                 jobs.status(self.project,"../../private")
+            self._done(receipt["job_id"])
             with jobs._LOCK:
                 jobs._JOBS[receipt["job_id"]]["created"]-=601
-            self._done(receipt["job_id"])
             self.assertEqual(jobs.status(self.project,receipt["job_id"])["status"],"expired")
 
     def test_errors_never_expose_internal_details_or_documents(self):
