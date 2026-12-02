@@ -9,7 +9,7 @@ const SUGGESTIONS=[
 const kind={
  ai_local:"Resposta elaborada pela IA local",
  approved_concept:"Definição aprovada no projeto",
- excerpt:"Trechos encontrados nos PDFs — sem síntese por IA",
+ excerpt:"Trechos dos PDFs — IA não produziu síntese",
  not_found:"Sem evidência suficiente",
  not_indexed:"Documentos ainda não indexados"
 };
@@ -171,7 +171,7 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
      <Sources items={msg.result?.evidence} base={base}/>
      {msg.result?.answer_type==="excerpt"&&<p className="knowledgeAIWarning">
       Isto é um trecho literal localizado pelo sistema, não uma resposta interpretada.
-      Para produzir sínteses automáticas é necessário configurar uma IA local.</p>}
+      A IA pode estar ausente, indisponível ou não ter concluído a interpretação desta pergunta.</p>}
      {msg.result?.answer_type==="ai_local"&&<p className="knowledgeAIWarning">
       Resposta gerada por IA, ainda sujeita à conferência das fontes e da vigência normativa.</p>}
      {msg.result?.review_required&&msg.result?.answer_type!=="excerpt"&&
