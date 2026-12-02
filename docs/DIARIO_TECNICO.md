@@ -534,3 +534,10 @@ Autorizacao especifica recebida; agente e monitor e984357 instalados. Nove teste
 
 ### 2026-12-01 — Prompt visível no topo e CI final aprovado
 A pedido do usuário, o campo para perguntar aos PDFs foi movido para antes da lista de mensagens, garantindo que o prompt apareça imediatamente ao abrir a aba padrão Conversar com o conhecimento, inclusive em telas menores. CSS adaptado com separação por borda. A última execução do GitHub Actions da ponte, https://github.com/edineilemes-source/bi-factory-seppe/actions/runs/46771279285, concluiu SUCCESS incluindo os testes de segurança e build Vite da UI final. O instalador do Codespaces ainda deve ser executado para promover o código local real; nenhuma alteração de documentos/PDFs foi feita por esta mudança remota.
+
+
+### 2026-12-01 — Correção sem enfraquecer APT: Yarn sem chave bloqueava instalação do Ollama
+- Terminal do usuário mostrou tentativa local do instalador interrompida ao instalar `zstd`: Yarn `NO_PUBKEY 62D54FD4003F6525`, `apt-get update` falhou; sem prova de Ollama/modelo instalado. Recursos informados: 7942 MiB RAM, 24405 MiB livres.
+- Atualizado apenas `scripts/instalar_ia_ollama_codespaces.sh` na branch Git da Ponte (commit `f97d793846306cc50e95eac93f8d32a9bcc21062`): fallback de fontes APT temporárias que descarta linhas/estâncias Yarn; opção isolada usada apenas para `apt-get update/install zstd`. Preserva configuração APT original, assinaturas, dados e componentes de BI, sem permitir instalação não autenticada; bloqueia se não houver fontes válidas.
+- Teste complementar em `scripts/test_instalar_ia_ollama_codespaces.py`, commit `a9391e22b8b0ffb4b0e12fd058f7ea4c157e12ff`; valida regras estáticas de isolamento/assinatura e execução `bash -n`. CI do commit inicial `46777233692` SUCCESS. CI do commit de regressão ainda pendente à data do registro.
+- Nenhuma alteração executada neste turno no terminal Codespaces, nenhuma reinicialização de API/modelo, alteração de storage, PDFs, produtos ou checkout local. Próximo passo: usuário rodar comando único contra ref dedicada `ollama` e verificar saída de sucesso; confirmar resposta interpretada na consulta CAPAG.
