@@ -60,10 +60,13 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
  const [busy,setBusy]=useState(false);
  const [progress,setProgress]=useState("");
  const [requestError,setRequestError]=useState("");
- const bottom=useRef(null);
+ // BI_KNOWLEDGE_FOLLOWUP_V1: editor junto à última resposta.
+ const historyRef=useRef(null);
+ const inputRef=useRef(null);
+ const answerCache=useRef(new Map());
  useEffect(()=>{
-  setMessages([]);setText("");setRequestError("");
- },[projectId]);
+  setMessages([]);setText("");setRequestError("");answerCache.current.clear();
+ },[projectId,revision]);
  useEffect(()=>{
   if(!projectId)return;
   let active=true;
@@ -71,10 +74,23 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
    .catch(e=>{if(active)setMemoryError(e.message)});
   return()=>{active=false};
  },[base,projectId,revision]);
- useEffect(()=>{bottom.current?.scrollIntoView?.({behavior:"smooth",block:"nearest"})},[messages,busy]);
+ useEffect(()=>{if(historyRef.current)historyRef.current.scrollTop=historyRef.current.scrollHeight},[messages,busy]);
+ useEffect(()=>{
+  if(!busy&&messages.length&&messages[messages.length-1].role!=="user")
+   inputRef.current?.focus({preventScroll:true});
+ },[busy,messages]);
  async function ask(value){
   const question=String(value||"").trim();
   if(busy||!projectId||question.length<3)return;
+  const key=question.toLocaleLowerCase("pt-BR").replace(/\\s+/g," ");
+  const cached=answerCache.current.get(key);
+  if(cached){
+   setMessages(old=>[...old,{role:"user",text:question},
+    {role:"assistant",result:cached,elapsedMs:0,fromCache:true}]);
+   setText("");setRequestError("");
+   return;
+  }
+  const startedAt=Date.now();
   setMessages(old=>[...old,{role:"user",text:question}]);
   setText("");setRequestError("");setBusy(true);
   setProgress("Localizando páginas nos PDFs…");
@@ -97,7 +113,10 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
     setProgress("Consultando a IA local e organizando as fontes…");
    }
    if(!result)throw Error("A consulta excedeu o tempo de acompanhamento. Tente novamente.");
-   setMessages(old=>[...old,{role:"assistant",result}]);
+   answerCache.current.set(key,result);
+   if(answerCache.current.size>20)
+    answerCache.current.delete(answerCache.current.keys().next().value);
+   setMessages(old=>[...old,{role:"assistant",result,elapsedMs:Date.now()-startedAt}]);
   }catch(e){
    setMessages(old=>[...old,{role:"failure",text:e.message}]);
    setRequestError(e.message);
@@ -126,25 +145,7 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
    {onGoToLibrary&&<button type="button" className="knowledgeTextButton"
     onClick={onGoToLibrary}>Gerenciar PDFs</button>}
   </div>
-  <form className="knowledgeChatComposer" onSubmit={e=>{e.preventDefault();ask(text)}}>
-   <label htmlFor="knowledge-chat-input">Sua pergunta aos documentos</label>
-   <div className="knowledgeChatInputRow">
-    <textarea id="knowledge-chat-input" rows={2} value={text} maxLength={240}
-     disabled={busy||!memory?.indexed_documents}
-     onChange={e=>setText(e.target.value)}
-     onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();ask(text)}}}
-     placeholder="Pergunte algo sobre o conteúdo dos PDFs indexados…" />
-    <button type="submit" disabled={busy||text.trim().length<3||!memory?.indexed_documents}>
-     {busy?"Consultando…":"Perguntar"}
-    </button>
-   </div>
-   <p className="knowledgeChatFootnote">
-    {aiMode?"IA local conectada para a última resposta. ":"O sistema consultará primeiro os textos dos PDFs. "}
-    Sem modelo de IA local conectado, exibirá passagens documentais com fonte e página,
-    sem inventar uma síntese. O histórico desta conversa não é salvo.
-   </p>
-  </form>
-  <div className="knowledgeChatHistory" aria-live="polite" aria-relevant="additions text">
+  <div className="knowledgeChatHistory" ref={historyRef} aria-live="polite" aria-relevant="additions text">
    {!messages.length&&<div className="knowledgeChatEmpty">
     <div className="knowledgeChatMark" aria-hidden="true">✦</div>
     <h3>O que você quer saber?</h3>
@@ -169,6 +170,10 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
      {msg.result?.answer?<p className="knowledgeChatAnswer">{msg.result.answer}</p>:
       <p>{msg.result?.message||"Não foi possível encontrar uma resposta nos arquivos."}</p>}
      <Sources items={msg.result?.evidence} base={base}/>
+     {msg.elapsedMs!=null&&<p className="knowledgeChatDuration">
+      {msg.fromCache?"Resposta já consultada nesta conversa (sem nova geração).":
+       "Tempo de processamento: "+(msg.elapsedMs/1000).toFixed(1)+" s"}
+     </p>}
      {msg.result?.answer_type==="excerpt"&&<p className="knowledgeAIWarning">
       Isto é um trecho literal localizado pelo sistema, não uma resposta interpretada.
       A IA pode estar ausente, indisponível ou não ter concluído a interpretação desta pergunta.</p>}
@@ -181,8 +186,26 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
    {busy&&<div className="knowledgeChatMessage knowledgeChatAssistant" role="status">
     {progress||"Consultando conhecimento…"}
    </div>}
-   <div ref={bottom}/>
+
   </div>
 
+  <form className="knowledgeChatComposer" onSubmit={e=>{e.preventDefault();ask(text)}}>
+   <label htmlFor="knowledge-chat-input">Sua pergunta aos documentos</label>
+   <div className="knowledgeChatInputRow">
+    <textarea ref={inputRef} id="knowledge-chat-input" rows={2} value={text} maxLength={240}
+     disabled={busy||!memory?.indexed_documents}
+     onChange={e=>setText(e.target.value)}
+     onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();ask(text)}}}
+     placeholder="Pergunte algo sobre o conteúdo dos PDFs indexados…" />
+    <button type="submit" disabled={busy||text.trim().length<3||!memory?.indexed_documents}>
+     {busy?"Consultando…":"Perguntar"}
+    </button>
+   </div>
+   <p className="knowledgeChatFootnote">
+    {aiMode?"IA local conectada para a última resposta. ":"O sistema consultará primeiro os textos dos PDFs. "}
+    Sem modelo de IA local conectado, exibirá passagens documentais com fonte e página,
+    sem inventar uma síntese. O histórico desta conversa não é salvo.
+   </p>
+  </form>
  </section>;
 }
