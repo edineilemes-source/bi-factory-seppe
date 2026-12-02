@@ -15,10 +15,20 @@ const kind={
 };
 const apiCall=async(url,options)=>{
  const resp=await fetch(url,{cache:"no-store",...options});
- const data=await resp.json().catch(()=>({}));
- if(!resp.ok)throw Error(data.error||"Falha ao consultar os documentos");
+ const contentType=resp.headers.get("content-type")||"";
+ const data=contentType.includes("application/json")
+  ?await resp.json().catch(()=>({})):null;
+ if(!resp.ok){
+  const hint=data?.error||data?.message||
+   (resp.status===502||resp.status===504
+    ?"O servidor intermediário encerrou a conexão antes da resposta."
+    :"Verifique se a API do conhecimento está disponível.");
+  throw Error("HTTP "+resp.status+": "+hint);
+ }
+ if(!data)throw Error("Resposta não JSON da API (HTTP "+resp.status+").");
  return data;
 };
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function Sources({items=[],base}){
  if(!items.length)return null;
  return <details className="knowledgeChatSources">
@@ -48,6 +58,7 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
  const [messages,setMessages]=useState([]);
  const [text,setText]=useState("");
  const [busy,setBusy]=useState(false);
+ const [progress,setProgress]=useState("");
  const [requestError,setRequestError]=useState("");
  const bottom=useRef(null);
  useEffect(()=>{
@@ -66,16 +77,31 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
   if(busy||!projectId||question.length<3)return;
   setMessages(old=>[...old,{role:"user",text:question}]);
   setText("");setRequestError("");setBusy(true);
+  setProgress("Localizando páginas nos PDFs…");
   try{
-   const result=await apiCall(base+"/ask-knowledge",{
+   const ticket=await apiCall(base+"/ask-knowledge-jobs",{
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({project_id:projectId,question})
    });
+   if(!/^[0-9a-f]{32}$/.test(ticket.job_id||""))
+    throw Error("A API não retornou um identificador válido da consulta.");
+   let result=null;
+   for(let attempt=0;attempt<180;attempt++){
+    await sleep(2000);
+    const update=await apiCall(base+"/ask-knowledge-jobs/"+ticket.job_id);
+    if(update.status==="completed"){result=update.result;break}
+    if(update.status==="failed"||update.status==="expired")
+     throw Error(update.message||"A consulta não foi concluída.");
+    if(update.status!=="processing"&&update.status!=="queued")
+     throw Error("Status inesperado da consulta: "+String(update.status));
+    setProgress("Consultando a IA local e organizando as fontes…");
+   }
+   if(!result)throw Error("A consulta excedeu o tempo de acompanhamento. Tente novamente.");
    setMessages(old=>[...old,{role:"assistant",result}]);
   }catch(e){
    setMessages(old=>[...old,{role:"failure",text:e.message}]);
    setRequestError(e.message);
-  }finally{setBusy(false)}
+  }finally{setBusy(false);setProgress("")}
  }
  const latest=[...messages].reverse().find(x=>x.role==="assistant");
  const aiMode=latest?.result?.answer_type==="ai_local";
@@ -153,10 +179,10 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
        Verifique a fonte antes de aplicar conceitos e regras de cálculo.</p>}
     </div>)}
    {busy&&<div className="knowledgeChatMessage knowledgeChatAssistant" role="status">
-    Pesquisando trechos e páginas nos PDFs…
+    {progress||"Consultando conhecimento…"}
    </div>}
    <div ref={bottom}/>
   </div>
-  {requestError&&<p className="knowledgeError" role="alert">{requestError}</p>}
+
  </section>;
 }
