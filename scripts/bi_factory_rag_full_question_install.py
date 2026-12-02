@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Preserva pergunta integral no RAG sem perder a busca focal do PDF.
+
+Instalador restrito ao Codespaces BI Factory. Protege personalizações locais,
+PDFs, banco, catálogo, imagens, layouts, editor e dados.
+Só toca dois módulos Python, se as âncoras locais exatas forem reconhecidas.
+Testa o candidato com Ollama REAL antes de qualquer gravação; backup e rollback.
+"""
+from __future__ import annotations
+import ast
+from datetime import datetime,timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+ROOT=Path("/workspaces/bi-factory-seppe")
+MEMORY=ROOT/"scripts/bi_knowledge_memory.py"
+LIBRARY=ROOT/"scripts/bi_knowledge_library.py"
+STARTER=ROOT/"scripts/start_bi_factory_codespaces.sh"
+BACKUPS=ROOT/".git/bi-factory-bridge-v2/backups"
+QUESTION="O que é CAPAG e quais são seus principais indicadores?"
+PROJECT="pmcg-financas-publicas"
+MARKER="# BI_FACTORY_RAG_FULL_QUESTION_V1"
+LOCAL_PROFILE_MARKER="# BI_FACTORY_OLLAMA_RAG_CTX_ADAPT_V1"
+MAX_MODULE=300000
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def module_bytes(path):
+    if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(ROOT.resolve()):
+        raise RuntimeError("ARQUIVO_LOCAL_INSEGURO_"+path.name)
+    if path.stat().st_size>MAX_MODULE:
+        raise RuntimeError("ARQUIVO_GRANDE_"+path.name)
+    return path.read_bytes(),stat.S_IMODE(path.stat().st_mode)
+
+def function_range(source,name):
+    tree=ast.parse(source)
+    targets=[node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name==name]
+    if len(targets)!=1:raise RuntimeError("FUNCAO_AUSENTE_OU_DUPLICADA_"+name)
+    lines=source.splitlines(keepends=True)
+    node=targets[0]
+    return sum(map(len,lines[:node.lineno-1])),sum(map(len,lines[:node.end_lineno]))
+
+def replace_in_func(source,name,needle,replacement,required_marker=None):
+    if MARKER in source:raise RuntimeError("CORRECAO_JA_APLICADA_"+name)
+    start,end=function_range(source,name)
+    body=source[start:end]
+    if required_marker is not None and body.count(required_marker)!=1:
+        raise RuntimeError("PERFIL_LOCAL_DESCONHECIDO")
+    if body.count(needle)!=1:
+        raise RuntimeError("ANCORA_LOCAL_DESCONHECIDA_"+name)
+    body=body.replace(needle,replacement,1)
+    updated=source[:start]+body+source[end:]
+    compile(updated,name,"exec")
+    if updated[:start]!=source[:start] or updated[start+len(body):]!=source[end:]:
+        raise RuntimeError("ALTERACAO_FORA_DA_FUNCAO_"+name)
+    return updated
+
+def patch_memory(source):
+    return replace_in_func(
+        source,"ask_question",
+        '    generated=library.interpret_for_model({"project_id":pid,"question":concept})',
+        '    '+MARKER+'\n'
+        '    generated=library.interpret_for_model({"project_id":pid,"question":question,"search_query":concept})'
+    )
+
+def patch_library(source):
+    return replace_in_func(
+        source,"interpret_for_model",
+        '    evidence=query_concepts(pid,question,limit=5)',
+        '    '+MARKER+'\n'
+        '    search_query=payload.get("search_query",question)\n'
+        '    evidence=query_concepts(pid,search_query,limit=5)',
+        required_marker=LOCAL_PROFILE_MARKER
+    )
+
+def processes():
+    result=[]
+    for p in Path("/proc").iterdir():
+        if not p.name.isdigit():continue
+        try:
+            cmd=(p/"cmdline").read_bytes().replace(b"\0",b" ").decode("utf-8","replace")
+            if "scripts/serve_bi_factory_api.py" in cmd and (p/"cwd").resolve()==ROOT:
+                result.append(int(p.name))
+        except (OSError,ValueError):
+            continue
+    return result
+
+def model_env(pid):
+    raw=(Path("/proc")/str(pid)/"environ").read_bytes()
+    config={}
+    for key in (b"BI_KNOWLEDGE_OLLAMA_MODEL",b"BI_KNOWLEDGE_OLLAMA_URL"):
+        found=[entry.split(b"=",1)[1].decode("utf-8","replace") for entry in raw.split(b"\0") if entry.startswith(key+b"=")]
+        if len(found)>1:raise RuntimeError("CONFIG_MODELO_DUPLICADA")
+        config[key.decode()]=found[0] if found else ""
+    if config["BI_KNOWLEDGE_OLLAMA_MODEL"]!="qwen3:1.7b" or config["BI_KNOWLEDGE_OLLAMA_URL"] not in ("","http://localhost:11434","http://127.0.0.1:11434"):
+        raise RuntimeError("MODELO_LOCAL_INCOMPATIVEL")
+    return config
+
+def http_ok(port,path):
+    try:
+        with urlopen("http://127.0.0.1:"+str(port)+path,timeout=6) as r:return r.status==200
+    except OSError:return False
+
+def real_candidate_test(library_source):
+    """Teste real por Ollama local, sem imprimir resposta nem PDF."""
+    sys.path.insert(0,str(ROOT/"scripts"))
+    import bi_knowledge_library as lib
+    start,end=function_range(library_source,"interpret_for_model")
+    namespace=dict(vars(lib))
+    exec(compile(library_source[start:end],str(LIBRARY),"exec"),namespace)
+    outcome=namespace["interpret_for_model"]({
+        "project_id":PROJECT,"question":QUESTION,"search_query":"capag"
+    })
+    result=outcome.get("interpretation") or {}
+    answer=result.get("explicacao")
+    references=result.get("referencias")
+    return (
+      outcome.get("ai_enabled") is True
+      and isinstance(answer,str) and len(answer.strip())>=25
+      and isinstance(references,list) and bool(references)
+      and all(isinstance(x,int) and 1<=x<=2 for x in references)
+      and len(outcome.get("evidence") or [])>=1
+    )
+
+def write_atomic(path,content,mode):
+    with tempfile.NamedTemporaryFile(dir=path.parent,prefix=".rag-full-question-",delete=False) as out:
+        temp=Path(out.name)
+        out.write(content);out.flush();os.fsync(out.fileno())
+    try:
+        os.chmod(temp,mode)
+        os.replace(temp,path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+def restart_api(original):
+    if not STARTER.is_file() or STARTER.is_symlink():
+        raise RuntimeError("STARTER_INSEGURO")
+    if original is not None:
+        if processes()!=[original]:
+            raise RuntimeError("PROCESSO_API_MUDOU")
+        os.kill(original,signal.SIGTERM)
+        for i in range(65):
+            if original not in processes():break
+            time.sleep(.2)
+        else:raise RuntimeError("API_ANTERIOR_NAO_ENCERROU")
+    result=subprocess.run(["bash",str(STARTER)],cwd=ROOT,capture_output=True,text=True,timeout=80,check=False)
+    if result.returncode!=0:raise RuntimeError("REINICIO_SERVICOS_FALHOU")
+    if not (http_ok(8505,"/api/overview") and http_ok(8506,"/") and http_ok(8506,"/api/overview")):
+        raise RuntimeError("SERVICOS_INDISPONIVEIS_APOS_REINICIO")
+
+def main():
+    print("RAG_PERGUNTA_INTEGRAL_INSTALADOR_SEGURO",flush=True)
+    if not (ROOT/".git").is_dir():
+        raise RuntimeError("CHECKOUT_DESCONHECIDO")
+    if not (http_ok(8505,"/api/overview") and http_ok(8506,"/")):
+        raise RuntimeError("SERVICOS_FORA_DO_AR")
+    ps=processes()
+    if len(ps)!=1:raise RuntimeError("PROCESSO_API_AMBIGUO")
+    original_pid=ps[0]
+    config=model_env(original_pid)
+    old={}
+    mode={}
+    proposal={}
+    for path in (MEMORY,LIBRARY):
+        old[path],mode[path]=module_bytes(path)
+    try:
+        proposal[MEMORY]=patch_memory(old[MEMORY].decode("utf-8")).encode("utf-8")
+        proposal[LIBRARY]=patch_library(old[LIBRARY].decode("utf-8")).encode("utf-8")
+    except UnicodeError as exc:
+        raise RuntimeError("CODIGO_LOCAL_NAO_UTF8") from exc
+    os.environ["BI_KNOWLEDGE_OLLAMA_MODEL"]=config["BI_KNOWLEDGE_OLLAMA_MODEL"]
+    os.environ["BI_KNOWLEDGE_OLLAMA_URL"]=config["BI_KNOWLEDGE_OLLAMA_URL"] or "http://127.0.0.1:11434"
+    print("TESTE_OLLAMA_PERGUNTA_INTEGRAL=EXECUTANDO",flush=True)
+    try:
+        success=real_candidate_test(proposal[LIBRARY].decode("utf-8"))
+    except Exception:
+        success=False
+    if not success:
+        print("BLOCKED: TESTE_NAO_PRODUZIU_EXPLICACAO_REFERENCIADA; SEM_ALTERACOES",flush=True)
+        return 2
+    print("TESTE_OLLAMA_PERGUNTA_INTEGRAL=SINTESE_VALIDADA",flush=True)
+    for path in old:
+        if path.read_bytes()!=old[path]:
+            raise RuntimeError("CODIGO_MUDOU_DURANTE_TESTE")
+    if processes()!=[original_pid]:
+        raise RuntimeError("API_MUDOU_DURANTE_TESTE")
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    backup=BACKUPS/("rag-full-question-"+stamp+"-"+sha(old[MEMORY])[:8])
+    backup.mkdir(parents=True,exist_ok=False,mode=0o700)
+    manifest={"state":"prepared","files":{}}
+    for path in old:
+        (backup/path.name).write_bytes(old[path])
+        manifest["files"][path.name]={"old":sha(old[path]),"new":sha(proposal[path])}
+    (backup/"manifest.json").write_text(json.dumps(manifest,indent=2))
+    written=[]
+    try:
+        for path in (LIBRARY,MEMORY):
+            if path.read_bytes()!=old[path]:
+                raise RuntimeError("CODIGO_MUDOU_ANTES_DE_GRAVAR")
+            write_atomic(path,proposal[path],mode[path])
+            written.append(path)
+        restart_api(original_pid)
+        manifest["state"]="verified"
+        (backup/"manifest.json").write_text(json.dumps(manifest,indent=2))
+        print("RAG_PERGUNTA_INTEGRAL_APLICADO | API_8505=OK | REACT_8506=OK",flush=True)
+        print("BACKUP="+str(backup.relative_to(ROOT)),flush=True)
+        print("TESTAR: Conhecimento > Conversar com o conhecimento",flush=True)
+        return 0
+    except BaseException:
+        for path in reversed(written):
+            if path.read_bytes()==proposal[path]:
+                write_atomic(path,old[path],mode[path])
+        manifest["state"]="rolled_back"
+        (backup/"manifest.json").write_text(json.dumps(manifest,indent=2))
+        try:
+            ps=processes()
+            if len(ps)==1 and ps[0]!=original_pid:
+                restart_api(ps[0])
+            elif not ps:
+                subprocess.run(["bash",str(STARTER)],cwd=ROOT,capture_output=True,text=True,timeout=75,check=False)
+        except Exception:
+            print("AVISO: verificar API 8505 apos reversao",flush=True)
+        raise
+
+if __name__=="__main__":
+    try:raise SystemExit(main())
+    except (OSError,RuntimeError,ValueError,subprocess.SubprocessError) as exc:
+        print("BLOCKED: "+str(exc).splitlines()[0][:140],flush=True)
+        raise SystemExit(2)
