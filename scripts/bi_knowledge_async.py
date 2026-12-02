@@ -12,6 +12,7 @@ from time import monotonic
 from uuid import uuid4
 import logging
 import re
+import json
 
 import bi_factory_projects as projects
 import bi_knowledge_memory as memory
@@ -78,3 +79,38 @@ def status(project_id, job_id):
         return {"status": "failed", "message":
                 "A consulta falhou na API local. Confira o log api-8505.log."}
     return {"status": "completed", "result": result}
+
+
+def dispatch_request(handler, method):
+    """Trata apenas as duas rotas de jobs, sem interferir nas rotas antigas.
+
+    Retorna False para quaisquer outras operações. O processamento lento fica
+    na fila local; o servidor HTTP retorna imediatamente ao navegador.
+    """
+    path = handler.path.split("?", 1)[0]
+    parts = path.strip("/").split("/")
+    if len(parts) < 4 or parts[:2] != ["api", "projects"] or parts[3] != "ask-knowledge-jobs":
+        return False
+    if not ((method == "POST" and len(parts) == 4) or
+            (method == "GET" and len(parts) == 5)):
+        return False
+    try:
+        pid = parts[2]
+        if method == "GET":
+            result = status(pid, parts[4])
+        else:
+            raw_length = handler.headers.get("Content-Length", "")
+            length = int(raw_length)
+            if length < 1 or length > 4096:
+                raise ValueError("Tamanho da pergunta inválido")
+            body = json.loads(handler.rfile.read(length))
+            if not isinstance(body, dict) or body.get("project_id") != pid:
+                raise ValueError("Projeto da pergunta inconsistente")
+            result = submit(body)
+        handler._analytics_send(result, 200)
+    except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
+        handler._analytics_send({"error": str(exc)}, 400)
+    except Exception:
+        logging.exception("Falha na rota assíncrona de conhecimento")
+        handler._analytics_send({"error": "Falha interna na consulta aos PDFs"}, 500)
+    return True
