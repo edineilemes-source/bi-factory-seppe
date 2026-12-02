@@ -155,8 +155,22 @@ def http_ok(port,path):
         with urlopen("http://127.0.0.1:"+str(port)+path,timeout=6) as r:return r.status==200
     except OSError:return False
 
+def _status_code(status):
+    """Somente categorias de falha, nunca texto de PDFs, resposta ou log."""
+    value=str(status or "").lower()
+    if "http error 500" in value:return "OLLAMA_HTTP500"
+    if "http error 400" in value:return "OLLAMA_HTTP400"
+    if "timed out" in value or "timeout" in value:return "OLLAMA_TIMEOUT"
+    if "referências válidas" in value:return "REFERENCIAS_INVALIDAS"
+    if "expecting value" in value or "unterminated string" in value:return "JSON_INVALIDO"
+    if "resposta ia inesperada" in value:return "FORMATO_INCORRETO"
+    if "não configurada" in value:return "MODELO_NAO_CONFIGURADO"
+    if "não autorizada" in value:return "URL_MODELO_INVALIDA"
+    if "nenhum trecho" in value:return "SEM_EVIDENCIAS"
+    return "FALHA_OU_RESPOSTA_SEM_SINTESE"
+
 def real_candidate_test(library_source):
-    """Teste real por Ollama local, sem imprimir resposta nem PDF."""
+    """Teste real por Ollama local. Retorna (sucesso, categoria sanitizada)."""
     sys.path.insert(0,str(ROOT/"scripts"))
     import bi_knowledge_library as lib
     start,end=function_range(library_source,"interpret_for_model")
@@ -165,16 +179,20 @@ def real_candidate_test(library_source):
     outcome=namespace["interpret_for_model"]({
         "project_id":PROJECT,"question":QUESTION,"search_query":"capag"
     })
+    if outcome.get("ai_enabled") is not True:
+        return (False,_status_code(outcome.get("status")))
     result=outcome.get("interpretation") or {}
     answer=result.get("explicacao")
     references=result.get("referencias")
-    return (
-      outcome.get("ai_enabled") is True
-      and isinstance(answer,str) and len(answer.strip())>=25
-      and isinstance(references,list) and bool(references)
-      and all(str(x).isdigit() and 1<=int(x)<=2 for x in references)
-      and len(outcome.get("evidence") or [])>=1
-    )
+    if not isinstance(answer,str) or len(answer.strip())<25:
+        return (False,"EXPLICACAO_VAZIA_OU_CURTA")
+    if not isinstance(references,list) or not references:
+        return (False,"SEM_REFERENCIAS")
+    if not all(str(x).isdigit() and 1<=int(x)<=2 for x in references):
+        return (False,"REFERENCIAS_FORA_DAS_FONTES")
+    if len(outcome.get("evidence") or [])<1:
+        return (False,"SEM_EVIDENCIAS")
+    return (True,"SINTESE_VALIDA")
 
 def write_atomic(path,content,mode):
     with tempfile.NamedTemporaryFile(dir=path.parent,prefix=".rag-full-question-",delete=False) as out:
@@ -219,20 +237,30 @@ def main():
         old[path],mode[path]=module_bytes(path)
     try:
         proposal[MEMORY]=patch_memory(old[MEMORY].decode("utf-8")).encode("utf-8")
-        proposal[LIBRARY]=patch_library(old[LIBRARY].decode("utf-8")).encode("utf-8")
+        # A biblioteca só será selecionada após teste real de cada perfil.
+        proposal[LIBRARY]=b""
     except UnicodeError as exc:
         raise RuntimeError("CODIGO_LOCAL_NAO_UTF8") from exc
     os.environ["BI_KNOWLEDGE_OLLAMA_MODEL"]=config["BI_KNOWLEDGE_OLLAMA_MODEL"]
     os.environ["BI_KNOWLEDGE_OLLAMA_URL"]=config["BI_KNOWLEDGE_OLLAMA_URL"] or "http://127.0.0.1:11434"
-    print("TESTE_OLLAMA_PERGUNTA_INTEGRAL=EXECUTANDO",flush=True)
-    try:
-        success=real_candidate_test(proposal[LIBRARY].decode("utf-8"))
-    except Exception:
-        success=False
-    if not success:
-        print("BLOCKED: TESTE_NAO_PRODUZIU_EXPLICACAO_REFERENCIADA; SEM_ALTERACOES",flush=True)
+    selected=None
+    for profile in PROFILES:
+        name=profile[0]
+        print("TESTE_OLLAMA_PERFIL="+name,flush=True)
+        alternative=patch_library(old[LIBRARY].decode("utf-8"),profile)
+        try:
+            success,reason=real_candidate_test(alternative)
+        except Exception:
+            success,reason=False,"ERRO_INTERNO_DO_CANDIDATO"
+        print("TESTE_OLLAMA_RESULTADO="+reason,flush=True)
+        if success:
+            selected=name
+            proposal[LIBRARY]=alternative.encode("utf-8")
+            break
+    if selected is None:
+        print("BLOCKED: NENHUM_PERFIL_PRODUZIU_SINTESE_REFERENCIADA; SEM_ALTERACOES",flush=True)
         return 2
-    print("TESTE_OLLAMA_PERGUNTA_INTEGRAL=SINTESE_VALIDADA",flush=True)
+    print("TESTE_OLLAMA_PERGUNTA_INTEGRAL=SINTESE_VALIDADA | PERFIL="+selected,flush=True)
     for path in old:
         if path.read_bytes()!=old[path]:
             raise RuntimeError("CODIGO_MUDOU_DURANTE_TESTE")
@@ -256,7 +284,7 @@ def main():
         restart_api(original_pid)
         manifest["state"]="verified"
         (backup/"manifest.json").write_text(json.dumps(manifest,indent=2))
-        print("RAG_PERGUNTA_INTEGRAL_APLICADO | API_8505=OK | REACT_8506=OK",flush=True)
+        print("RAG_PERGUNTA_INTEGRAL_APLICADO | PERFIL="+selected+" | API_8505=OK | REACT_8506=OK",flush=True)
         print("BACKUP="+str(backup.relative_to(ROOT)),flush=True)
         print("TESTAR: Conhecimento > Conversar com o conhecimento",flush=True)
         return 0
