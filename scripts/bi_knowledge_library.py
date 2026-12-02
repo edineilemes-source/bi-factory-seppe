@@ -315,7 +315,7 @@ def interpret_for_model(payload):
             "'formula_sugerida' (somente se houver fórmula explícita), "
             "'referencias' (números das fontes usadas) e 'lacunas'. "
             "Tudo será revisão pendente, não definição aprovada.")
-    body=json.dumps({"model":model,"stream":False,"format":"json","think":False,
+    body=json.dumps({"model":model,"stream":False,"format":"json","think":False,"keep_alive":"10m",
         "options":{"temperature":0.1,"num_predict":350,"num_ctx":4096},
         "prompt":system+"\nPergunta: "+question[:160]+"\nEvidências:\n"+"\n\n".join(snippets)},ensure_ascii=False).encode()
     try:
