@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import {DomainManager,DomainModel,domainApi,useDomainRegistry} from "./DomainWorkspace.jsx";
+import DomainFieldReview from "./DomainFieldReview.jsx";
 
 /* React presentation only. All interpretation, persistence and tests live in core/*. */
 const KEY="bi-factory-last-analysis-id";
@@ -155,6 +156,7 @@ export default function DataWorkspace({area,projectName,projectId}){
         <div className="table-scroll"><table><thead><tr><th>Campo</th><th>Tipo</th><th>Hipótese</th><th>Confiança</th></tr></thead><tbody>
           {fields.map(f=><tr key={f.sheet+f.technical_name}><td>{f.original_name}</td><td>{f.detected_type}</td><td>{f.semantic_role_candidate}</td><td>{Math.round(f.semantic_role_confidence*100)}%</td></tr>)}
         </tbody></table></div>
+        <DomainFieldReview key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>
         <h3>Qualidade preliminar</h3>
         {snapshot.quality?<p>Relatório gerado com os motores existentes. Situação: {statusLabel(snapshot.quality.status)}. A avaliação depende de confirmação das regras de negócio.</p>:<p>Ainda não existe relatório de qualidade.</p>}
       </>}
