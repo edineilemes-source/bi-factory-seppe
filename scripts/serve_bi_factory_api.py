@@ -276,6 +276,9 @@ class Handler(visual_editor_server.Handler):
             else:
                 self._analytics_send({"error": "Método não permitido"}, 405)
                 return True
+            # BI_COMPILER_AUTO_DOCUMENTS_V1
+            if method == "POST" and len(parts) >= 4 and parts[3] in ("documents","auto-download","index-knowledge","approve","read-documents"):
+                bi_knowledge_integrated.notify_documents(parts[2])
             self._analytics_send(result, 201 if method == "POST" else 200)
         except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as error:
             self._analytics_send({"error": str(error)}, 400)
