@@ -118,7 +118,8 @@ def patch_memory(source):
     return result
 
 def patch_chat(source):
-    if "BI_FACTORY_OLLAMA_FAST_STATUS_V1" in source:return source
+    if "BI_FACTORY_OLLAMA_FAST_STATUS_V1" in source:
+        return source
     needle="      A IA pode estar ausente, indisponível ou não ter concluído a interpretação desta pergunta.</p>}"
     if source.count(needle)!=1:
         raise RuntimeError("FALLBACK_INTERFACE_LOCAL_NAO_RECONHECIDO")
@@ -126,7 +127,29 @@ def patch_chat(source):
         "      {/* BI_FACTORY_OLLAMA_FAST_STATUS_V1 */}\n"
         '      {msg.result?.message||"A IA local não produziu uma síntese válida."}</p>}'
     )
-    return source.replace(needle,repl,1)
+    source=source.replace(needle,repl,1)
+    # Impede a falha de gerar uma entrada persistente no cache da conversa.
+    cache=(
+        '   answerCache.current.set(key,result);\n'
+        '   if(answerCache.current.size>20)\n'
+        '    answerCache.current.delete(answerCache.current.keys().next().value);'
+    )
+    success_only=(
+        '   if(result?.answer_type==="ai_local"||result?.answer_type==="approved_concept"){\n'
+        '    answerCache.current.set(key,result);\n'
+        '    if(answerCache.current.size>20)\n'
+        '     answerCache.current.delete(answerCache.current.keys().next().value);\n'
+        '   }'
+    )
+    if source.count(cache)!=1:
+        raise RuntimeError("CACHE_INTERFACE_LOCAL_NAO_RECONHECIDO")
+    source=source.replace(cache,success_only,1)
+    old_new='onClick={()=>{setMessages([]);setRequestError("")}}'
+    if source.count(old_new)!=1:
+        raise RuntimeError("NOVA_CONVERSA_LOCAL_NAO_RECONHECIDA")
+    source=source.replace(old_new,
+        'onClick={()=>{setMessages([]);setRequestError("");answerCache.current.clear()}}',1)
+    return source
 
 def check_ui(source):
     if source.count("BI_FACTORY_OLLAMA_FAST_STATUS_V1")!=1:
