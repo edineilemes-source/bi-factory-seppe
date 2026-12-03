@@ -23,3 +23,5 @@ jobs:
       - run: python scripts/bi_knowledge_compiler_batch.py --self-test
 
       - run: python scripts/bi_knowledge_compiler_semantic.py --self-test
+
+      - run: python scripts/bi_knowledge_modeling_focus.py --self-test
