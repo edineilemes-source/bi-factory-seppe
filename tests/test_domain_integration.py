@@ -65,3 +65,18 @@ class DomainIntegrationTests(unittest.TestCase):
         self.assertTrue(any(f["domain_semantics"] for t in draft["tables"] for f in t["fields"] if f["name"]=="Valor"))
         b=domains.upload(self.pid,{**payload,"domain_id":self.capag,"filename":"outra.csv"})["analysis_id"]
         self.assertFalse(any(f["decision"] for f in fs.inspect(self.pid,{"analysis_id":b})["fields"]))
+
+    def test_conceptual_graph_and_requirements(self):
+        from unittest.mock import patch
+        q="Liquidez relativa e disponibilidade de caixa são mencionadas."
+        def record(rid,name,kind):
+            return {"id":rid,"name":name,"kind":kind,"quote":q,"engine":"fixture",
+                    "status":"candidate","evidence":{"document_id":"d","sha256":"a"*64,"title":"Teste","page":1}}
+        rows=[record("i","Liquidez Relativa","indicator"),record("m","Disponibilidade de caixa","measure")]
+        with patch.object(domains,"records_for",return_value=rows):
+            draft=domains.model(self.pid,{"origin":"knowledge","domain_id":self.capag,"mode":"dimensional"})
+            self.assertEqual(len(draft["graph"]["nodes"]),2)
+            item=draft["graph"]["indicator_requirements"][0]
+            self.assertEqual(item["inputs"][0]["status"],"cooccurrence_candidate")
+            self.assertEqual(item["formula_candidates"],[])
+            self.assertTrue((projects.DIR/self.pid/"domain-model-drafts"/(draft["id"]+".json")).is_file())
