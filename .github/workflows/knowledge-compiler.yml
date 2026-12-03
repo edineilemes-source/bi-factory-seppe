@@ -19,3 +19,5 @@ jobs:
       - run: bash -n scripts/install_knowledge_compiler_local.sh
 
       - run: python scripts/bi_knowledge_compiler_compact.py --self-test
+
+      - run: python scripts/bi_knowledge_compiler_batch.py --self-test
