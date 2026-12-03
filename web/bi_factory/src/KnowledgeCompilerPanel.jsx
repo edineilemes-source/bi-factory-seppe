@@ -14,33 +14,35 @@ const toolbar={display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"};
 const hint={fontSize:12,color:"#64748b"};
 export function KnowledgeCompilerPanel({projectId}){
  const [status,setStatus]=useState(null),[groups,setGroups]=useState([]),[filter,setFilter]=useState(""),[search,setSearch]=useState("");
- const [error,setError]=useState(""),[busy,setBusy]=useState(false),[mode,setMode]=useState("all"),[limit,setLimit]=useState(20),[page,setPage]=useState(0);
+ const [error,setError]=useState(""),[busy,setBusy]=useState(false),[mode,setMode]=useState("quick"),[limit,setLimit]=useState(5),[page,setPage]=useState(0);
  const refresh=useCallback(async()=>{
-  try{const [s,c]=await Promise.all([api(projectId,"status"),api(projectId,"catalog")]);setStatus(s);setGroups(c.groups||[]);setError("")}
+  try{const s=await api(projectId,"status");setStatus(s);setError("")}
   catch(e){setError(e.message)}
  },[projectId]);
  useEffect(()=>{if(!projectId)return;refresh();const t=setInterval(refresh,5000);return()=>clearInterval(t)},[projectId,refresh]);
- const action=async(path,body)=>{setBusy(true);setError("");try{await api(projectId,path,body);await refresh()}catch(e){setError(e.message)}finally{setBusy(false)}};
+ useEffect(()=>{let alive=true;if(projectId)api(projectId,"catalog").then(c=>{if(alive)setGroups(c.groups||[])}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[projectId,status?.records,status?.approved,status?.groups,status?.job?.status]);
+ const action=async(path,body)=>{setBusy(true);setError("");try{await api(projectId,path,body);await refresh();if(path==="review"){const c=await api(projectId,"catalog");setGroups(c.groups||[])}}catch(e){setError(e.message)}finally{setBusy(false)}};
  const running=["running","queued"].includes(status?.job?.status);
  const filtered=groups.filter(g=>(!filter||g.categoria_sugerida===filter)&&(!search||g.nomes.join(" ").toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR"))));
  return <section style={panel}>
   <h2>Motor de aquisição de conhecimento</h2>
-  <p>Leia, interprete e compile os documentos do projeto com a IA local. Os resultados permanecem no acervo; o navegador não precisa permanecer aberto durante a execução, desde que o servidor esteja ativo.</p>
+  <p>Primeiro localize rapidamente termos nas páginas indexadas, sem usar o Ollama. Depois, se necessário, aprofunde a interpretação com a IA local. Os resultados ficam no acervo.</p>
   {error&&<p role="alert" style={{color:"#a32a2a"}}>{error}</p>}
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(125px,1fr))",gap:8}}>
    {[["PDFs ativos",status?.documents],["PDFs indexados",status?.indexed],["Registros",status?.records],["Grupos",status?.groups],["Aprovados",status?.approved]].map(([n,v])=><div key={n} style={{padding:12,background:"#f4f8fb",borderRadius:8}}><strong style={{fontSize:23}}>{v??"—"}</strong><div style={hint}>{n}</div></div>)}
   </div>
   <p role="status"><b>{statuses[status?.job?.status]||"Consultando…"}</b> {status?.job?.phase&&" · "+(labels[status.job.phase]||status.job.phase)} {status?.job?.page?" · página "+status.job.page:""} {status?.job?.processed!=null?" · "+status.job.processed+" tentativas neste lote":""} {status?.job?.failed?" · "+status.job.failed+" falhas":""}</p>
   {status?.job?.error&&<p role="alert">Motivo: {status.job.error}</p>}
-  <label>Compilação geral: {status?.done??0} / {status?.planned??0} trechos <progress value={status?.done??0} max={Math.max(1,status?.planned??1)} style={{width:"100%"}}/></label>
+  <label>Varredura lexical (não é interpretação por IA): {status?.scanned??0} / {status?.scan_total??0} trechos <progress value={status?.scanned??0} max={Math.max(1,status?.scan_total??1)} style={{width:"100%"}}/></label>
+  <label>Interpretação geral por IA: {status?.done??0} / {status?.planned??0} trechos <progress value={status?.done??0} max={Math.max(1,status?.planned??1)} style={{width:"100%"}}/></label>
   <div style={toolbar}>
-   <label>Modo <select value={mode} onChange={e=>setMode(e.target.value)} disabled={running}><option value="all">Geral + modelagem</option><option value="general">Acervo geral</option><option value="focused">Medidas, dimensões, relações e fatos</option></select></label>
-   <label>Lote <select value={limit} onChange={e=>setLimit(Number(e.target.value))} disabled={running}><option value={20}>20 trechos</option><option value={100}>100 trechos</option><option value={0}>Todos os pendentes elegíveis</option></select></label>
-   <button disabled={busy||running||!status?.documents} onClick={()=>action("start",{mode,limit})}>Adquirir / continuar conhecimento</button>
+   <label>Modo <select value={mode} onChange={e=>setMode(e.target.value)} disabled={running}><option value="quick">Aquisição rápida — varredura lexical</option><option value="focused">Aprofundar com IA — prioridade modelagem</option><option value="general">Aprofundar com IA — acervo geral</option></select></label>
+   <label>Lote <select value={limit} onChange={e=>setLimit(Number(e.target.value))} disabled={running||mode==="quick"}><option value={5}>5 trechos IA</option><option value={20}>20 trechos</option><option value={100}>100 trechos</option><option value={0}>Todos os pendentes elegíveis</option></select></label>
+   <button disabled={busy||running||!status?.documents} onClick={()=>action("start",{mode,limit:mode==="quick"?0:limit})}>{mode==="quick"?"Mapear acervo rapidamente":"Interpretar com IA"}</button>
    <button disabled={!running||busy} onClick={()=>action("pause",{})}>Pausar após trecho atual</button>
    <label><input type="checkbox" checked={status?.auto===true} disabled={busy||!status} onChange={e=>action("settings",{auto:e.target.checked})}/> Processar automaticamente novos PDFs</label>
   </div>
-  <p style={hint}>A opção automática inicia a compilação após inclusão/indexação pela biblioteca, enquanto o servidor estiver ativo. O progresso geral não inclui a fila especializada. Checkpoints persistem após interrupções; reinicie a aquisição para retomar. {status?.source}</p>
+  <p style={hint}>A opção automática faz a varredura lexical após inclusão/indexação. A interpretação IA é opcional e incremental, uma fila por trecho. Resultados lexicais são hipóteses por vocabulário, não compreensão de fórmulas, vigência ou relações. Checkpoints persistem após interrupções. {status?.source}</p>
   <hr/>
   <h2>Dicionário semântico</h2>
   <div style={toolbar}><label>Categoria <select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}><option value="">Todas</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v} ({status?.categories?.[k]||0})</option>)}</select></label>
@@ -52,7 +54,7 @@ export function KnowledgeCompilerPanel({projectId}){
    {g.relacao&&<p>{g.relacao.source} — {g.relacao.predicate} — {g.relacao.target}</p>}
    {g.evidencias.map(e=><article key={e.id} style={{padding:12,borderTop:"1px solid #e0e9ef"}}>
     <b>{e.documento} · página {e.pagina}</b><p style={{whiteSpace:"pre-wrap"}}>{e.trecho}</p>
-    <p style={hint}>Classificação original: {labels[e.classificacao_original]||e.classificacao_original} · {e.status_original}</p>
+    <p style={hint}>Origem: {e.motor==="lexical-scan-v1"?"Varredura lexical (não IA)":"Extração IA"} · Classificação original: {labels[e.classificacao_original]||e.classificacao_original} · {e.status_original}</p>
     <a href={"/api/projects/"+encodeURIComponent(projectId)+"/documents/"+encodeURIComponent(e.document_id)+"/view"} target="_blank" rel="noreferrer">Conferir PDF</a>
     <div style={toolbar}>
      <button disabled={busy||e.status_original==="approved"} onClick={()=>{if(window.confirm("Aprovar o registro original após verificar a evidência?"))action("review",{id:e.id,decision:"approved",confirmed:true})}}>Aprovar registro original</button>
