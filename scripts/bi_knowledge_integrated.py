@@ -15,6 +15,7 @@ from uuid import uuid4
 from bi_knowledge_compiler import project_sources, open_store, catalog, review, key, compile_chunk
 import bi_knowledge_compiler_semantic as sem
 import bi_knowledge_modeling_focus as focus
+import bi_knowledge_fast_scan as fast
 from bi_knowledge_compiler_batch import prepare, pending
 from bi_knowledge_compiler_compact import MODEL, request, Failure
 
@@ -69,7 +70,7 @@ def auto_loop():
                 pid=sorted(AUTO_QUEUE)[0]
                 AUTO_QUEUE.remove(pid)
                 try:
-                    if auto_enabled(pid):start(pid,{"mode":"all","limit":0})
+                    if auto_enabled(pid):start(pid,{"mode":"quick","limit":0})
                 except Exception:
                     update(pid,status="failed",error="AQUISICAO_AUTOMATICA_NAO_INICIADA")
         time.sleep(2)
@@ -96,8 +97,9 @@ def get_status(pid):
         ids={j[0] for j in alljobs}
         done=ids & {r[0] for r in db.execute("SELECT id FROM compiled_chunks")}
         counts=dict(Counter(g["categoria_sugerida"] for g in groups))
+        scanned,scan_total=fast.counts(db,fast.jobs(docs,index))
         return {"job":state(pid),"auto":auto_enabled(pid),"documents":len(docs),"indexed":sum(bool(index.get(d["id"],{}).get("pages")) and index[d["id"]].get("sha256")==d["sha256"] for d in docs),
-            "planned":len(ids),"done":len(done),"records":len(records),"groups":len(groups),"categories":counts,
+            "planned":len(ids),"done":len(done),"scanned":scanned,"scan_total":scan_total,"records":len(records),"groups":len(groups),"categories":counts,
             "approved":sum(r["status"]=="approved" for r in records),
             "source":"Índice textual existente; cobertura não equivale a validação integral do PDF."}
     finally:db.close()
@@ -141,15 +143,21 @@ def run_worker(pid,mode,limit):
             root,docs,index=sources(pid)
             if CANCEL.is_set():update(pid,status="paused");return
             if not docs:raise Failure("SEM_DOCUMENTOS")
+            db=db_for(root)
+            update(pid,phase="scan")
+            scanned,scan_total=fast.scan(db,fast.jobs(docs,index),CANCEL.is_set,
+                lambda n,z:update(pid,scanned=n,scan_total=z))
+            if CANCEL.is_set():
+                update(pid,status="paused",phase="");return
+            if mode=="quick":
+                update(pid,status="completed",phase="",processed=0,failed=0);return
             if MODEL not in {m.get("name") for m in request("/api/tags",timeout=5).get("models",[])}:
                 raise Failure("MODELO_LOCAL_AUSENTE")
-            db=db_for(root)
-            plans=[]
-            if mode in ("general","all"):
-                plans.append(("general",sem.ENGINE,sem.planned(docs,index),sem.extract))
-            if mode in ("focused","all"):
-                for kind in focus.PROFILES:
-                    plans.append((kind,focus.engine(kind),focus.jobs(docs,index,kind),lambda t,k=kind:focus.extract(t,k)))
+            # Uma fila semântica por trecho: não repete inferência por categoria.
+            jobs=sem.planned(docs,index)
+            if mode=="focused":
+                jobs=sorted(jobs,key=lambda j:-sum(bool(re.search(p[0],key(j[4]))) for p in focus.PROFILES.values()))
+            plans=[("general",sem.ENGINE,jobs,sem.extract)]
             total=0;failed=0
             queues=[]
             for label,engine,jobs,extract in plans:
@@ -189,9 +197,9 @@ def run_worker(pid,mode,limit):
 def start(pid,data):
     global WORKER
     sources(pid)
-    mode=data.get("mode","all")
+    mode=data.get("mode","quick")
     limit=data.get("limit",20)
-    if mode not in ("general","focused","all") or type(limit) is not int or not 0<=limit<=100:
+    if mode not in ("quick","general","focused","all") or type(limit) is not int or not 0<=limit<=100:
         raise ValueError("Modo ou limite inválido.")
     with LOCK:
         if WORKER is not None and WORKER.is_alive():
