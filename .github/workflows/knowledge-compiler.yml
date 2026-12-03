@@ -15,3 +15,5 @@ jobs:
           python-version: '3.12'
       - run: python -m py_compile scripts/bi_knowledge_compiler.py scripts/test_bi_knowledge_compiler.py
       - run: python scripts/test_bi_knowledge_compiler.py -v
+
+      - run: bash -n scripts/install_knowledge_compiler_local.sh
