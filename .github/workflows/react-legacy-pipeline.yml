@@ -4,6 +4,7 @@ on:
     branches:
       - feat/integracao-react-pipeline-legado-20261117
       - feat/onboarding-projetos-conhecimento-20261117
+      - feat/compilador-conhecimento-dimensional-20261203
   workflow_dispatch:
 jobs:
   build-and-synthetic:
