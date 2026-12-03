@@ -23,6 +23,8 @@ LOCK=threading.RLock()
 JOBS={}
 WORKER=None
 CANCEL=threading.Event()
+AUTO_QUEUE=set()
+AUTO_THREAD=None
 LABELS={"concept":"Conceitos","entity":"Entidades","relationship":"Relacionamentos","fact_to_review":"Fatos a revisar","fact":"Fatos","dimension":"Dimensões","measure":"Medidas","indicator":"Indicadores","rule":"Regras","document_reference":"Referências","incomplete_review":"Termos incompletos"}
 
 def state(pid):
@@ -42,6 +44,48 @@ def db_for(root):
     prepare(db)
     return db
 
+def auto_enabled(pid):
+    import bi_factory_projects as projects
+    projects.get(pid)
+    return projects._read(projects.DIR/pid/"compiler_config.json",{}).get("auto") is True
+
+def set_auto(pid,data):
+    if type(data.get("auto")) is not bool:raise ValueError("Configuração inválida.")
+    import bi_factory_projects as projects
+    root,_,_=sources(pid)
+    with LOCK:
+        projects._write(root/"compiler_config.json",{"auto":data["auto"]})
+        if not data["auto"]:AUTO_QUEUE.discard(pid)
+    return {"auto":data["auto"]}
+
+def auto_loop():
+    global AUTO_THREAD
+    while True:
+        with LOCK:
+            if not AUTO_QUEUE:
+                AUTO_THREAD=None
+                return
+            if WORKER is None or not WORKER.is_alive():
+                pid=sorted(AUTO_QUEUE)[0]
+                AUTO_QUEUE.remove(pid)
+                try:
+                    if auto_enabled(pid):start(pid,{"mode":"all","limit":0})
+                except Exception:
+                    update(pid,status="failed",error="AQUISICAO_AUTOMATICA_NAO_INICIADA")
+        time.sleep(2)
+
+def notify_documents(pid):
+    global AUTO_THREAD
+    try:
+        if not auto_enabled(pid):return
+        with LOCK:
+            AUTO_QUEUE.add(pid)
+            if AUTO_THREAD is None or not AUTO_THREAD.is_alive():
+                AUTO_THREAD=threading.Thread(target=auto_loop,daemon=True,name="bi-compiler-auto")
+                AUTO_THREAD.start()
+    except Exception:
+        update(pid,status="failed",error="FALHA_AGENDAMENTO_AUTOMATICO")
+
 def get_status(pid):
     root,docs,index=sources(pid)
     db=db_for(root)
@@ -52,7 +96,7 @@ def get_status(pid):
         ids={j[0] for j in alljobs}
         done=ids & {r[0] for r in db.execute("SELECT id FROM compiled_chunks")}
         counts=dict(Counter(g["categoria_sugerida"] for g in groups))
-        return {"job":state(pid),"documents":len(docs),"indexed":sum(bool(index.get(d["id"],{}).get("pages")) and index[d["id"]].get("sha256")==d["sha256"] for d in docs),
+        return {"job":state(pid),"auto":auto_enabled(pid),"documents":len(docs),"indexed":sum(bool(index.get(d["id"],{}).get("pages")) and index[d["id"]].get("sha256")==d["sha256"] for d in docs),
             "planned":len(ids),"done":len(done),"records":len(records),"groups":len(groups),"categories":counts,
             "approved":sum(r["status"]=="approved" for r in records),
             "source":"Índice textual existente; cobertura não equivale a validação integral do PDF."}
@@ -161,6 +205,7 @@ def start(pid,data):
 
 def pause(pid):
     with LOCK:
+        AUTO_QUEUE.discard(pid)
         if JOBS.get(pid,{}).get("status") in ("running","queued"):
             CANCEL.set()
         return state(pid)
@@ -250,13 +295,13 @@ def dispatch(handler,method):
     try:
         if method=="GET" and action in ("status","catalog","draft"):
             result={"status":get_status,"catalog":get_catalog,"draft":saved}[action](pid)
-        elif method=="POST" and action in ("start","pause","review","model"):
+        elif method=="POST" and action in ("start","pause","review","model","settings"):
             length=int(handler.headers.get("Content-Length","0"))
             if not 1<=length<=2*1024*1024:raise ValueError("Requisição inválida.")
             data=json.loads(handler.rfile.read(length))
             if not isinstance(data,dict) or data.get("project_id")!=pid:raise ValueError("Projeto inconsistente.")
             if action=="pause":result=pause(pid)
-            else:result={"start":start,"review":decision,"model":generate}[action](pid,data)
+            else:result={"start":start,"review":decision,"model":generate,"settings":set_auto}[action](pid,data)
         else:
             handler._analytics_send({"error":"Operação do compilador inexistente"},404);return True
         handler._analytics_send(result,200)
