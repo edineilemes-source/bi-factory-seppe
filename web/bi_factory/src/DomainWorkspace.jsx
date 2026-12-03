@@ -57,7 +57,7 @@ export function DomainModel({projectId,registry,analysisId}){
  return <section style={panel}>
   <h3>Modelagem por domínio</h3>
   <p>Use os documentos já vinculados ou uma fonte tabular cadastrada. Não é necessário importar novamente o acervo.</p>
-  <label>Origem <select value={origin} disabled={busy} onChange={e=>setOrigin(e.target.value)}><option value="knowledge">Conhecimento documental — inventário conceitual</option><option value="data">Dados + conhecimento do domínio</option></select></label>
+  <label>Origem <select aria-label="Origem da modelagem" value={origin} disabled={busy} onChange={e=>setOrigin(e.target.value)}><option value="knowledge">Conhecimento documental — inventário conceitual</option><option value="data">Dados + conhecimento do domínio</option></select></label>
   {origin==="knowledge"?<label>Domínio <select value={did} disabled={busy} onChange={e=>setDid(e.target.value)}><option value="">Selecione</option>{registry.domains.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>:<p>Fonte selecionada: {source?.name||"Escolha uma fonte cadastrada abaixo."} · {registry.domains.find(d=>d.id===domainId)?.name||"sem domínio"}</p>}
   <label>Tipo <select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}><option value="dimensional">Multidimensional</option><option value="relational">Relacional</option></select></label>
   <button disabled={busy||!domainId} onClick={generate}>{busy?"Gerando…":origin==="knowledge"?"Gerar inventário conceitual":"Gerar proposta de modelo"}</button>
