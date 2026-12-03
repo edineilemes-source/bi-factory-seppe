@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useState} from "react";
+import {ConceptualGraph,IndicatorRequirements} from "./DomainConceptualGraph.jsx";
 
 export async function domainApi(projectId,path,body){
  const res=await fetch("/api/projects/"+encodeURIComponent(projectId)+"/domains/"+path,{
@@ -57,13 +58,15 @@ export function DomainModel({projectId,registry,analysisId}){
  return <section style={panel}>
   <h3>Modelagem por domínio</h3>
   <p>Use os documentos já vinculados ou uma fonte tabular cadastrada. Não é necessário importar novamente o acervo.</p>
-  <label>Origem <select aria-label="Origem da modelagem" value={origin} disabled={busy} onChange={e=>setOrigin(e.target.value)}><option value="knowledge">Conhecimento documental — inventário conceitual</option><option value="data">Dados + conhecimento do domínio</option></select></label>
+  <label>Origem <select aria-label="Origem da modelagem" value={origin} disabled={busy} onChange={e=>setOrigin(e.target.value)}><option value="knowledge">Conhecimento documental — modelo conceitual candidato</option><option value="data">Dados + conhecimento do domínio</option></select></label>
   {origin==="knowledge"?<label>Domínio <select value={did} disabled={busy} onChange={e=>setDid(e.target.value)}><option value="">Selecione</option>{registry.domains.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>:<p>Fonte selecionada: {source?.name||"Escolha uma fonte cadastrada abaixo."} · {registry.domains.find(d=>d.id===domainId)?.name||"sem domínio"}</p>}
   <label>Tipo <select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}><option value="dimensional">Multidimensional</option><option value="relational">Relacional</option></select></label>
-  <button disabled={busy||!domainId} onClick={generate}>{busy?"Gerando…":origin==="knowledge"?"Gerar inventário conceitual":"Gerar proposta de modelo"}</button>
+  <button disabled={busy||!domainId} onClick={generate}>{busy?"Gerando…":origin==="knowledge"?"Gerar modelo conceitual":"Gerar proposta de modelo"}</button>
   {error&&<p role="alert">{error}</p>}
   {draft&&<>
    <strong>{draft.items?"Elementos conceituais candidatos":"Proposta de modelo — revisão obrigatória"}</strong>
+   {draft.graph&&<ConceptualGraph graph={draft.graph}/>}
+   {(draft.graph||draft.indicator_requirements)&&<IndicatorRequirements items={draft.graph?.indicator_requirements||draft.indicator_requirements}/>}
    {draft.items&&(!draft.items.length?<p>Nenhuma evidência classificada no domínio. Vincule documentos em Conhecimento.</p>:draft.items.map((item,i)=><details key={i}><summary>{item.name} · {item.kind}</summary>{item.relationship&&<p>{item.relationship.source} → {item.relationship.predicate} → {item.relationship.target}</p>}{item.evidence.map(e=><p key={e.id}>{e.documento} · p. {e.pagina}: {e.trecho}</p>)}</details>))}
    {draft.tables?.map((t,i)=><article key={i} style={panel}><b>{t.name}</b><p>{t.kind} · grão: {t.grain}</p><table><thead><tr><th>Campo</th><th>Papel candidato</th><th>Evidências</th></tr></thead><tbody>{t.fields.map((f,j)=><tr key={j}><td>{f.name}</td><td>{f.role}{f.domain_semantics&&<div><b>Memória validada:</b> {f.domain_semantics.meaning}</div>}</td><td>{f.knowledge.map((k,z)=><div key={z}>{k.name} · {k.evidence.title}, p. {k.evidence.page} · {k.status}</div>)}</td></tr>)}</tbody></table></article>)}
    {draft.relationships?.map((r,i)=><p key={i}>{r.from} → {r.to}: {r.field} · {r.status}</p>)}
