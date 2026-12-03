@@ -1,6 +1,7 @@
 """Registro de domínios e fontes por projeto; sem cópia de documentos ou dados."""
 import json
 import re
+import sqlite3
 from uuid import uuid4
 import unittest
 from bi_knowledge_compiler import key,project_sources,catalog,open_store
@@ -40,6 +41,26 @@ def scoped_records(reg,did,records):
     allowed=set(domain(reg,did)["documents"])
     return [r for r in records if r["evidence"]["document_id"] in allowed and r["status"]!="rejected"]
 
+def legacy_candidates(pid):
+    # Análises antigas só têm o nome textual do projeto. Não inferir vínculo
+    # forte; mostrar metadados mínimos e exigir adoção explícita.
+    p,project,_=context(pid)
+    database=p.ROOT/"storage"/"bi_factory.sqlite3"
+    if not database.is_file():return []
+    linked=set()
+    for other in p.projects():
+        linked.update(s["analysis_id"] for s in load(other["id"])["sources"])
+    db=sqlite3.connect(database.resolve().as_uri()+"?mode=ro",uri=True)
+    try:
+        rows=db.execute("""SELECT analysis_id, json_extract(profile_json,'$.original_name'),
+             json_extract(profile_json,'$.context.business_domain')
+             FROM analyses WHERE json_extract(profile_json,'$.context.project_name')=?
+             ORDER BY created_at DESC LIMIT 200""",(project["name"],)).fetchall()
+        return [{"analysis_id":aid,"name":name,"previous_domain":old} for aid,name,old in rows if aid not in linked]
+    except sqlite3.OperationalError:
+        return []
+    finally:db.close()
+
 def save_action(pid,data,action):
     p,_,path=context(pid)
     with p.LOCK:
@@ -48,6 +69,13 @@ def save_action(pid,data,action):
         elif action=="documents":
             _,docs,_=project_sources(pid)
             result=assign(reg,data.get("domain_id"),data.get("documents"),{d["id"] for d in docs})
+        elif action=="adopt":
+            if data.get("confirmed") is not True:raise ValueError("Confirme a origem da análise antiga.")
+            d=domain(reg,data.get("domain_id"))
+            candidate=next((s for s in legacy_candidates(pid) if s["analysis_id"]==data.get("analysis_id")),None)
+            if candidate is None:raise ValueError("Análise antiga não disponível para vinculação.")
+            result={"analysis_id":candidate["analysis_id"],"name":candidate["name"],"domain_id":d["id"]}
+            reg["sources"].append(result)
         elif action=="bind":
             source=source_for(reg,data.get("analysis_id"))
             source["domain_id"]=domain(reg,data.get("domain_id"))["id"]
@@ -60,7 +88,7 @@ def listing(pid):
     reg=load(pid)
     _,docs,_=project_sources(pid)
     return {"domains":reg["domains"],"sources":reg["sources"],
-            "documents":[{"id":d["id"],"title":d["title"]} for d in docs]}
+            "documents":[{"id":d["id"],"title":d["title"]} for d in docs],"legacy_candidates":legacy_candidates(pid)}
 
 def source_for(reg,aid):
     s=next((s for s in reg["sources"] if s["analysis_id"]==aid),None)
@@ -113,14 +141,23 @@ def conceptual(records,mode):
 def model(pid,data):
     from bi_knowledge_integrated import proposal
     did=data.get("domain_id")
-    if data.get("origin")=="knowledge":
-        return conceptual(records_for(pid,did),data.get("mode"))
-    if data.get("origin")!="data":raise ValueError("Origem inválida.")
-    aid=data.get("analysis_id");s=source_for(load(pid),aid)
-    if s["domain_id"]!=did:raise ValueError("Domínio da fonte não corresponde à seleção.")
-    snap=snapshot(pid,aid)
-    fields=[{**f,"sheet":sh["name"]} for sh in snap["profile"]["sheets"] for f in sh["fields"]]
-    return proposal(fields,records_for(pid,did),data.get("mode"))
+    reg=load(pid);domain(reg,did)
+    origin=data.get("origin");mode=data.get("mode")
+    aid=None
+    if origin=="knowledge":
+        result=conceptual(records_for(pid,did),mode)
+    elif origin=="data":
+        aid=data.get("analysis_id");s=source_for(reg,aid)
+        if s["domain_id"]!=did:raise ValueError("Domínio da fonte não corresponde à seleção.")
+        snap=snapshot(pid,aid)
+        fields=[{**f,"sheet":sh["name"]} for sh in snap["profile"]["sheets"] for f in sh["fields"]]
+        result=proposal(fields,records_for(pid,did),mode)
+    else:raise ValueError("Origem inválida.")
+    p,_,path=context(pid)
+    result.update({"id":uuid4().hex,"project_id":pid,"domain_id":did,"analysis_id":aid,"origin":origin})
+    with p.LOCK:
+        p._write(path.parent/"domain-model-drafts"/(result["id"]+".json"),result)
+    return result
 
 def dispatch(handler,method):
     parts=handler.path.split("?")[0].strip("/").split("/")
@@ -128,12 +165,12 @@ def dispatch(handler,method):
     pid,action=parts[2],parts[4]
     try:
         if method=="GET" and action=="list":result=listing(pid)
-        elif method=="POST" and action in ("create","documents","bind","upload","snapshot","answer","model"):
+        elif method=="POST" and action in ("create","documents","bind","adopt","upload","snapshot","answer","model"):
             length=int(handler.headers.get("Content-Length","0"))
             if not 1<=length<=(12*1024*1024 if action=="upload" else 65536):raise ValueError("Requisição inválida.")
             data=json.loads(handler.rfile.read(length))
             if not isinstance(data,dict) or data.get("project_id")!=pid:raise ValueError("Projeto inconsistente.")
-            if action in ("create","documents","bind"):result=save_action(pid,data,action)
+            if action in ("create","documents","bind","adopt"):result=save_action(pid,data,action)
             elif action=="snapshot":result=snapshot(pid,data.get("analysis_id"))
             else:result={"upload":upload,"answer":answer,"model":model}[action](pid,data)
         else:handler._analytics_send({"error":"Operação de domínio inexistente."},404);return True
