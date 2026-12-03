@@ -241,6 +241,9 @@ def proposal(fields,records,mode,*,trusted_domain=False):
         approved_kinds={focus.triage(r)[0] for r in approved}
         if approved_kinds=={"measure"}:suggested="measure"
         elif approved_kinds=={"dimension"}:suggested="category"
+        if trusted_domain:
+            from bi_domain_field_semantics import compatible
+            if not compatible(f,suggested):suggested=observed
         decision=f.get("domain_semantics") if trusted_domain else None
         if decision:
             suggested=decision["role"]
