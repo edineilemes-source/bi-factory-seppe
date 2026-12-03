@@ -113,9 +113,11 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
     setProgress("Consultando a IA local e organizando as fontes…");
    }
    if(!result)throw Error("A consulta excedeu o tempo de acompanhamento. Tente novamente.");
-   answerCache.current.set(key,result);
-   if(answerCache.current.size>20)
-    answerCache.current.delete(answerCache.current.keys().next().value);
+   if(result?.answer_type==="ai_local"||result?.answer_type==="approved_concept"){
+    answerCache.current.set(key,result);
+    if(answerCache.current.size>20)
+     answerCache.current.delete(answerCache.current.keys().next().value);
+   }
    setMessages(old=>[...old,{role:"assistant",result,elapsedMs:Date.now()-startedAt}]);
   }catch(e){
    setMessages(old=>[...old,{role:"failure",text:e.message}]);
@@ -133,7 +135,7 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
      limitadas aos documentos deste projeto e mostram as páginas consultadas.</p>
    </div>
    {messages.length>0&&<button type="button" className="knowledgeQuietButton"
-    onClick={()=>{setMessages([]);setRequestError("")}}>Nova conversa</button>}
+    onClick={()=>{setMessages([]);setRequestError("");answerCache.current.clear()}}>Nova conversa</button>}
   </div>
   <div className="knowledgeMemoryStatus" role="status">
    <span className="knowledgeStatusMark" aria-hidden="true"/>
