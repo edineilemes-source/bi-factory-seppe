@@ -1,0 +1,6 @@
+# Dependências piloto, instalar em venv separada; versões a fixar após homologação.
+# LlamaIndex e integração Ollama: MIT; Docling: MIT; Pydantic: MIT.
+llama-index-core
+llama-index-llms-ollama
+pydantic>=2,<3
+docling
