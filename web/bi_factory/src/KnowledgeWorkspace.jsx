@@ -3,6 +3,7 @@ import KnowledgeChat from "./KnowledgeChat.jsx";
 import KnowledgeSourceSearch from "./KnowledgeSourceSearch.jsx";
 import KnowledgeLibraryOverview from "./KnowledgeLibraryOverview.jsx";
 import "./knowledge-workspace.css";
+import {KnowledgeCompilerPanel} from "./KnowledgeCompilerPanel.jsx";
 
 const AREAS=[
  {id:"buscar",num:"1",heading:"Pesquisar documentos",
@@ -10,7 +11,8 @@ const AREAS=[
  {id:"biblioteca",num:"2",heading:"Biblioteca de PDFs",
   detail:"Abrir, organizar, baixar e indexar os documentos guardados."},
  {id:"perguntar",num:"3",heading:"Conversar com o conhecimento",
-  detail:"Fazer perguntas aos PDFs, com fonte e página. IA quando configurada."}
+  detail:"Fazer perguntas aos PDFs, com fonte e página. IA quando configurada."},
+ {id:"compilar",num:"4",heading:"Aquisição de conhecimento",detail:"Processar documentos, revisar conceitos e construir o dicionário semântico."}
 ];
 export default function KnowledgeWorkspace({project}){
  const [active,setActive]=useState("perguntar");
@@ -28,7 +30,7 @@ export default function KnowledgeWorkspace({project}){
    <p className="knowledgeKicker">BI FACTORY · CONHECIMENTO</p>
    <h1>Conhecimento do projeto</h1>
    <p>Uma biblioteca para descobrir documentos oficiais, guardar PDFs e consultar
-    o que eles dizem. Escolha uma das três áreas abaixo.</p>
+    o que eles dizem. Escolha uma das áreas abaixo.</p>
   </header>
   <nav className="knowledgeWorkTabs" role="tablist" aria-label="Áreas de conhecimento">
    {AREAS.map(item=><button key={item.id} type="button"
@@ -75,6 +77,9 @@ export default function KnowledgeWorkspace({project}){
    className="knowledgeWorkPane">
    <KnowledgeChat projectId={project.id} revision={revision}
     onGoToLibrary={()=>select("biblioteca")}/>
+  </section>
+  <section id={prefix+"-panel-compilar"} role="tabpanel" aria-labelledby={prefix+"-tab-compilar"} hidden={active!=="compilar"} className="knowledgeWorkPane">
+   {active==="compilar"&&<KnowledgeCompilerPanel key={project.id} projectId={project.id}/>}
   </section>
  </div>;
 }
