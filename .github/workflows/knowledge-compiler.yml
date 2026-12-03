@@ -43,3 +43,6 @@ jobs:
               assert patch(s)==s,path
           print("Installer patch idempotence OK")
           PY
+
+      - run: python scripts/bi_knowledge_fast_scan.py
+      - run: python -m py_compile scripts/install_knowledge_fast_scan.py
