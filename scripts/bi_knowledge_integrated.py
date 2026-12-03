@@ -297,6 +297,8 @@ def saved(pid):
     return {"draft":result}
 
 def dispatch(handler,method):
+    import bi_knowledge_domains
+    if bi_knowledge_domains.dispatch(handler,method):return True
     path=handler.path.split("?")[0].strip("/").split("/")
     if len(path)!=5 or path[:2]!=["api","projects"] or path[3]!="compiler":return False
     pid,action=path[2],path[4]
