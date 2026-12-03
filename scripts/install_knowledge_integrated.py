@@ -13,7 +13,7 @@ import time
 import urllib.request
 
 ROOT=Path("/workspaces/bi-factory-seppe")
-SHA="2074712e811fcea456a14a88444cbfd2d43ef960"
+SHA="877824541ebe8b7b145f01bd2f2ae7f7ba4fb416"
 BASE="web/bi_factory/src/"
 API="scripts/serve_bi_factory_api.py"
 WS=BASE+"KnowledgeWorkspace.jsx"
@@ -32,8 +32,15 @@ def replace(s,a,b):
     if s.count(a)!=1:raise RuntimeError("ANCORA_LOCAL_NAO_UNICA: "+a[:80])
     return s.replace(a,b,1)
 def patch_api(s):
-    return replace(s,"    def _projects_dispatch(self, method):\n",
+    s=replace(s,"    def _projects_dispatch(self, method):\n",
         "    def _projects_dispatch(self, method):\n        # BI_COMPILER_INTEGRATED_V1\n        import bi_knowledge_integrated\n        if bi_knowledge_integrated.dispatch(self, method):\n            return True\n")
+    # A âncora é restrita ao método de projetos, preservando as outras APIs.
+    start=s.index("    def _projects_dispatch(self, method):")
+    end=s.index("\n    def ",start+10)
+    part=s[start:end]
+    part=replace(part,'            self._analytics_send(result, 201 if method == "POST" else 200)',
+        '            # BI_COMPILER_AUTO_DOCUMENTS_V1\n            if method == "POST" and len(parts) >= 4 and parts[3] in ("documents","auto-download","index-knowledge","approve","read-documents"):\n                bi_knowledge_integrated.notify_documents(parts[2])\n            self._analytics_send(result, 201 if method == "POST" else 200)')
+    return s[:start]+part+s[end:]
 def patch_ws(s):
     s=replace(s,'import "./knowledge-workspace.css";','import "./knowledge-workspace.css";\nimport {KnowledgeCompilerPanel} from "./KnowledgeCompilerPanel.jsx";')
     s=replace(s,'detail:"Fazer perguntas aos PDFs, com fonte e página. IA quando configurada."}',
