@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import ModelKnowledgeContext from "./ModelKnowledgeContext.jsx";
+import {KnowledgeModelProposal} from "./KnowledgeCompilerPanel.jsx";
 
 /* React presentation only. All interpretation, persistence and tests live in core/*. */
 const KEY="bi-factory-last-analysis-id";
@@ -159,6 +160,7 @@ export default function DataWorkspace({area,projectName,projectId}){
         <p>O módulo Conhecimento do projeto disponibiliza biblioteca de PDFs oficiais e consulta de trechos por página. Na Modelagem, as evidências documentais são apresentadas com fonte para revisão antes de criar medidas.</p>
       </>}
       {area==="Modelagem"&&<>
+        <KnowledgeModelProposal projectId={projectId} fields={fields} analysisId={snapshot.analysis_id}/>
         <ModelKnowledgeContext projectId={projectId} fields={fields}/>
         <h3>Pipeline de modelagem recuperado</h3>
         <table><thead><tr><th>Etapa</th><th>Estado desta análise</th></tr></thead><tbody>
