@@ -144,16 +144,21 @@ def model(pid,data):
     reg=load(pid);domain(reg,did)
     origin=data.get("origin");mode=data.get("mode")
     aid=None
+    from bi_domain_conceptual_model import build, compare
+    records=records_for(pid,did)
     if origin=="knowledge":
-        result=conceptual(records_for(pid,did),mode)
+        result=conceptual(records,mode)
+        result["graph"]=build(records)
     elif origin=="data":
         aid=data.get("analysis_id");s=source_for(reg,aid)
         if s["domain_id"]!=did:raise ValueError("Domínio da fonte não corresponde à seleção.")
         snap=snapshot(pid,aid)
         fields=[{**f,"sheet":sh["name"]} for sh in snap["profile"]["sheets"] for f in sh["fields"]]
         from bi_domain_field_semantics import enrich
-        records=records_for(pid,did)
-        result=proposal(enrich(pid,aid,fields,records),records,mode,trusted_domain=True)
+        enriched=enrich(pid,aid,fields,records)
+        result=proposal(enriched,records,mode,trusted_domain=True)
+        result["indicator_requirements"]=compare(build(records),enriched)
+        result["legacy_pipeline"]=snap["pipeline"]
     else:raise ValueError("Origem inválida.")
     p,_,path=context(pid)
     result.update({"id":uuid4().hex,"project_id":pid,"domain_id":did,"analysis_id":aid,"origin":origin})
