@@ -37,7 +37,7 @@ jobs:
           import sys
           from pathlib import Path
           sys.path.insert(0,"scripts")
-          import install_knowledge_domains as i
+          import install_domain_field_semantics as i
           for path,patch in [(i.API,i.patch_api),(i.WS,i.patch_ws),(i.DATA,i.patch_data)]:
               s=Path(path).read_text()
               assert patch(s)==s,path
@@ -49,3 +49,6 @@ jobs:
 
       - run: python scripts/bi_knowledge_domains.py
       - run: python -m py_compile scripts/install_knowledge_domains.py
+
+      - run: python scripts/bi_domain_field_semantics.py
+      - run: python -m py_compile scripts/install_domain_field_semantics.py
