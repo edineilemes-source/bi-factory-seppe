@@ -1,4 +1,5 @@
 import React,{useEffect,useState,useCallback} from "react";
+import {DomainManager} from "./DomainWorkspace.jsx";
 
 const labels={concept:"Conceitos",entity:"Entidades",relationship:"Relacionamentos",fact_to_review:"Fatos a revisar",fact:"Fatos",dimension:"Dimensões",measure:"Medidas",indicator:"Indicadores",rule:"Regras",document_reference:"Referências",incomplete_review:"Termos incompletos"};
 const statuses={idle:"Aguardando início",queued:"Na fila",running:"Processando",paused:"Pausado / lote encerrado",completed:"Execução encerrada",completed_with_pending:"Execução encerrada com pendências",failed:"Interrompido por falha"};
@@ -26,6 +27,7 @@ export function KnowledgeCompilerPanel({projectId}){
  const filtered=groups.filter(g=>(!filter||g.categoria_sugerida===filter)&&(!search||g.nomes.join(" ").toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR"))));
  return <section style={panel}>
   <h2>Motor de aquisição de conhecimento</h2>
+  <DomainManager projectId={projectId}/>
   <p>Primeiro localize rapidamente termos nas páginas indexadas, sem usar o Ollama. Depois, se necessário, aprofunde a interpretação com a IA local. Os resultados ficam no acervo.</p>
   {error&&<p role="alert" style={{color:"#a32a2a"}}>{error}</p>}
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(125px,1fr))",gap:8}}>
