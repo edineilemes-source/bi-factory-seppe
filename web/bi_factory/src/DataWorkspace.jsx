@@ -102,6 +102,13 @@ export default function DataWorkspace({area,projectName,projectId}){
     }catch(e){setError(e.message)}finally{setBusy(false)}
   };
 
+  const [oldSource,setOldSource]=useState(""),[oldDomain,setOldDomain]=useState("");
+  const adopt=async()=>{setBusy(true);setError("");try{
+    if(!window.confirm("Confirma que a análise antiga pertence a este projeto e ao domínio selecionado?"))return;
+    const s=await domainApi(projectId,"adopt",{analysis_id:oldSource,domain_id:oldDomain,confirmed:true});
+    await refreshRegistry();setAnalysisId(s.analysis_id);localStorage.setItem(key,s.analysis_id);setOldSource("");
+    setMessage("Fonte anterior vinculada sem nova importação.");
+  }catch(e){setError(e.message)}finally{setBusy(false)}};
   const questions=snapshot?.semantic?.questions||[];
   const fields=snapshot?.profile?.sheets?.flatMap(sheet=>sheet.fields.map(f=>({...f,sheet:sheet.name})))||[];
   const unresolved=questions.filter(pending);
@@ -116,7 +123,7 @@ export default function DataWorkspace({area,projectName,projectId}){
       <h3>Importar e analisar fonte tabular</h3>
       <p>Importadores recuperados: XLSX, XLSM e CSV. Amostragem técnica e perguntas semânticas automáticas.</p>
       <label>Domínio do negócio<select value={domain} onChange={e=>setDomain(e.target.value)}><option value="">Selecione o domínio</option>{registry.domains.map(d=><option key={d.id} value={d.id}>{d.name} · {d.documents.filter(id=>registry.documents.some(doc=>doc.id===id)).length} PDF(s)</option>)}</select></label>
-      <details><summary>Criar domínio ou vincular documentos existentes</summary><DomainManager projectId={projectId}/><button type="button" onClick={refreshRegistry}>Atualizar domínios disponíveis</button></details>
+      <details><summary>Criar domínio ou vincular documentos existentes</summary><DomainManager projectId={projectId} onChanged={async d=>{await refreshRegistry();if(d?.id)setDomain(d.id)}}/></details>
       {!registry.domains.length&&<p>Crie um domínio antes de analisar dados. Um domínio novo pode começar sem documentos.</p>}
       <label>Objetivo da análise<textarea value={purpose} onChange={e=>setPurpose(e.target.value)} placeholder="O que você pretende analisar?"/></label>
       <label>Fonte<input type="file" accept=".csv,.xlsx,.xlsm" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
@@ -128,6 +135,11 @@ export default function DataWorkspace({area,projectName,projectId}){
       <h3>Fontes de dados cadastradas no projeto</h3>
       <label>Fonte<select value={analysisId} onChange={e=>{setAnalysisId(e.target.value);setSnapshot(null);localStorage.setItem(key,e.target.value)}}><option value="">Selecione</option>{registry.sources.map(s=><option key={s.analysis_id} value={s.analysis_id}>{s.name} · {registry.domains.find(d=>d.id===s.domain_id)?.name}</option>)}</select></label>
       <div className="actions"><button disabled={!analysisId||busy} onClick={restore}>Recuperar análise</button></div>
+      {!!registry.legacy_candidates?.length&&<details><summary>Reutilizar análises anteriores sem importar novamente</summary>
+       <p>Possíveis fontes identificadas pelo nome antigo do projeto. Confirme o vínculo correto.</p>
+       <label>Análise anterior<select value={oldSource} onChange={e=>setOldSource(e.target.value)}><option value="">Selecione</option>{registry.legacy_candidates.map(s=><option key={s.analysis_id} value={s.analysis_id}>{s.name} · {s.previous_domain||"sem domínio"}</option>)}</select></label>
+       <label>Vincular ao domínio<select value={oldDomain} onChange={e=>setOldDomain(e.target.value)}><option value="">Selecione</option>{registry.domains.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+       <button disabled={busy||!oldSource||!oldDomain} onClick={adopt}>Vincular fonte existente</button></details>}
       {!snapshot&&<p>Nenhuma fonte selecionada. Importe novos dados em Entrada de dados; documentos permanecem disponíveis para modelagem conceitual.</p>}
     </div>
     {area==="Modelagem"&&<DomainModel projectId={projectId} registry={registry} analysisId={analysisId}/>}
