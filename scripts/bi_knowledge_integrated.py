@@ -44,19 +44,19 @@ def db_for(root):
 
 def get_status(pid):
     root,docs,index=sources(pid)
-    with db_for(root) as db:
-        try:
-            records=catalog(db,{d["id"]:d["sha256"] for d in docs})
-            groups=focus.view(records)
-            alljobs=sem.planned(docs,index)
-            ids={j[0] for j in alljobs}
-            done=ids & {r[0] for r in db.execute("SELECT id FROM compiled_chunks")}
-            counts=dict(Counter(g["categoria_sugerida"] for g in groups))
-            return {"job":state(pid),"documents":len(docs),"indexed":sum(bool(index.get(d["id"],{}).get("pages")) and index[d["id"]].get("sha256")==d["sha256"] for d in docs),
-                "planned":len(ids),"done":len(done),"records":len(records),"groups":len(groups),"categories":counts,
-                "approved":sum(r["status"]=="approved" for r in records),
-                "source":"Índice textual existente; cobertura não equivale a validação integral do PDF."}
-        finally:db.close()
+    db=db_for(root)
+    try:
+        records=catalog(db,{d["id"]:d["sha256"] for d in docs})
+        groups=focus.view(records)
+        alljobs=sem.planned(docs,index)
+        ids={j[0] for j in alljobs}
+        done=ids & {r[0] for r in db.execute("SELECT id FROM compiled_chunks")}
+        counts=dict(Counter(g["categoria_sugerida"] for g in groups))
+        return {"job":state(pid),"documents":len(docs),"indexed":sum(bool(index.get(d["id"],{}).get("pages")) and index[d["id"]].get("sha256")==d["sha256"] for d in docs),
+            "planned":len(ids),"done":len(done),"records":len(records),"groups":len(groups),"categories":counts,
+            "approved":sum(r["status"]=="approved" for r in records),
+            "source":"Índice textual existente; cobertura não equivale a validação integral do PDF."}
+    finally:db.close()
 
 def get_catalog(pid):
     root,docs,_=sources(pid)
