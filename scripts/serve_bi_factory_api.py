@@ -168,6 +168,10 @@ def overview() -> dict:
 
 class Handler(visual_editor_server.Handler):
     def _projects_dispatch(self, method):
+        # BI_COMPILER_INTEGRATED_V1
+        import bi_knowledge_integrated
+        if bi_knowledge_integrated.dispatch(self, method):
+            return True
         path = self.path.split("?")[0]
         if path != "/api/projects" and not path.startswith("/api/projects/"):
             return False
