@@ -3,7 +3,6 @@
 Uso: python scripts/bi_knowledge_compiler.py --project ID compile --model qwen3:1.7b --limit 1
 A extração é candidata; não executa DDL, SQL ou fórmulas geradas.
 """
-from __future__ import annotations
 
 import argparse
 import csv
@@ -83,7 +82,7 @@ def validated(raw, text):
         out.append(result)
     return out
 
-def local_extractor(model):
+def local_extractor(model, context=2048):
     # Importações tardias: consulta e testes não precisam de IA instalada.
     from typing import Literal
     from pydantic import BaseModel, Field
@@ -113,7 +112,7 @@ def local_extractor(model):
     class Extraction(BaseModel):
         items: list[Item] = Field(max_length=5)
     llm = Ollama(model=model, base_url="http://127.0.0.1:11434",
-                 request_timeout=180, context_window=4096, temperature=0,
+                 request_timeout=180, context_window=context, temperature=0,
                  client_kwargs={"trust_env":False})
     prompt = PromptTemplate(PROMPT)
     def extract(text):
@@ -122,6 +121,8 @@ def local_extractor(model):
     return extract
 
 def open_store(path):
+    if path.is_symlink():
+        raise ValueError("Banco simbólico não permitido")
     db = sqlite3.connect(path, timeout=20)
     db.execute("PRAGMA foreign_keys=ON")
     db.executescript("""
@@ -204,7 +205,7 @@ def docling_pages(pid, doc, artifacts):
     raw,_ = library.read_pdf_bytes(pid,doc["id"])
     options = PdfPipelineOptions(artifacts_path=artifacts,enable_remote_services=False)
     converter = DocumentConverter(format_options={InputFormat.PDF:PdfFormatOption(pipeline_options=options)})
-    converted = converter.convert(DocumentStream(name="document.pdf",stream=BytesIO(raw)))
+    converted = converter.convert(DocumentStream(name="document.pdf",stream=BytesIO(raw)), raises_on_error=True)
     document = converted.document
     for page in sorted(document.pages):
         yield {"page":page,"text":document.export_to_markdown(page_no=page)}
@@ -215,6 +216,7 @@ def main():
     actions=parser.add_subparsers(dest="action",required=True)
     c=actions.add_parser("compile")
     c.add_argument("--model",required=True)
+    c.add_argument("--context",type=int,choices=[1024,2048,4096,8192],default=2048)
     c.add_argument("--limit",type=int,default=1,help="máximo de novos trechos nesta execução")
     c.add_argument("--docling-artifacts",type=Path,help="pasta de pesos Docling já instalados")
     actions.add_parser("catalog")
@@ -235,7 +237,7 @@ def main():
                 parser.error("pesos Docling locais não encontrados")
             os.environ["HF_HUB_OFFLINE"]="1"
             os.environ["TRANSFORMERS_OFFLINE"]="1"
-        extract=local_extractor(args.model)
+        extract=local_extractor(args.model,args.context)
         counts={"compiled":0,"skipped":0,"failed":0,"unindexed_documents":0}
         for doc in docs:
             if counts["compiled"]+counts["failed"]>=args.limit:
