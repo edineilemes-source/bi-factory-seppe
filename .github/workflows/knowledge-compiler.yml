@@ -1,0 +1,17 @@
+name: Knowledge compiler offline tests
+on:
+  push:
+    branches: [feat/compilador-conhecimento-dimensional-20261203]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile scripts/bi_knowledge_compiler.py scripts/test_bi_knowledge_compiler.py
+      - run: python scripts/test_bi_knowledge_compiler.py -v
