@@ -241,10 +241,14 @@ def proposal(fields,records,mode):
         approved_kinds={focus.triage(r)[0] for r in approved}
         if approved_kinds=={"measure"}:suggested="measure"
         elif approved_kinds=={"dimension"}:suggested="category"
+        decision=f.get("domain_semantics")
+        if decision:
+            suggested=decision["role"]
         row={"name":name,"type":typ,"role":suggested,"profile_role":observed,
+             "domain_semantics":decision,
              "key_candidate":f.get("is_candidate_key") is True,
              "aggregation":"unknown",
-             "knowledge":[{"name":r["name"],"kind":r["kind"],"status":r["status"],"evidence":r["evidence"]} for r in m[:8]]}
+             "knowledge":[{"name":r["name"],"kind":r["kind"],"status":r["status"],"evidence":r["evidence"]} for r in (f.get("domain_matches") or m)[:8]]}
         sheets.setdefault(sheet,[]).append(row)
     tables=[];relations=[];warnings=[]
     for sheet,cols in sheets.items():
@@ -272,7 +276,7 @@ def proposal(fields,records,mode):
                             relations.append({"from":a,"to":b,"field":f["name"],"status":"nome/tipo e chave amostral; integridade referencial não verificada"})
     warnings.extend(["Perfil amostral: nenhuma chave, cardinalidade ou grão está homologado.",
         "Não somar medidas sem confirmar aditividade e granularidade. Nenhum DDL ou ETL foi executado.",
-        "Somente correspondências exatas de nomes/aliases; ausência de correspondência não implica ausência de conhecimento."])
+        "Correspondências documentais são sugestões; decisões de campo validadas no domínio podem ser reutilizadas. Ausência de correspondência não implica ausência de conhecimento."])
     return {"mode":mode,"status":"draft","tables":tables,"relationships":relations,"warnings":warnings}
 
 def generate(pid,data):
