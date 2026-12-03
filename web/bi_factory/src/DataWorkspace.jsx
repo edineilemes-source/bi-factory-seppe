@@ -1,6 +1,5 @@
 import React,{useEffect,useState} from "react";
-import ModelKnowledgeContext from "./ModelKnowledgeContext.jsx";
-import {KnowledgeModelProposal} from "./KnowledgeCompilerPanel.jsx";
+import {DomainManager,DomainModel,domainApi,useDomainRegistry} from "./DomainWorkspace.jsx";
 
 /* React presentation only. All interpretation, persistence and tests live in core/*. */
 const KEY="bi-factory-last-analysis-id";
@@ -49,29 +48,32 @@ export default function DataWorkspace({area,projectName,projectId}){
   const [file,setFile]=useState(null),[domain,setDomain]=useState("");
   const [purpose,setPurpose]=useState(""),[answers,setAnswers]=useState({});
   const key=KEY+"-"+(projectId||"legacy");
-  const [analysisId,setAnalysisId]=useState(()=>localStorage.getItem(key)||"");
+  const [analysisId,setAnalysisId]=useState("");
+  const {registry,error:registryError,refresh:refreshRegistry}=useDomainRegistry(projectId);
+  useEffect(()=>{if(!analysisId&&registry.sources.length){const prior=localStorage.getItem(key);setAnalysisId(registry.sources.some(s=>s.analysis_id===prior)?prior:registry.sources[registry.sources.length-1].analysis_id)}},[registry.sources,analysisId,key]);
 
   useEffect(()=>{
     api("capabilities").then(setCap).catch(e=>setError(e.message));
   },[]);
   useEffect(()=>{
-    if(!analysisId)return;
+    setSnapshot(null);
+    if(!analysisId||!registry.sources.some(s=>s.analysis_id===analysisId))return;
     let active=true;
-    api("analysis/"+encodeURIComponent(analysisId)).then(result=>{
+    domainApi(projectId,"snapshot",{analysis_id:analysisId}).then(result=>{
       if(active)setSnapshot(result);
     }).catch(e=>{if(active)setError("Análise anterior: "+e.message)});
     return ()=>{active=false};
-  },[analysisId]);
+  },[analysisId,projectId,registry.sources]);
 
   const processFile=async()=>{
-    if(!file)return;
+    if(!file||!domain)return;
     setBusy(true);setError("");setMessage("");
     try{
       if(file.size>8*1024*1024)throw Error("O limite inicial é de 8 MB por arquivo.");
-      const result=await api("upload",{
-        filename:file.name,base64:await readBase64(file),
-        context:{project_name:projectName,business_domain:domain,purpose},
+      const result=await domainApi(projectId,"upload",{
+        filename:file.name,base64:await readBase64(file),domain_id:domain,purpose,
       });
+      await refreshRegistry();
       setSnapshot(result);setAnalysisId(result.analysis_id);
       localStorage.setItem(key,result.analysis_id);
       setMessage("Análise persistida. O arquivo original não foi alterado.");
@@ -83,7 +85,7 @@ export default function DataWorkspace({area,projectName,projectId}){
     const detail=answers[q.question_id]?.custom_answer||"";
     setBusy(true);setError("");setMessage("");
     try{
-      const result=await api("answer",{
+      const result=await domainApi(projectId,"answer",{
         analysis_id:snapshot.analysis_id,question_id:q.question_id,
         answer:choice,custom_answer:detail,
       });
@@ -94,7 +96,7 @@ export default function DataWorkspace({area,projectName,projectId}){
   const restore=async()=>{
     setBusy(true);setError("");
     try{
-      const result=await api("analysis/"+encodeURIComponent(analysisId.trim()));
+      const result=await domainApi(projectId,"snapshot",{analysis_id:analysisId});
       setSnapshot(result);localStorage.setItem(key,result.analysis_id);
       setMessage("Análise recuperada do SQLite.");
     }catch(e){setError(e.message)}finally{setBusy(false)}
@@ -108,24 +110,27 @@ export default function DataWorkspace({area,projectName,projectId}){
   return <div className="card" style={{padding:20}}>
     <h2>{area==="Conhecimento"?"Conhecimento do negócio":area==="Modelagem"?"Modelagem e contratos":"Entrada de dados"}</h2>
     <p>Ambiente único React + motores analíticos Python existentes. Análises persistidas no SQLite, sem abrir o Streamlit.</p>
-    {error&&<p role="alert" style={{color:"#a52a2a"}}>{error}</p>}
+    {(error||registryError)&&<p role="alert" style={{color:"#a52a2a"}}>{error||registryError}</p>}
     {message&&<p role="status">{message}</p>}
     {area==="Entrada de dados"&&<div className="catalogForm">
       <h3>Importar e analisar fonte tabular</h3>
       <p>Importadores recuperados: XLSX, XLSM e CSV. Amostragem técnica e perguntas semânticas automáticas.</p>
-      <label>Domínio do negócio<input value={domain} onChange={e=>setDomain(e.target.value)} placeholder="Ex.: despesas, estoque, condomínio"/></label>
+      <label>Domínio do negócio<select value={domain} onChange={e=>setDomain(e.target.value)}><option value="">Selecione o domínio</option>{registry.domains.map(d=><option key={d.id} value={d.id}>{d.name} · {d.documents.filter(id=>registry.documents.some(doc=>doc.id===id)).length} PDF(s)</option>)}</select></label>
+      <details><summary>Criar domínio ou vincular documentos existentes</summary><DomainManager projectId={projectId}/><button type="button" onClick={refreshRegistry}>Atualizar domínios disponíveis</button></details>
+      {!registry.domains.length&&<p>Crie um domínio antes de analisar dados. Um domínio novo pode começar sem documentos.</p>}
       <label>Objetivo da análise<textarea value={purpose} onChange={e=>setPurpose(e.target.value)} placeholder="O que você pretende analisar?"/></label>
       <label>Fonte<input type="file" accept=".csv,.xlsx,.xlsm" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
-      <div className="actions"><button onClick={processFile} disabled={!file||busy}>{busy?"Analisando...":"Analisar arquivo"}</button></div>
+      <div className="actions"><button onClick={processFile} disabled={!file||busy||!domain}>{busy?"Analisando...":"Analisar arquivo"}</button></div>
       <p className="hint">Limite inicial: 8 MB. Conteúdo tratado localmente no Codespaces, sem envio ao GitHub. Guarde o original para etapas posteriores.</p>
       <h3>Fontes e conectores adicionais</h3><p>PDF, XML, JSON, APIs e bancos SQL: conectores a incorporar e validar nesta interface; nenhum deles está anunciado como funcional.</p>
     </div>}
     <div className="catalogForm">
-      <h3>Análise persistida</h3>
-      <label>ID da análise<input value={analysisId} onChange={e=>setAnalysisId(e.target.value)} placeholder="Identificador UUID"/></label>
+      <h3>Fontes de dados cadastradas no projeto</h3>
+      <label>Fonte<select value={analysisId} onChange={e=>{setAnalysisId(e.target.value);setSnapshot(null);localStorage.setItem(key,e.target.value)}}><option value="">Selecione</option>{registry.sources.map(s=><option key={s.analysis_id} value={s.analysis_id}>{s.name} · {registry.domains.find(d=>d.id===s.domain_id)?.name}</option>)}</select></label>
       <div className="actions"><button disabled={!analysisId||busy} onClick={restore}>Recuperar análise</button></div>
-      {!snapshot&&<p>Nenhuma análise selecionada. Importe uma fonte em Entrada de dados ou informe um ID anterior.</p>}
+      {!snapshot&&<p>Nenhuma fonte selecionada. Importe novos dados em Entrada de dados; documentos permanecem disponíveis para modelagem conceitual.</p>}
     </div>
+    {area==="Modelagem"&&<DomainModel projectId={projectId} registry={registry} analysisId={analysisId}/>}
     {snapshot&&<div>
       <h3>{snapshot.profile.original_name}</h3>
       <p><b>Etapa atual:</b> {statusLabel(p.current_stage)} · <b>Questões pendentes:</b> {unresolved.length} · <b>Campos:</b> {fields.length}</p>
@@ -160,8 +165,6 @@ export default function DataWorkspace({area,projectName,projectId}){
         <p>O módulo Conhecimento do projeto disponibiliza biblioteca de PDFs oficiais e consulta de trechos por página. Na Modelagem, as evidências documentais são apresentadas com fonte para revisão antes de criar medidas.</p>
       </>}
       {area==="Modelagem"&&<>
-        <KnowledgeModelProposal projectId={projectId} fields={fields} analysisId={snapshot.analysis_id}/>
-        <ModelKnowledgeContext projectId={projectId} fields={fields}/>
         <h3>Pipeline de modelagem recuperado</h3>
         <table><thead><tr><th>Etapa</th><th>Estado desta análise</th></tr></thead><tbody>
           {PIPELINE.map(([label,key])=><tr key={label}><td>{label}</td><td>{key===null?"Perfil disponível":key==="semantic"?unresolved.length?"Perguntas pendentes":"Análise semântica registrada":key==="quality"?snapshot.quality?"Relatório preliminar disponível":"Não iniciado":statusLabel(p[key])}</td></tr>)}
