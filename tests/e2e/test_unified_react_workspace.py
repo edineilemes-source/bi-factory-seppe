@@ -28,6 +28,10 @@ def test_react_workspaces_share_a_persisted_analysis():
             page.get_by_role("button", name="Analisar arquivo").click()
             expect(page.get_by_text("Análise persistida. O arquivo original não foi alterado.")).to_be_visible(timeout=30000)
             expect(page.get_by_role("heading", name="Campos detectados")).to_be_visible()
+            expect(page.get_by_role("heading", name="Dicionário semântico da fonte")).to_be_visible()
+            page.get_by_label("Significado do campo").fill("Identificador da unidade no arquivo de teste")
+            page.get_by_role("button", name="Confirmar e memorizar associação").click()
+            expect(page.get_by_text("Decisão armazenada na memória do domínio.")).to_be_visible()
 
             page.get_by_role("button", name="Conhecimento").click()
             expect(page.get_by_role("heading", name="Conhecimento do projeto")).to_be_visible()
@@ -37,7 +41,7 @@ def test_react_workspaces_share_a_persisted_analysis():
             page.get_by_role("button", name="Modelagem").click()
             expect(page.get_by_role("heading", name="Pipeline de modelagem recuperado")).to_be_visible()
             expect(page.get_by_text("Esquema estrela", exact=True).first).to_be_visible()
-            page.get_by_label("Origem", exact=True).select_option("data")
+            page.get_by_label("Origem da modelagem", exact=True).select_option("data")
             page.get_by_role("button", name="Gerar proposta de modelo", exact=True).click()
             expect(page.get_by_text("Proposta de modelo — revisão obrigatória")).to_be_visible(timeout=30000)
 
