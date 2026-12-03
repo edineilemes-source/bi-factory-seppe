@@ -1,0 +1,171 @@
+"""Registro de domínios e fontes por projeto; sem cópia de documentos ou dados."""
+import json
+import re
+from uuid import uuid4
+import unittest
+from bi_knowledge_compiler import key,project_sources,catalog,open_store
+
+def context(pid):
+    import bi_factory_projects as p
+    project=p.get(pid)
+    root=p.DIR/pid
+    return p,project,root/"domain_registry_v1.json"
+
+def load(pid):
+    p,_,path=context(pid)
+    data=p._read(path,{"version":1,"domains":[],"sources":[]})
+    if data.get("version")!=1:raise ValueError("Versão de domínios incompatível.")
+    return data
+
+def domain(reg,did):
+    d=next((x for x in reg["domains"] if x["id"]==did),None)
+    if d is None:raise ValueError("Selecione um domínio do projeto.")
+    return d
+
+def create(reg,name):
+    if not isinstance(name,str) or not 1<=len(name.strip())<=100 or not key(name):raise ValueError("Informe o nome do domínio.")
+    if any(key(d["name"])==key(name) for d in reg["domains"]):raise ValueError("Domínio já cadastrado.")
+    d={"id":uuid4().hex,"name":name.strip(),"documents":[]}
+    reg["domains"].append(d)
+    return d
+
+def assign(reg,did,ids,active):
+    d=domain(reg,did)
+    if not isinstance(ids,list) or any(not isinstance(i,str) or i not in active for i in ids):
+        raise ValueError("Documento indisponível neste projeto.")
+    d["documents"]=list(dict.fromkeys(ids))
+    return d
+
+def scoped_records(reg,did,records):
+    allowed=set(domain(reg,did)["documents"])
+    return [r for r in records if r["evidence"]["document_id"] in allowed and r["status"]!="rejected"]
+
+def save_action(pid,data,action):
+    p,_,path=context(pid)
+    with p.LOCK:
+        reg=load(pid)
+        if action=="create":result=create(reg,data.get("name"))
+        elif action=="documents":
+            _,docs,_=project_sources(pid)
+            result=assign(reg,data.get("domain_id"),data.get("documents"),{d["id"] for d in docs})
+        elif action=="bind":
+            source=source_for(reg,data.get("analysis_id"))
+            source["domain_id"]=domain(reg,data.get("domain_id"))["id"]
+            result=source
+        else:raise ValueError("Operação inválida.")
+        p._write(path,reg)
+        return result
+
+def listing(pid):
+    reg=load(pid)
+    _,docs,_=project_sources(pid)
+    return {"domains":reg["domains"],"sources":reg["sources"],
+            "documents":[{"id":d["id"],"title":d["title"]} for d in docs]}
+
+def source_for(reg,aid):
+    s=next((s for s in reg["sources"] if s["analysis_id"]==aid),None)
+    if s is None:raise ValueError("Fonte não vinculada a este projeto.")
+    return s
+
+def upload(pid,data):
+    import bi_factory_analytics_adapter as analytics
+    p,project,path=context(pid)
+    did=data.get("domain_id")
+    d=domain(load(pid),did)
+    result=analytics.upload({"filename":data.get("filename"),"base64":data.get("base64"),
+        "context":{"project_name":project["name"],"business_domain":d["name"],"purpose":data.get("purpose","")}})
+    with p.LOCK:
+        reg=load(pid);domain(reg,did)
+        source={"analysis_id":result["analysis_id"],"name":result["profile"]["original_name"],"domain_id":did}
+        reg["sources"].append(source)
+        p._write(path,reg)
+    return result
+
+def snapshot(pid,aid):
+    source_for(load(pid),aid)
+    import bi_factory_analytics_adapter as analytics
+    return analytics.get(aid)
+
+def answer(pid,data):
+    source_for(load(pid),data.get("analysis_id"))
+    import bi_factory_analytics_adapter as analytics
+    return analytics.answer(data)
+
+def records_for(pid,did):
+    reg=load(pid);domain(reg,did)
+    root,docs,_=project_sources(pid)
+    db=open_store(root/"knowledge_compiler_v1.sqlite3")
+    try:return scoped_records(reg,did,catalog(db,{d["id"]:d["sha256"] for d in docs}))
+    finally:db.close()
+
+def conceptual(records,mode):
+    from bi_knowledge_modeling_focus import view
+    if mode not in ("relational","dimensional"):raise ValueError("Tipo de modelo inválido.")
+    groups=view(records)
+    # An inventory for conceptual design, not invented relationships or tables.
+    allowed={"entity","relationship","concept","rule"} if mode=="relational" else {"entity","relationship","fact","fact_to_review","dimension","measure","indicator","rule"}
+    items=[{"name":g["nomes"][0],"kind":g["categoria_sugerida"],"evidence":g["evidencias"][:3],
+            "relationship":g.get("relacao")} for g in groups if g["categoria_sugerida"] in allowed]
+    return {"mode":mode,"status":"conceptual_inventory","items":items,
+            "warnings":["Inventário de candidatos documentais; não constitui esquema lógico validado.",
+                        "Dados requeridos, grão, chaves, fórmulas e cardinalidades precisam de confirmação."]}
+
+def model(pid,data):
+    from bi_knowledge_integrated import proposal
+    did=data.get("domain_id")
+    if data.get("origin")=="knowledge":
+        return conceptual(records_for(pid,did),data.get("mode"))
+    if data.get("origin")!="data":raise ValueError("Origem inválida.")
+    aid=data.get("analysis_id");s=source_for(load(pid),aid)
+    if s["domain_id"]!=did:raise ValueError("Domínio da fonte não corresponde à seleção.")
+    snap=snapshot(pid,aid)
+    fields=[{**f,"sheet":sh["name"]} for sh in snap["profile"]["sheets"] for f in sh["fields"]]
+    return proposal(fields,records_for(pid,did),data.get("mode"))
+
+def dispatch(handler,method):
+    parts=handler.path.split("?")[0].strip("/").split("/")
+    if len(parts)!=5 or parts[:2]!=["api","projects"] or parts[3]!="domains":return False
+    pid,action=parts[2],parts[4]
+    try:
+        if method=="GET" and action=="list":result=listing(pid)
+        elif method=="POST" and action in ("create","documents","bind","upload","snapshot","answer","model"):
+            length=int(handler.headers.get("Content-Length","0"))
+            if not 1<=length<=(12*1024*1024 if action=="upload" else 65536):raise ValueError("Requisição inválida.")
+            data=json.loads(handler.rfile.read(length))
+            if not isinstance(data,dict) or data.get("project_id")!=pid:raise ValueError("Projeto inconsistente.")
+            if action in ("create","documents","bind"):result=save_action(pid,data,action)
+            elif action=="snapshot":result=snapshot(pid,data.get("analysis_id"))
+            else:result={"upload":upload,"answer":answer,"model":model}[action](pid,data)
+        else:handler._analytics_send({"error":"Operação de domínio inexistente."},404);return True
+        handler._analytics_send(result,200)
+    except (ValueError,KeyError,TypeError,OSError) as e:
+        handler._analytics_send({"error":str(e)[:200]},400)
+    except Exception:handler._analytics_send({"error":"Falha interna no domínio."},500)
+    return True
+
+def self_test():
+    class Tests(unittest.TestCase):
+        def setUp(self):
+            self.reg={"domains":[],"sources":[]}
+            self.a=create(self.reg,"CAPAG");self.b=create(self.reg,"Folha")
+        def test_duplicate(self):
+            with self.assertRaises(ValueError):create(self.reg,"capag")
+        def test_shared_doc(self):
+            for d in (self.a,self.b):assign(self.reg,d["id"],["x"],{"x"})
+            self.assertEqual(self.a["documents"],self.b["documents"])
+        def test_reject_other_project(self):
+            with self.assertRaises(ValueError):assign(self.reg,self.a["id"],["other"],{"x"})
+        def test_scope(self):
+            assign(self.reg,self.a["id"],["x"],{"x","y"})
+            rows=[{"status":"candidate","evidence":{"document_id":d}} for d in ("x","y")]
+            self.assertEqual(scoped_records(self.reg,self.a["id"],rows),rows[:1])
+            self.assertEqual(scoped_records(self.reg,self.b["id"],rows),[])
+        def test_source_scope(self):
+            self.reg["sources"]=[{"analysis_id":"a","domain_id":self.a["id"]}]
+            self.assertEqual(source_for(self.reg,"a")["domain_id"],self.a["id"])
+            with self.assertRaises(ValueError):source_for(self.reg,"b")
+        def test_conceptual_empty(self):
+            self.assertEqual(conceptual([],"dimensional")["items"],[])
+    return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
+
+if __name__=="__main__":raise SystemExit(self_test())
