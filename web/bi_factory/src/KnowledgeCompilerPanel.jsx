@@ -38,8 +38,9 @@ export function KnowledgeCompilerPanel({projectId}){
    <label>Lote <select value={limit} onChange={e=>setLimit(Number(e.target.value))} disabled={running}><option value={20}>20 trechos</option><option value={100}>100 trechos</option><option value={0}>Todos os pendentes elegíveis</option></select></label>
    <button disabled={busy||running||!status?.documents} onClick={()=>action("start",{mode,limit})}>Adquirir / continuar conhecimento</button>
    <button disabled={!running||busy} onClick={()=>action("pause",{})}>Pausar após trecho atual</button>
+   <label><input type="checkbox" checked={status?.auto===true} disabled={busy||!status} onChange={e=>action("settings",{auto:e.target.checked})}/> Processar automaticamente novos PDFs</label>
   </div>
-  <p style={hint}>O progresso geral não inclui a fila especializada. Checkpoints persistem após interrupções; reinicie a aquisição para retomar. {status?.source}</p>
+  <p style={hint}>A opção automática inicia a compilação após inclusão/indexação pela biblioteca, enquanto o servidor estiver ativo. O progresso geral não inclui a fila especializada. Checkpoints persistem após interrupções; reinicie a aquisição para retomar. {status?.source}</p>
   <hr/>
   <h2>Dicionário semântico</h2>
   <div style={toolbar}><label>Categoria <select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}><option value="">Todas</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v} ({status?.categories?.[k]||0})</option>)}</select></label>
