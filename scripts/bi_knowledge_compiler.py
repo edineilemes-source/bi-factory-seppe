@@ -121,7 +121,7 @@ def local_extractor(model, context=2048):
     return extract
 
 def open_store(path):
-    if path.is_symlink():
+    if str(path) != ':memory:' and Path(path).is_symlink():
         raise ValueError("Banco simbólico não permitido")
     db = sqlite3.connect(path, timeout=20)
     db.execute("PRAGMA foreign_keys=ON")
