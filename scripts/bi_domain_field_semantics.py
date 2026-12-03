@@ -23,7 +23,7 @@ def field_key(f):
 
 def signature(f):
     # Reuso conservador: mesma identidade normalizada e mesmo perfil estrutural.
-    return digest(json.dumps([VERSION,tokens(f["original_name"]),f.get("detected_type"),f.get("semantic_role_candidate"),bool(f.get("is_candidate_key"))]))
+    return digest(json.dumps([VERSION,key(f["sheet"]),key(f["technical_name"]),tokens(f["original_name"]),f.get("detected_type"),f.get("semantic_role_candidate"),bool(f.get("is_candidate_key"))]))
 
 def score(name,term):
     a=tokens(name);b=tokens(term)
@@ -126,10 +126,29 @@ def select_field(fields,fid):
     if f is None:raise ValueError("Campo não encontrado nesta análise.")
     return f
 
+def p_lock():
+    # Compartilha a exclusão mútua da aquisição para não competir com a IA.
+    from contextlib import contextmanager
+    from pathlib import Path
+    import fcntl
+    @contextmanager
+    def locked():
+        root=Path(__file__).resolve().parents[1]
+        path=root/".git/knowledge-compiler-v1/install.lock"
+        if not path.parent.is_dir():
+            path=root/"storage/working/projects/.compiler.lock"
+        path.parent.mkdir(parents=True,exist_ok=True)
+        with path.open("a") as handle:
+            try:fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:raise ValueError("A aquisição está processando. Pause antes de interpretar o campo.") from None
+            yield
+    return locked()
+
 def interpret(pid,data):
     _,dom,fields,records,_=inputs(pid,data.get("analysis_id"))
     f=select_field(fields,data.get("field_id"))
-    return infer(f,candidates(f,records),dom["name"])
+    with p_lock():
+        return infer(f,candidates(f,records),dom["name"])
 
 def decide(pid,data):
     p,dom,fields,records,path=inputs(pid,data.get("analysis_id"))
