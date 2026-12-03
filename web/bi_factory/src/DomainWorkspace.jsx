@@ -18,7 +18,7 @@ export function useDomainRegistry(projectId){
 }
 const panel={border:"1px solid #dce6ef",padding:16,borderRadius:9,margin:"14px 0",display:"grid",gap:10};
 const line={display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"};
-export function DomainManager({projectId}){
+export function DomainManager({projectId,onChanged}){
  const {registry,error,refresh}=useDomainRegistry(projectId);
  const [name,setName]=useState(""),[selected,setSelected]=useState(""),[docs,setDocs]=useState([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[failure,setFailure]=useState("");
  const d=registry.domains.find(x=>x.id===selected);
@@ -26,7 +26,7 @@ export function DomainManager({projectId}){
   const result=await domainApi(projectId,path,body);
   if(path==="create"){setName("");setSelected(result.id);setDocs([])}
   setNotice(path==="create"?"Domínio cadastrado.":"Vínculos documentais salvos.");
-  await refresh();
+  await refresh();onChanged?.(result);
  }catch(e){setFailure(e.message)}finally{setBusy(false)}};
  return <section style={panel}>
   <h3>Domínios de conhecimento</h3>
