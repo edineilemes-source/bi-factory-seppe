@@ -49,3 +49,19 @@ class DomainIntegrationTests(unittest.TestCase):
     def test_no_spurious_knowledge(self):
         draft=domains.model(self.pid,{"origin":"knowledge","domain_id":self.capag,"mode":"dimensional"})
         self.assertEqual(draft["items"],[])
+
+    def test_field_memory_reused_and_scoped(self):
+        import bi_domain_field_semantics as fs
+        payload={"domain_id":self.payroll,"filename":"folha.csv","base64":self.csv}
+        a=domains.upload(self.pid,payload)["analysis_id"]
+        inspected=fs.inspect(self.pid,{"analysis_id":a})
+        field=next(f for f in inspected["fields"] if f["name"]=="Valor")
+        self.assertIn("measure",field["roles"])
+        fs.decide(self.pid,{"analysis_id":a,"field_id":field["field_id"],"role":"measure",
+                            "meaning":"Valor da rubrica, sujeito à validação do grão.","confirmed":True})
+        restored=next(f for f in fs.inspect(self.pid,{"analysis_id":a})["fields"] if f["name"]=="Valor")
+        self.assertEqual(restored["decision"]["role"],"measure")
+        draft=domains.model(self.pid,{"origin":"data","mode":"dimensional","domain_id":self.payroll,"analysis_id":a})
+        self.assertTrue(any(f["domain_semantics"] for t in draft["tables"] for f in t["fields"] if f["name"]=="Valor"))
+        b=domains.upload(self.pid,{**payload,"domain_id":self.capag,"filename":"outra.csv"})["analysis_id"]
+        self.assertFalse(any(f["decision"] for f in fs.inspect(self.pid,{"analysis_id":b})["fields"]))
