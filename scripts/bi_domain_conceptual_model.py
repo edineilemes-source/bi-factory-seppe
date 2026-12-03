@@ -50,15 +50,20 @@ def build(records):
         edges.append({"from":a[0],"to":b[0],"label":r.get("predicate",""),"status":"candidate",
                       "evidence":reference(r),"cardinality":"unknown"})
     measures=[n for n in nodes if n["kind"]=="measure"]
-    for indicator in [n for n in nodes if n["kind"]=="indicator"]:
+    indicators=[n for n in nodes if n["kind"]=="indicator"]
+    mentions=defaultdict(list)
+    for r in records:
+        q=key(r.get("quote",""))
+        for n in indicators+measures:
+            if any(literal(q,a) for a in n["aliases"]):mentions[n["id"]].append(r)
+    for indicator in indicators:
         inputs=[]
         for measure in measures:
             links=[e for e in edges if {e["from"],e["to"]}=={indicator["id"],measure["id"]}]
             # A relationship is still a candidate, not a validated formula input.
             snippets=[]
-            for r in records:
-                q=r.get("quote","")
-                if any(literal(q,n) for n in indicator["aliases"]) and any(literal(q,n) for n in measure["aliases"]):
+            for r in mentions[indicator["id"]]:
+                if any(literal(r.get("quote",""),n) for n in measure["aliases"]):
                     snippets.append(reference(r))
                     if len(snippets)>=2:break
             if links or snippets:
@@ -67,7 +72,7 @@ def build(records):
                     "evidence":[e["evidence"] for e in links[:2]] or snippets})
         formulas=[{"text":r["formula"],"evidence":reference(r)} for r in records
                   if r["kind"]=="indicator" and normname(r["name"])==normname(indicator["name"])
-                  and r.get("formula") and literal(r.get("quote",""),r["formula"])]
+                  and r.get("formula") and " ".join(r["formula"].split()) in " ".join(r.get("quote","").split())]
         req.append({"indicator":indicator["name"],"node_id":indicator["id"],"inputs":inputs,
                     "formula_candidates":formulas[:3],"status":"needs_review",
                     "note":"Dependências candidatas; fórmula, período, unidade e regra de agregação não confirmados."})
@@ -85,7 +90,6 @@ def compare(graph,fields):
             for f in fields:
                 s=score(f["original_name"],i["name"])
                 d=f.get("domain_semantics") or {}
-                if d.get("role")=="measure" and d.get("record_id") in {e["id"] for e in i["evidence"]}:s=max(s,100)
                 if s and (d.get("role") or f.get("semantic_role_candidate"))=="measure":
                     matches.append({"name":f["original_name"],"sheet":f["sheet"],"score":s})
             inputs.append({**i,"fields":sorted(matches,key=lambda m:-m["score"])[:5],
