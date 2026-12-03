@@ -223,7 +223,7 @@ def matches_for(name,records):
     if not n:return []
     return [r for r in records if r["status"]!="rejected" and n in {key(r["name"]),*(key(a) for a in r.get("aliases",[]))}]
 
-def proposal(fields,records,mode):
+def proposal(fields,records,mode,*,trusted_domain=False):
     if mode not in ("relational","dimensional"):raise ValueError("Tipo de modelo inválido.")
     if not isinstance(fields,list) or not 1<=len(fields)<=300:raise ValueError("Importe uma fonte com até 300 campos.")
     sheets={}
@@ -241,14 +241,14 @@ def proposal(fields,records,mode):
         approved_kinds={focus.triage(r)[0] for r in approved}
         if approved_kinds=={"measure"}:suggested="measure"
         elif approved_kinds=={"dimension"}:suggested="category"
-        decision=f.get("domain_semantics")
+        decision=f.get("domain_semantics") if trusted_domain else None
         if decision:
             suggested=decision["role"]
         row={"name":name,"type":typ,"role":suggested,"profile_role":observed,
              "domain_semantics":decision,
              "key_candidate":f.get("is_candidate_key") is True,
              "aggregation":"unknown",
-             "knowledge":[{"name":r["name"],"kind":r["kind"],"status":r["status"],"evidence":r["evidence"]} for r in (f.get("domain_matches") or m)[:8]]}
+             "knowledge":[{"name":r["name"],"kind":r["kind"],"status":r["status"],"evidence":r["evidence"]} for r in ((f.get("domain_matches") or m) if trusted_domain else m)[:8]]}
         sheets.setdefault(sheet,[]).append(row)
     tables=[];relations=[];warnings=[]
     for sheet,cols in sheets.items():
