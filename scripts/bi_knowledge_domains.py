@@ -153,7 +153,7 @@ def model(pid,data):
         fields=[{**f,"sheet":sh["name"]} for sh in snap["profile"]["sheets"] for f in sh["fields"]]
         from bi_domain_field_semantics import enrich
         records=records_for(pid,did)
-        result=proposal(enrich(pid,aid,fields,records),records,mode)
+        result=proposal(enrich(pid,aid,fields,records),records,mode,trusted_domain=True)
     else:raise ValueError("Origem inválida.")
     p,_,path=context(pid)
     result.update({"id":uuid4().hex,"project_id":pid,"domain_id":did,"analysis_id":aid,"origin":origin})
