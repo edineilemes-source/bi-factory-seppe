@@ -38,7 +38,6 @@ class FastRepairTests(unittest.TestCase):
         self.assertIn('"num_predict":96,"num_ctx":1024',result)
         self.assertIn('timeout=42',result)
         self.assertIn('"keep_alive":"10m"',result)
-        self.assertIn('references',result.lower() if False else 'references') if False else None
         self.assertIn('referencias (lista dos números usados',result)
         self.assertIn('query_concepts(pid,search_query,limit=5)',result)
         self.assertIn('evidence["matches"][:2]',result)
@@ -69,9 +68,26 @@ class FastRepairTests(unittest.TestCase):
 
     def test_react_error_and_followup_field_preserved(self):
         source=(ROOT.parent/"web/bi_factory/src/KnowledgeChat.jsx").read_text()
+        # O GitHub já inclui a correção do cache; reconstruímos a versão
+        # anteriormente instalada no Codespaces para testar o instalador.
+        new_cache=('   if(result?.answer_type==="ai_local"||result?.answer_type==="approved_concept"){\n'
+                   '    answerCache.current.set(key,result);\n'
+                   '    if(answerCache.current.size>20)\n'
+                   '     answerCache.current.delete(answerCache.current.keys().next().value);\n'
+                   '   }')
+        old_cache=('   answerCache.current.set(key,result);\n'
+                   '   if(answerCache.current.size>20)\n'
+                   '    answerCache.current.delete(answerCache.current.keys().next().value);')
+        self.assertIn(new_cache,source)
+        source=source.replace(new_cache,old_cache,1)
+        source=source.replace(
+            'onClick={()=>{setMessages([]);setRequestError("");answerCache.current.clear()}}',
+            'onClick={()=>{setMessages([]);setRequestError("")}}',1)
         result=fast.patch_chat(source)
         self.assertIn("BI_FACTORY_OLLAMA_FAST_STATUS_V1",result)
         self.assertIn("msg.result?.message",result)
+        self.assertIn('if(result?.answer_type==="ai_local"',result)
+        self.assertIn('answerCache.current.clear()}}',result)
         self.assertIn("BI_KNOWLEDGE_FOLLOWUP_V1",result)
         self.assertTrue(result.index('className="knowledgeChatHistory"')<
                         result.index('className="knowledgeChatComposer"'))
