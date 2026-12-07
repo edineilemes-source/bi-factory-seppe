@@ -54,3 +54,47 @@ def test_react_workspaces_share_a_persisted_analysis():
             expect(page.get_by_role("button", name="Novo produto")).to_be_visible()
         finally:
             browser.close()
+
+def test_domain_pipeline_executes_original_engines_in_browser():
+    base = os.environ.get("BI_BROWSER_TEST_URL", "http://127.0.0.1:8506/")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(base, wait_until="domcontentloaded")
+            page.get_by_role("button", name="Abrir projeto").first.click()
+            page.get_by_role("button", name="Entrada de dados").click()
+            page.get_by_text("Criar domínio ou vincular documentos existentes", exact=True).click()
+            page.get_by_label("Novo domínio").fill("Folha sintética — motores")
+            page.get_by_role("button", name="Criar domínio", exact=True).click()
+            expect(page.get_by_label("Domínio do negócio")).not_to_have_value("")
+            content=("Matricula,Valor\n"+"".join(f"M{i:03d},{100+i}.50\n" for i in range(1,21))).encode()
+            page.locator('input[type="file"]').set_input_files({
+                "name":"modelo-motores.csv","mimeType":"text/csv","buffer":content})
+            page.get_by_role("button", name="Analisar arquivo").click()
+            expect(page.get_by_text("Análise persistida. O arquivo original não foi alterado.")).to_be_visible(timeout=30000)
+            for index,role,meaning in [(0,"identifier","Identificador da matrícula"),(1,"measure","Valor da ocorrência")]:
+                page.get_by_label("Campo para revisão").select_option(index=index)
+                page.get_by_label("Papel confirmado").select_option(role)
+                page.get_by_label("Significado do campo").fill(meaning)
+                page.get_by_role("button", name="Confirmar e memorizar associação").click()
+                expect(page.get_by_text("Decisão armazenada na memória do domínio.")).to_be_visible()
+            page.get_by_role("button", name="Modelagem").click()
+            expect(page.get_by_role("heading", name="Modelagem analítica — motores originais")).to_be_visible()
+            page.get_by_role("button", name="Preparar dados completos").click()
+            expect(page.get_by_text("20 linhas · 2 campos",exact=False)).to_be_visible(timeout=60000)
+            page.get_by_role("button", name="Descobrir grão analítico").click()
+            page.get_by_label("Chave candidata", exact=True).select_option(index=1)
+            page.get_by_label("O que uma linha representa?").fill("Uma ocorrência por matrícula")
+            page.get_by_label("Confirmo a granularidade de negócio, não apenas a unicidade.").check()
+            page.get_by_role("button", name="Confirmar grão", exact=True).click()
+            page.get_by_role("button", name="Descobrir fatos e dimensões").click()
+            expect(page.get_by_role("heading", name="Proposta dimensional dos motores originais")).to_be_visible(timeout=60000)
+            page.get_by_label("Revisei fatos, dimensões, medidas e riscos da proposta dimensional.").check()
+            page.get_by_role("button", name="Gerar contrato lógico estrela").click()
+            expect(page.get_by_role("heading", name="Contrato lógico estrela — candidato")).to_be_visible(timeout=60000)
+            page.get_by_role("button", name="Entrada de dados").click()
+            page.get_by_role("button", name="Modelagem").click()
+            expect(page.get_by_role("heading", name="Contrato lógico estrela — candidato")).to_be_visible(timeout=30000)
+        finally:
+            browser.close()
