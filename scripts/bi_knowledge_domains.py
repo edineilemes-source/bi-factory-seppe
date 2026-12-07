@@ -127,9 +127,9 @@ def records_for(pid,did):
     finally:db.close()
 
 def conceptual(records,mode):
-    from bi_knowledge_modeling_focus import view
+    from bi_domain_conceptual_model import clean_groups
     if mode not in ("relational","dimensional"):raise ValueError("Tipo de modelo inválido.")
-    groups=view(records)
+    groups=clean_groups(records)
     # An inventory for conceptual design, not invented relationships or tables.
     allowed={"entity","relationship","concept","rule"} if mode=="relational" else {"entity","relationship","fact","fact_to_review","dimension","measure","indicator","rule"}
     items=[{"name":g["nomes"][0],"kind":g["categoria_sugerida"],"evidence":g["evidencias"][:3],
@@ -144,11 +144,11 @@ def model(pid,data):
     reg=load(pid);domain(reg,did)
     origin=data.get("origin");mode=data.get("mode")
     aid=None
-    from bi_domain_conceptual_model import build, compare
+    from bi_domain_conceptual_model import build, compare, indexed_pages
     records=records_for(pid,did)
     if origin=="knowledge":
         result=conceptual(records,mode)
-        result["graph"]=build(records)
+        result["graph"]=build(records,indexed_pages(pid,did))
     elif origin=="data":
         aid=data.get("analysis_id");s=source_for(reg,aid)
         if s["domain_id"]!=did:raise ValueError("Domínio da fonte não corresponde à seleção.")
@@ -157,7 +157,7 @@ def model(pid,data):
         from bi_domain_field_semantics import enrich
         enriched=enrich(pid,aid,fields,records)
         result=proposal(enriched,records,mode,trusted_domain=True)
-        result["indicator_requirements"]=compare(build(records),enriched)
+        result["indicator_requirements"]=compare(build(records,indexed_pages(pid,did)),enriched)
         result["legacy_pipeline"]=snap["pipeline"]
     else:raise ValueError("Origem inválida.")
     p,_,path=context(pid)
