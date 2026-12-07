@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -57,3 +59,33 @@ jobs:
       - run: python -m py_compile scripts/install_domain_modeling.py
 
       - run: python -m py_compile scripts/bi_domain_pipeline.py scripts/install_domain_pipeline.py
+
+      - name: Verify DataWorkspace reconciliation preserves local changes
+        run: |
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          import install_domain_pipeline_reconcile as i
+          # Simulate the last confirmed installed UI with a separate local customization.
+          import subprocess
+          i.ROOT=Path.cwd()
+          base=subprocess.check_output(["git","show","7762cc4509f7add6cda2b2023ffe5d88d2540a6d:"+i.DATA]).decode()
+          # Use checked-out target to avoid requiring the entire history in CI.
+          target=Path(i.DATA).read_text()
+          original_git=i.git
+          i.git=lambda *args: base.encode() if args[-1].startswith("7762cc45") else target.encode()
+          local=base.replace('const KEY="bi-factory-last-analysis-id";','// LOCAL_CUSTOMIZATION_PRESERVED\nconst KEY="bi-factory-last-analysis-id";')
+          merged=i.patch_data(local)
+          assert "// LOCAL_CUSTOMIZATION_PRESERVED" in merged
+          assert "<DomainPipeline key={snapshot.analysis_id}" in merged
+          assert merged.replace("// LOCAL_CUSTOMIZATION_PRESERVED\n","")==target
+          assert i.patch_data(target)==target
+          try:
+              i.merge_data_text("local\n","base\n","remote\n")
+          except RuntimeError as e:
+              assert "CONFLITO_REAL" in str(e)
+          else:
+              raise AssertionError("Overlapping local modification was not blocked")
+          print("Reconciliation preservation and conflict guard OK")
+          PY
