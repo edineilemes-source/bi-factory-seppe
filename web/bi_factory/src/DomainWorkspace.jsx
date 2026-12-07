@@ -67,7 +67,9 @@ export function DomainModel({projectId,registry,analysisId}){
    <strong>{draft.items?"Elementos conceituais candidatos":"Proposta de modelo — revisão obrigatória"}</strong>
    {draft.graph&&<ConceptualGraph graph={draft.graph}/>}
    {(draft.graph||draft.indicator_requirements)&&<IndicatorRequirements items={draft.graph?.indicator_requirements||draft.indicator_requirements}/>}
-   {draft.items&&(!draft.items.length?<p>Nenhuma evidência classificada no domínio. Vincule documentos em Conhecimento.</p>:draft.items.map((item,i)=><details key={i}><summary>{item.name} · {item.kind}</summary>{item.relationship&&<p>{item.relationship.source} → {item.relationship.predicate} → {item.relationship.target}</p>}{item.evidence.map(e=><p key={e.id}>{e.documento} · p. {e.pagina}: {e.trecho}</p>)}</details>))}
+   {draft.items&&<details><summary>Inventário documental — {draft.items.length} elementos candidatos</summary>
+   {(!draft.items.length?<p>Nenhuma evidência classificada no domínio. Vincule documentos em Conhecimento.</p>:draft.items.map((item,i)=><details key={i}><summary>{item.name} · {item.kind}</summary>{item.relationship&&<p>{item.relationship.source} → {item.relationship.predicate} → {item.relationship.target}</p>}{item.evidence.map(e=><p key={e.id}>{e.documento} · p. {e.pagina}: {e.trecho}</p>)}</details>))}
+   </details>}
    {draft.tables?.map((t,i)=><article key={i} style={panel}><b>{t.name}</b><p>{t.kind} · grão: {t.grain}</p><table><thead><tr><th>Campo</th><th>Papel candidato</th><th>Evidências</th></tr></thead><tbody>{t.fields.map((f,j)=><tr key={j}><td>{f.name}</td><td>{f.role}{f.domain_semantics&&<div><b>Memória validada:</b> {f.domain_semantics.meaning}</div>}</td><td>{f.knowledge.map((k,z)=><div key={z}>{k.name} · {k.evidence.title}, p. {k.evidence.page} · {k.status}</div>)}</td></tr>)}</tbody></table></article>)}
    {draft.relationships?.map((r,i)=><p key={i}>{r.from} → {r.to}: {r.field} · {r.status}</p>)}
    {draft.warnings?.map((w,i)=><p key={i} className="hint">{w}</p>)}
