@@ -3,10 +3,8 @@ The first pilot is restricted to one sheet with unambiguous column names.
 All stages use the server-owned original and domain-scoped semantic decisions.
 """
 from pathlib import Path
-from collections.abc import Iterator
 from dataclasses import dataclass
 from threading import Lock
-import hashlib
 import json
 
 from bi_knowledge_compiler import digest
@@ -135,7 +133,8 @@ def _execute(pid,data,action):
             "quality":quality.model_dump(mode="json"),"status":"prepared",
             "prepared":{"id":artifact.prepared_dataset_id,"version":artifact.version,
             "rows":artifact.row_count,"fields":artifact.field_count,"status":artifact.status.value,
-            "fingerprint":artifact.fingerprint,"domain_decisions":len(decisions)}}
+            "fingerprint":artifact.fingerprint,"domain_decisions":len(decisions),
+                "quality_issue_count":len(quality.issues),"quality_scope":"amostral"}}
     else:
         if not state or state["stamp"]!=stamp:raise ValueError("Prepare uma nova versão com a semântica atual.")
         artifact=repo.get_prepared_artifact(state["artifact_id"])
@@ -151,7 +150,8 @@ def _execute(pid,data,action):
             result=discover_grain_from_artifact(reader,version=repo.next_grain_report_version(artifact.prepared_dataset_id))
             repo.save_grain_discovery_report(result)
             state={k:v for k,v in state.items() if k in ("stamp","artifact_id","quality","prepared")}
-            state.update(status="grain_candidate",grain=result.model_dump(mode="json"))
+            state.update(status="grain_candidate",grain=result.model_dump(mode="json"),
+                grain_warning="A descoberta por artefato avalia unicidade/cobertura completas; não comprova todas as dependências ou riscos de agregação.")
         elif action=="confirm-grain":
             if state["status"]!="grain_candidate" or data.get("confirmed") is not True:raise ValueError("Confirme a proposta de grão apresentada.")
             observed=GrainDiscoveryReport.model_validate(state["grain"])
@@ -159,7 +159,8 @@ def _execute(pid,data,action):
             candidate=next((c for c in observed.grain_candidates if c.candidate_id==data.get("candidate_id")),None)
             # Restrict this pilot to a unique, complete key; other grain types
             # require the richer original review workflow, not automatic approval.
-            if not candidate or candidate.uniqueness_ratio!=1 or candidate.coverage_ratio!=1 or not candidate.complete_row_count:
+            if observed.grain_classification.value=="MULTI_GRAIN":raise ValueError("Fonte com múltiplos grãos exige revisão específica; não aprovada neste piloto.")
+            if not candidate or candidate.distinct_count!=artifact.row_count or candidate.complete_row_count!=artifact.row_count or not artifact.row_count:
                 raise ValueError("Selecione candidato com unicidade e cobertura de 100%.")
             description=data.get("description")
             if not isinstance(description,str) or not 1<=len(description.strip())<=300:raise ValueError("Descreva o que uma linha representa.")
