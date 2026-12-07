@@ -172,7 +172,7 @@ def dispatch(handler,method):
     pid,action=parts[2],parts[4]
     try:
         if method=="GET" and action=="list":result=listing(pid)
-        elif method=="POST" and action in ("create","documents","bind","adopt","upload","snapshot","answer","model","fields","interpret-field","decide-field"):
+        elif method=="POST" and action in ("create","documents","bind","adopt","upload","snapshot","answer","model","fields","interpret-field","decide-field","pipeline-status","prepare","grain","confirm-grain","dimensional","star"):
             length=int(handler.headers.get("Content-Length","0"))
             if not 1<=length<=(12*1024*1024 if action=="upload" else 65536):raise ValueError("Requisição inválida.")
             data=json.loads(handler.rfile.read(length))
@@ -182,6 +182,9 @@ def dispatch(handler,method):
             elif action in ("fields","interpret-field","decide-field"):
                 import bi_domain_field_semantics as fs
                 result={"fields":fs.inspect,"interpret-field":fs.interpret,"decide-field":fs.decide}[action](pid,data)
+            elif action in ("pipeline-status","prepare","grain","confirm-grain","dimensional","star"):
+                import bi_domain_pipeline as pipeline
+                result=pipeline.execute(pid,data,action)
             else:result={"upload":upload,"answer":answer,"model":model}[action](pid,data)
         else:handler._analytics_send({"error":"Operação de domínio inexistente."},404);return True
         handler._analytics_send(result,200)
