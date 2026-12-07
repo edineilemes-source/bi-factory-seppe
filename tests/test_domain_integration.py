@@ -80,3 +80,45 @@ class DomainIntegrationTests(unittest.TestCase):
             self.assertEqual(item["inputs"][0]["status"],"cooccurrence_candidate")
             self.assertEqual(item["formula_candidates"],[])
             self.assertTrue((projects.DIR/self.pid/"domain-model-drafts"/(draft["id"]+".json")).is_file())
+
+    def test_original_engines_prepare_grain_dimensional_star(self):
+        import bi_domain_pipeline as pipe
+        import bi_domain_field_semantics as fs
+        content=("Matricula,Valor\n"+"".join(f"M{i:03d},{100+i}.50\n" for i in range(1,21))).encode()
+        a=domains.upload(self.pid,{"domain_id":self.payroll,"filename":"modelo.csv","base64":base64.b64encode(content).decode()})["analysis_id"]
+        payload={"analysis_id":a}
+        fields=fs.inspect(self.pid,payload)["fields"]
+        for field in fields:
+            role="identifier" if field["name"]=="Matricula" else "measure"
+            fs.decide(self.pid,{**payload,"field_id":field["field_id"],"role":role,"meaning":field["name"],"confirmed":True})
+        self.assertEqual(pipe.execute(self.pid,payload,"pipeline-status")["status"],"not_started")
+        with self.assertRaises(ValueError):pipe.execute(self.pid,payload,"star")
+        state=pipe.execute(self.pid,payload,"prepare")
+        self.assertEqual(state["prepared"]["rows"],20)
+        self.assertEqual(state["prepared"]["domain_decisions"],2)
+        self.assertNotEqual(state["prepared"]["status"],"BLOCKED")
+        state=pipe.execute(self.pid,payload,"grain")
+        g=next(x for x in state["grain"]["grain_candidates"] if x["distinct_count"]==20 and x["complete_row_count"]==20)
+        confirmation={**payload,"report_id":state["grain"]["grain_discovery_report_id"],"candidate_id":g["candidate_id"],"description":"Uma ocorrência por matrícula","confirmed":True}
+        with self.assertRaises(ValueError):pipe.execute(self.pid,{**confirmation,"confirmed":False},"confirm-grain")
+        state=pipe.execute(self.pid,confirmation,"confirm-grain")
+        self.assertEqual(state["status"],"grain_confirmed")
+        state=pipe.execute(self.pid,payload,"dimensional")
+        self.assertTrue(state["dimensional"]["fact_candidates"])
+        self.assertTrue(state["dimensional"]["measure_candidates"])
+        state=pipe.execute(self.pid,{**payload,"report_id":state["dimensional"]["report_id"],"confirmed":True},"star")
+        self.assertTrue(state["star"]["contract"]["fact_tables"])
+        self.assertEqual(pipe.execute(self.pid,payload,"pipeline-status")["status"],"star_candidate")
+        self.assertEqual((analytics.RAW_DIRECTORY/a/"modelo.csv").read_bytes(),content)
+        field=next(f for f in fields if f["name"]=="Valor")
+        fs.decide(self.pid,{**payload,"field_id":field["field_id"],"role":"measure","meaning":"Valor revisado","confirmed":True})
+        self.assertEqual(pipe.execute(self.pid,payload,"pipeline-status")["status"],"stale")
+        other=projects.create({"name":"Outro projeto","theme":"Teste"})["id"]
+        with self.assertRaises(ValueError):pipe.execute(other,payload,"pipeline-status")
+
+    def test_pipeline_refuses_changed_original(self):
+        import bi_domain_pipeline as pipe
+        a=domains.upload(self.pid,{"domain_id":self.payroll,"filename":"folha.csv","base64":self.csv})["analysis_id"]
+        (analytics.RAW_DIRECTORY/a/"folha.csv").write_bytes(b"Matricula,Valor\n999,1\n")
+        with self.assertRaisesRegex(ValueError,"Original alterado"):
+            pipe.execute(self.pid,{"analysis_id":a},"prepare")
