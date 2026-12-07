@@ -1,7 +1,8 @@
 import React,{useEffect,useState} from "react";
-import {DomainManager,DomainModel,domainApi,useDomainRegistry} from "./DomainWorkspace.jsx";
+import {DomainModel,domainApi,useDomainRegistry} from "./DomainWorkspace.jsx";
 import DomainFieldReview from "./DomainFieldReview.jsx";
 import DomainPipeline from "./DomainPipeline.jsx";
+import {DataIntake,SourceCatalog,IntakeReview} from "./DataIntake.jsx";
 
 /* React presentation only. All interpretation, persistence and tests live in core/*. */
 const KEY="bi-factory-last-analysis-id";
@@ -19,14 +20,6 @@ const PIPELINE=[
   ["Dry Run","database_dry_run_status"],
 ];
 const pending=q=>q.status==="PENDING";
-const readBase64=async file=>{
-  const data=new Uint8Array(await file.arrayBuffer());
-  let binary="";
-  for(let i=0;i<data.length;i+=8192){
-    binary+=String.fromCharCode(...data.subarray(i,i+8192));
-  }
-  return btoa(binary);
-};
 async function api(path,body){
   const response=await fetch("/api/analytics/"+path,{
     method:body?"POST":"GET",
@@ -47,8 +40,7 @@ const statusLabel=value=>{
 export default function DataWorkspace({area,projectName,projectId}){
   const [cap,setCap]=useState(null),[snapshot,setSnapshot]=useState(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
-  const [file,setFile]=useState(null),[domain,setDomain]=useState("");
-  const [purpose,setPurpose]=useState(""),[answers,setAnswers]=useState({});
+  const [answers,setAnswers]=useState({});
   const key=KEY+"-"+(projectId||"legacy");
   const [analysisId,setAnalysisId]=useState("");
   const {registry,error:registryError,refresh:refreshRegistry}=useDomainRegistry(projectId);
@@ -67,21 +59,8 @@ export default function DataWorkspace({area,projectName,projectId}){
     return ()=>{active=false};
   },[analysisId,projectId,registry.sources]);
 
-  const processFile=async()=>{
-    if(!file||!domain)return;
-    setBusy(true);setError("");setMessage("");
-    try{
-      if(file.size>8*1024*1024)throw Error("O limite inicial é de 8 MB por arquivo.");
-      const result=await domainApi(projectId,"upload",{
-        filename:file.name,base64:await readBase64(file),domain_id:domain,purpose,
-      });
-      await refreshRegistry();
-      setSnapshot(result);setAnalysisId(result.analysis_id);
-      localStorage.setItem(key,result.analysis_id);
-      setMessage("Análise persistida. O arquivo original não foi alterado.");
-    }catch(e){setError(e.message)}
-    finally{setBusy(false)}
-  };
+  const selectSource=aid=>{setAnalysisId(aid);setSnapshot(null);localStorage.setItem(key,aid)};
+  const onImported=result=>{setAnalysisId(result.analysis_id);setSnapshot(result);localStorage.setItem(key,result.analysis_id);setMessage("Análise persistida. O arquivo original não foi alterado.")};
   const reply=async q=>{
     const choice=answers[q.question_id]?.answer||q.options[0];
     const detail=answers[q.question_id]?.custom_answer||"";
@@ -115,24 +94,17 @@ export default function DataWorkspace({area,projectName,projectId}){
   const fields=snapshot?.profile?.sheets?.flatMap(sheet=>sheet.fields.map(f=>({...f,sheet:sheet.name})))||[];
   const unresolved=questions.filter(pending);
   const p=snapshot?.pipeline||{};
+  const selectedDomain=registry.domains.find(d=>d.id===registry.sources.find(s=>s.analysis_id===analysisId)?.domain_id);
 
   return <div className="card" style={{padding:20}}>
     <h2>{area==="Conhecimento"?"Conhecimento do negócio":area==="Modelagem"?"Modelagem e contratos":"Entrada de dados"}</h2>
     <p>Ambiente único React + motores analíticos Python existentes. Análises persistidas no SQLite, sem abrir o Streamlit.</p>
     {(error||registryError)&&<p role="alert" style={{color:"#a52a2a"}}>{error||registryError}</p>}
     {message&&<p role="status">{message}</p>}
-    {area==="Entrada de dados"&&<div className="catalogForm">
-      <h3>Importar e analisar fonte tabular</h3>
-      <p>Importadores recuperados: XLSX, XLSM e CSV. Amostragem técnica e perguntas semânticas automáticas.</p>
-      <label>Domínio do negócio<select value={domain} onChange={e=>setDomain(e.target.value)}><option value="">Selecione o domínio</option>{registry.domains.map(d=><option key={d.id} value={d.id}>{d.name} · {d.documents.filter(id=>registry.documents.some(doc=>doc.id===id)).length} PDF(s)</option>)}</select></label>
-      <details><summary>Criar domínio ou vincular documentos existentes</summary><DomainManager projectId={projectId} onChanged={async d=>{await refreshRegistry();if(d?.id)setDomain(d.id)}}/></details>
-      {!registry.domains.length&&<p>Crie um domínio antes de analisar dados. Um domínio novo pode começar sem documentos.</p>}
-      <label>Objetivo da análise<textarea value={purpose} onChange={e=>setPurpose(e.target.value)} placeholder="O que você pretende analisar?"/></label>
-      <label>Fonte<input type="file" accept=".csv,.xlsx,.xlsm" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
-      <div className="actions"><button onClick={processFile} disabled={!file||busy||!domain}>{busy?"Analisando...":"Analisar arquivo"}</button></div>
-      <p className="hint">Limite inicial: 8 MB. Conteúdo tratado localmente no Codespaces, sem envio ao GitHub. Guarde o original para etapas posteriores.</p>
-      <h3>Fontes e conectores adicionais</h3><p>PDF, XML, JSON, APIs e bancos SQL: conectores a incorporar e validar nesta interface; nenhum deles está anunciado como funcional.</p>
-    </div>}
+    {area==="Entrada de dados"&&<>
+      <DataIntake projectId={projectId} projectName={projectName} registry={registry} onChanged={refreshRegistry} onImported={onImported}/>
+      <SourceCatalog registry={registry} selected={analysisId} onSelect={selectSource}/>
+    </>}
     <div className="catalogForm">
       <h3>Fontes de dados cadastradas no projeto</h3>
       <label>Fonte<select value={analysisId} onChange={e=>{setAnalysisId(e.target.value);setSnapshot(null);localStorage.setItem(key,e.target.value)}}><option value="">Selecione</option>{registry.sources.map(s=><option key={s.analysis_id} value={s.analysis_id}>{s.name} · {registry.domains.find(d=>d.id===s.domain_id)?.name}</option>)}</select></label>
@@ -157,7 +129,8 @@ export default function DataWorkspace({area,projectName,projectId}){
         <div className="table-scroll"><table><thead><tr><th>Campo</th><th>Tipo</th><th>Hipótese</th><th>Confiança</th></tr></thead><tbody>
           {fields.map(f=><tr key={f.sheet+f.technical_name}><td>{f.original_name}</td><td>{f.detected_type}</td><td>{f.semantic_role_candidate}</td><td>{Math.round(f.semantic_role_confidence*100)}%</td></tr>)}
         </tbody></table></div>
-        <DomainFieldReview key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>
+        <IntakeReview key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id} registry={registry} onChanged={refreshRegistry}/>
+        {!selectedDomain?.provisional&&<DomainFieldReview key={snapshot.analysis_id+selectedDomain?.id} projectId={projectId} analysisId={snapshot.analysis_id}/>}
         <h3>Qualidade preliminar</h3>
         {snapshot.quality?<p>Relatório gerado com os motores existentes. Situação: {statusLabel(snapshot.quality.status)}. A avaliação depende de confirmação das regras de negócio.</p>:<p>Ainda não existe relatório de qualidade.</p>}
       </>}
@@ -180,7 +153,7 @@ export default function DataWorkspace({area,projectName,projectId}){
         <p>O módulo Conhecimento do projeto disponibiliza biblioteca de PDFs oficiais e consulta de trechos por página. Na Modelagem, as evidências documentais são apresentadas com fonte para revisão antes de criar medidas.</p>
       </>}
       {area==="Modelagem"&&<>
-        <DomainPipeline key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>
+        {selectedDomain?.provisional?<p>Confirme o assunto da fonte em Entrada de dados antes da modelagem.</p>:<DomainPipeline key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>}
         <h3>Pipeline de modelagem recuperado</h3>
         <table><thead><tr><th>Etapa</th><th>Estado desta análise</th></tr></thead><tbody>
           {PIPELINE.map(([label,key])=><tr key={label}><td>{label}</td><td>{key===null?"Perfil disponível":key==="semantic"?unresolved.length?"Perguntas pendentes":"Análise semântica registrada":key==="quality"?snapshot.quality?"Relatório preliminar disponível":"Não iniciado":statusLabel(p[key])}</td></tr>)}
