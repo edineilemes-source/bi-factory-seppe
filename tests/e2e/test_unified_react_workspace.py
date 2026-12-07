@@ -16,16 +16,14 @@ def test_react_workspaces_share_a_persisted_analysis():
             page.get_by_role("button", name="Abrir projeto").first.click()
             page.get_by_role("button", name="Entrada de dados").click()
             expect(page.get_by_role("heading", name="Importar e analisar fonte tabular")).to_be_visible()
-            page.get_by_text("Criar domínio ou vincular documentos existentes", exact=True).click()
-            page.get_by_label("Novo domínio").fill("Domínio sintético")
-            page.get_by_role("button", name="Criar domínio", exact=True).click()
-            expect(page.get_by_label("Domínio do negócio")).not_to_have_value("")
+            page.get_by_label("Tema",exact=True).fill("Contabilidade Pública")
+            page.get_by_label("Assunto",exact=True).fill("Domínio sintético")
             page.locator('input[type="file"]').set_input_files({
                 "name": "fonte-sintetica.csv",
                 "mimeType": "text/csv",
                 "buffer": b"Codigo,Valor,Unidade\n001,100,Saude\n002,250,Educacao\n",
             })
-            page.get_by_role("button", name="Analisar arquivo").click()
+            page.get_by_role("button", name="Analisar arquivos").click()
             expect(page.get_by_text("Análise persistida. O arquivo original não foi alterado.")).to_be_visible(timeout=30000)
             expect(page.get_by_role("heading", name="Campos detectados")).to_be_visible()
             expect(page.get_by_role("heading", name="Dicionário semântico da fonte")).to_be_visible()
@@ -64,14 +62,12 @@ def test_domain_pipeline_executes_original_engines_in_browser():
             page.goto(base, wait_until="domcontentloaded")
             page.get_by_role("button", name="Abrir projeto").first.click()
             page.get_by_role("button", name="Entrada de dados").click()
-            page.get_by_text("Criar domínio ou vincular documentos existentes", exact=True).click()
-            page.get_by_label("Novo domínio").fill("Folha sintética — motores")
-            page.get_by_role("button", name="Criar domínio", exact=True).click()
-            expect(page.get_by_label("Domínio do negócio")).not_to_have_value("")
+            page.get_by_label("Tema",exact=True).fill("Contabilidade Pública")
+            page.get_by_label("Assunto",exact=True).fill("Folha sintética — motores")
             content=("Matricula,Valor\n"+"".join(f"M{i:03d},{100+i}.50\n" for i in range(1,21))).encode()
             page.locator('input[type="file"]').set_input_files({
                 "name":"modelo-motores.csv","mimeType":"text/csv","buffer":content})
-            page.get_by_role("button", name="Analisar arquivo").click()
+            page.get_by_role("button", name="Analisar arquivos").click()
             expect(page.get_by_text("Análise persistida. O arquivo original não foi alterado.")).to_be_visible(timeout=30000)
             for index,role,meaning in [(0,"identifier","Identificador da matrícula"),(1,"measure","Valor da ocorrência")]:
                 page.get_by_label("Campo para revisão").select_option(index=index)
@@ -96,5 +92,39 @@ def test_domain_pipeline_executes_original_engines_in_browser():
             page.get_by_role("button", name="Entrada de dados").click()
             page.get_by_role("button", name="Modelagem").click()
             expect(page.get_by_role("heading", name="Contrato lógico estrela — candidato")).to_be_visible(timeout=30000)
+        finally:
+            browser.close()
+
+def test_data_first_multiple_files_and_catalog():
+    base = os.environ.get("BI_BROWSER_TEST_URL","http://127.0.0.1:8506/")
+    with sync_playwright() as p:
+        browser=p.chromium.launch(headless=True)
+        try:
+            page=browser.new_page()
+            page.goto(base,wait_until="domcontentloaded")
+            page.get_by_role("button",name="Abrir projeto").first.click()
+            page.get_by_role("button",name="Entrada de dados").click()
+            page.get_by_label("Tema",exact=True).fill("Contabilidade pública")
+            page.get_by_label("Assunto",exact=True).fill("Execução da despesa")
+            page.get_by_label("Nome do conjunto de dados (opcional)").fill("Empenhos")
+            page.get_by_label("Período informado (opcional)").fill("2025")
+            page.locator('input[type="file"]').set_input_files([
+                {"name":"empenhos-a.csv","mimeType":"text/csv","buffer":b"Codigo,Valor\nA1,100\nA2,200\n"},
+                {"name":"empenhos-b.csv","mimeType":"text/csv","buffer":b"Codigo,Valor\nB1,300\nB2,400\n"}])
+            page.get_by_role("button",name="Analisar arquivos").click()
+            expect(page.get_by_text("empenhos-b.csv: Importado",exact=False)).to_be_visible(timeout=60000)
+            expect(page.get_by_role("heading",name="Acervo de fontes do projeto")).to_be_visible()
+            expect(page.get_by_role("heading",name="Conhecimento a adquirir")).to_be_visible(timeout=30000)
+            expect(page.get_by_role("cell",name="empenhos-a.csv",exact=False)).to_be_visible()
+            expect(page.get_by_role("cell",name="empenhos-b.csv",exact=False)).to_be_visible()
+            page.get_by_label("Organização da fonte").select_option("auto")
+            page.locator('input[type="file"]').set_input_files({"name":"classificar.csv","mimeType":"text/csv","buffer":b"Codigo,Valor\nC1,100\nC2,200\n"})
+            page.get_by_role("button",name="Analisar arquivos").click()
+            expect(page.get_by_role("heading",name="Confirmar classificação da fonte")).to_be_visible(timeout=30000)
+            page.get_by_label("Organização da fonte").last.select_option("existing")
+            page.get_by_label("Assunto existente").select_option(label="Contabilidade Pública / Execução da despesa")
+            page.once("dialog",lambda dialog: dialog.accept())
+            page.get_by_role("button",name="Confirmar assunto").click()
+            expect(page.get_by_role("heading",name="Dicionário semântico da fonte")).to_be_visible(timeout=30000)
         finally:
             browser.close()
