@@ -172,12 +172,15 @@ def dispatch(handler,method):
     pid,action=parts[2],parts[4]
     try:
         if method=="GET" and action=="list":result=listing(pid)
-        elif method=="POST" and action in ("create","documents","bind","adopt","upload","snapshot","answer","model","fields","interpret-field","decide-field","pipeline-status","prepare","grain","confirm-grain","dimensional","star"):
+        elif method=="POST" and action in ("create","documents","bind","adopt","upload","snapshot","answer","model","fields","interpret-field","decide-field","pipeline-status","prepare","grain","confirm-grain","dimensional","star","intake","classify-source","intake-review"):
             length=int(handler.headers.get("Content-Length","0"))
-            if not 1<=length<=(12*1024*1024 if action=="upload" else 65536):raise ValueError("Requisição inválida.")
+            if not 1<=length<=(12*1024*1024 if action in ("upload","intake") else 65536):raise ValueError("Requisição inválida.")
             data=json.loads(handler.rfile.read(length))
             if not isinstance(data,dict) or data.get("project_id")!=pid:raise ValueError("Projeto inconsistente.")
             if action in ("create","documents","bind","adopt"):result=save_action(pid,data,action)
+            elif action in ("intake","classify-source","intake-review"):
+                import bi_data_intake as intake
+                result={"intake":intake.intake,"classify-source":intake.classify,"intake-review":intake.review}[action](pid,data)
             elif action=="snapshot":result=snapshot(pid,data.get("analysis_id"))
             elif action in ("fields","interpret-field","decide-field"):
                 import bi_domain_field_semantics as fs
