@@ -37,7 +37,7 @@ jobs:
           import sys
           from pathlib import Path
           sys.path.insert(0,"scripts")
-          import install_domain_modeling as i
+          import install_domain_pipeline as i
           for path,patch in [(i.API,i.patch_api),(i.WS,i.patch_ws),(i.DATA,i.patch_data)]:
               s=Path(path).read_text()
               assert patch(s)==s,path
@@ -55,3 +55,5 @@ jobs:
 
       - run: python scripts/bi_domain_conceptual_model.py
       - run: python -m py_compile scripts/install_domain_modeling.py
+
+      - run: python -m py_compile scripts/bi_domain_pipeline.py scripts/install_domain_pipeline.py
