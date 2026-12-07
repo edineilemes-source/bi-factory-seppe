@@ -45,7 +45,8 @@ def inputs(pid,aid):
     from core.semantic.models import ValidationStatus
     p,_,path=d.context(pid)
     reg=d.load(pid);source=d.source_for(reg,aid)
-    did=source["domain_id"];d.domain(reg,did)
+    did=source["domain_id"]
+    if d.domain(reg,did).get("provisional"):raise ValueError("Confirme o assunto da fonte antes da modelagem.")
     repo=a.repository()
     record=repo.get_analysis(a._validated_id(aid))
     if record is None:raise ValueError("Análise não encontrada.")
