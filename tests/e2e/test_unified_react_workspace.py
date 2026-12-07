@@ -104,7 +104,7 @@ def test_data_first_multiple_files_and_catalog():
             page.goto(base,wait_until="domcontentloaded")
             page.get_by_role("button",name="Abrir projeto").first.click()
             page.get_by_role("button",name="Entrada de dados").click()
-            page.get_by_label("Tema",exact=True).fill("Contabilidade pública")
+            page.get_by_label("Tema",exact=True).fill("Contabilidade Pública")
             page.get_by_label("Assunto",exact=True).fill("Execução da despesa")
             page.get_by_label("Nome do conjunto de dados (opcional)").fill("Empenhos")
             page.get_by_label("Período informado (opcional)").fill("2025")
