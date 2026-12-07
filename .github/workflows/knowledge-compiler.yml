@@ -39,7 +39,8 @@ jobs:
           import sys
           from pathlib import Path
           sys.path.insert(0,"scripts")
-          import install_domain_pipeline as i
+          import install_data_intake as i
+          i.ROOT=Path.cwd()
           for path,patch in [(i.API,i.patch_api),(i.WS,i.patch_ws),(i.DATA,i.patch_data)]:
               s=Path(path).read_text()
               assert patch(s)==s,path
@@ -72,7 +73,7 @@ jobs:
           i.ROOT=Path.cwd()
           base=subprocess.check_output(["git","show","7762cc4509f7add6cda2b2023ffe5d88d2540a6d:"+i.DATA]).decode()
           # Use checked-out target to avoid requiring the entire history in CI.
-          target=Path(i.DATA).read_text()
+          target=subprocess.check_output(["git","show",i.SHA+":"+i.DATA]).decode()
           original_git=i.git
           i.git=lambda *args: base.encode() if args[-1].startswith("7762cc45") else target.encode()
           local=base.replace('const KEY="bi-factory-last-analysis-id";','// LOCAL_CUSTOMIZATION_PRESERVED\nconst KEY="bi-factory-last-analysis-id";')
@@ -137,4 +138,35 @@ jobs:
               assert n in i.UPGRADE
               assert i.known_previous(n,i.git("show","b7b29f27b7f423e4497d11649157bfb687e2f26f:"+n))
           print("Already installed local variant preserved")
+          PY
+
+      - run: python scripts/bi_data_intake.py
+      - run: python -m py_compile scripts/install_data_intake.py
+      - name: Verify new intake installer preserves installed local variant
+        run: |
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          import install_data_intake as i
+          i.ROOT=Path.cwd()
+          old=i.git("show","1224cdb310920c3a002ef960c7997018ca9925e2:"+i.DATA).decode()
+          target=i.get(i.DATA).decode()
+          local=i.reconciled_variant(old)
+          upgraded=i.patch_data(local)
+          assert i.MARKER in upgraded and i.NEW_NOTE in upgraded
+          assert "<DataIntake " in upgraded and "<SourceCatalog " in upgraded
+          assert i.patch_data(upgraded)==upgraded
+          assert i.patch_data(old)==target
+          assert i.patch_data(target)==target
+          try:
+              i.patch_data(local+"// unknown change")
+          except RuntimeError as e:
+              assert "DIFERENCA_NAO_AUTORIZADA" in str(e)
+          else:
+              raise AssertionError("Unexpected local modification accepted")
+          for n in ("scripts/bi_knowledge_domains.py","scripts/bi_domain_pipeline.py","web/bi_factory/src/DomainWorkspace.jsx"):
+              assert n in i.UPGRADE
+              assert i.known_previous(n,i.git("show","1224cdb310920c3a002ef960c7997018ca9925e2:"+n))
+          print("New intake upgrade and preservation OK")
           PY
