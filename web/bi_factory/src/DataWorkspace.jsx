@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from "react";
 import {DomainManager,DomainModel,domainApi,useDomainRegistry} from "./DomainWorkspace.jsx";
 import DomainFieldReview from "./DomainFieldReview.jsx";
+import DomainPipeline from "./DomainPipeline.jsx";
 
 /* React presentation only. All interpretation, persistence and tests live in core/*. */
 const KEY="bi-factory-last-analysis-id";
@@ -179,11 +180,12 @@ export default function DataWorkspace({area,projectName,projectId}){
         <p>O módulo Conhecimento do projeto disponibiliza biblioteca de PDFs oficiais e consulta de trechos por página. Na Modelagem, as evidências documentais são apresentadas com fonte para revisão antes de criar medidas.</p>
       </>}
       {area==="Modelagem"&&<>
+        <DomainPipeline key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>
         <h3>Pipeline de modelagem recuperado</h3>
         <table><thead><tr><th>Etapa</th><th>Estado desta análise</th></tr></thead><tbody>
           {PIPELINE.map(([label,key])=><tr key={label}><td>{label}</td><td>{key===null?"Perfil disponível":key==="semantic"?unresolved.length?"Perguntas pendentes":"Análise semântica registrada":key==="quality"?snapshot.quality?"Relatório preliminar disponível":"Não iniciado":statusLabel(p[key])}</td></tr>)}
         </tbody></table>
-        <p className="hint">Os motores completos de Prepared Dataset, Grain, Dimensional, Star, DDL e ETL estão preservados em core/*. A execução/validação pela interface React será habilitada por etapas, sem aprovar modelos ou grãos automaticamente.</p>
+        <p className="hint">O fluxo acima executa os motores originais até o contrato lógico candidato. DDL, ETL, transformação e Dry Run ainda não estão habilitados nesta interface. Use Atualizar estado e Recuperar análise para consultar os registros persistidos.</p>
       </>}
     </div>}
   </div>;
