@@ -89,3 +89,32 @@ jobs:
               raise AssertionError("Overlapping local modification was not blocked")
           print("Reconciliation preservation and conflict guard OK")
           PY
+
+      - name: Verify exact diagnosed Codespaces variant
+        run: |
+          python - <<'PY'
+          import sys,subprocess
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          import install_domain_pipeline_diagnosed as i
+          i.ROOT=Path.cwd()
+          base=i.git("show",i.BASE_DATA_REVISION+":"+i.DATA).decode()
+          target=i.get(i.DATA).decode()
+          # Reproduce the two changes from the real operator diff.
+          local=base.replace(i.OLD_NOTE,i.LOCAL_NOTE).replace(i.LEGACY_MOUNT,i.MARKER+i.LEGACY_MOUNT)
+          assert local!=base and local.count(i.MARKER)==1
+          result=i.patch_data(local)
+          assert i.NEW_NOTE in result and result.count(i.MARKER)==1
+          assert i.LOCAL_NOTE not in result
+          assert result.replace(i.NEW_NOTE,i.OLD_NOTE).replace(i.MARKER,"")==target
+          assert i.patch_data(result)==result
+          assert i.patch_data(base)==target
+          assert i.patch_data(target)==target
+          try:
+              i.patch_data(local.replace("const KEY=", "/* other change */ const KEY="))
+          except RuntimeError as e:
+              assert "DIFERENCA_NAO_AUTORIZADA" in str(e)
+          else:
+              raise AssertionError("Unexpected local modification accepted")
+          print("Exact operator variant, idempotence and rejection of unknown changes OK")
+          PY
