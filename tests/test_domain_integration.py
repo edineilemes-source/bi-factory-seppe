@@ -122,3 +122,40 @@ class DomainIntegrationTests(unittest.TestCase):
         (analytics.RAW_DIRECTORY/a/"folha.csv").write_bytes(b"Matricula,Valor\n999,1\n")
         with self.assertRaisesRegex(ValueError,"Original alterado"):
             pipe.execute(self.pid,{"analysis_id":a},"prepare")
+
+    def test_data_first_intake_reuse_and_classification(self):
+        import bi_data_intake as intake
+        payload={"mode":"new","theme":"Contabilidade Pública","subject":"Execução da despesa","source_label":"Empenhos","period_hint":"2025","filename":"empenhos-2025.csv","base64":self.csv}
+        a=intake.intake(self.pid,payload)
+        did=a["intake"]["domain"]["id"]
+        self.assertEqual(a["intake"]["domain"]["theme"],"Contabilidade Pública")
+        self.assertEqual(a["intake"]["source"]["period_hint"],"2025")
+        self.assertEqual(a["intake"]["source"]["source_label"],"Empenhos")
+        self.assertEqual((analytics.RAW_DIRECTORY/a["analysis_id"]/"empenhos-2025.csv").read_bytes(),base64.b64decode(self.csv))
+        b=intake.intake(self.pid,{**payload,"filename":"empenhos-2026.csv","period_hint":"2026"})
+        self.assertEqual(b["intake"]["domain"]["id"],did)
+        self.assertEqual(b["intake"]["suggestions"][0]["similarity"],100)
+        self.assertEqual(len([x for x in domains.load(self.pid)["domains"] if x.get("theme")=="Contabilidade Pública"]),1)
+        c=intake.intake(self.pid,{**payload,"mode":"auto","filename":"sem-assunto.csv"})
+        self.assertTrue(c["intake"]["domain"]["provisional"])
+        self.assertNotEqual(c["intake"]["domain"]["id"],did)
+        aid=c["analysis_id"]
+        review=intake.review(self.pid,{"analysis_id":aid})
+        self.assertEqual(review["fields_total"],3)
+        self.assertEqual(len(review["gaps"]),3)
+        self.assertTrue(review["suggestions"])
+        with self.assertRaises(ValueError):domains.model(self.pid,{"origin":"data","mode":"dimensional","domain_id":c["intake"]["domain"]["id"],"analysis_id":aid})
+        with self.assertRaises(ValueError):intake.classify(self.pid,{"analysis_id":aid,"mode":"existing","domain_id":did})
+        intake.classify(self.pid,{"analysis_id":aid,"mode":"existing","domain_id":did,"confirmed":True})
+        self.assertEqual(domains.source_for(domains.load(self.pid),aid)["domain_id"],did)
+        self.assertEqual(domains.domain(domains.load(self.pid),self.capag)["name"],"CAPAG")
+        self.assertTrue(domains.model(self.pid,{"origin":"data","mode":"dimensional","domain_id":did,"analysis_id":aid})["tables"])
+        other=projects.create({"name":"Outro projeto","theme":"Teste"})["id"]
+        with self.assertRaises(ValueError):intake.review(other,{"analysis_id":aid})
+
+    def test_invalid_intake_does_not_create_domain(self):
+        import bi_data_intake as intake
+        before=domains.load(self.pid)
+        with self.assertRaises(ValueError):
+            intake.intake(self.pid,{"mode":"new","theme":"Tema","subject":"Novo","filename":"erro.exe","base64":self.csv})
+        self.assertEqual(domains.load(self.pid),before)
