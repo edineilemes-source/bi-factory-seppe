@@ -118,3 +118,23 @@ jobs:
               raise AssertionError("Unexpected local modification accepted")
           print("Exact operator variant, idempotence and rejection of unknown changes OK")
           PY
+
+      - name: Verify refinement installer accepts installed and canonical variants
+        run: |
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          import install_conceptual_refinement as i
+          i.ROOT=Path.cwd()
+          target=i.get(i.DATA).decode()
+          previous=i.git("show","b7b29f27b7f423e4497d11649157bfb687e2f26f:"+i.DATA).decode()
+          assert target==previous
+          installed=i.reconciled_variant(previous)
+          assert i.patch_data(installed)==installed
+          assert i.patch_data(target)==target
+          for n in ("scripts/bi_knowledge_domains.py","scripts/bi_domain_conceptual_model.py","web/bi_factory/src/DomainWorkspace.jsx","web/bi_factory/src/DomainConceptualGraph.jsx"):
+              assert n in i.UPGRADE
+              assert i.known_previous(n,i.git("show","b7b29f27b7f423e4497d11649157bfb687e2f26f:"+n))
+          print("Already installed local variant preserved")
+          PY
