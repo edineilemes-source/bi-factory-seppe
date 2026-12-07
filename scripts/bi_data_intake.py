@@ -1,7 +1,7 @@
 """Data-first intake: theme/subject organization, source metadata and review.
 No network calls, no row values in classification hints, no merging files.
 """
-import re
+import unittest
 from uuid import uuid4
 from bi_knowledge_compiler import key
 
@@ -19,6 +19,9 @@ def theme_subject(data):
     name=theme+" / "+subject
     if len(name)>100:raise ValueError("Tema e assunto juntos devem ter até 100 caracteres.")
     return theme,subject,name
+
+def canonical_theme(reg,theme):
+    return next((d["theme"] for d in reg["domains"] if d.get("theme") and not d.get("provisional") and key(d["theme"])==key(theme)),theme)
 
 def find_subject(reg,theme,subject,name):
     for d in reg["domains"]:
@@ -89,7 +92,7 @@ def intake(pid,data):
         elif mode=="new":
             dom=find_subject(reg,theme,subject,name)
             if dom is None:
-                dom=d.create(reg,name);dom.update(theme=theme,subject=subject)
+                dom=d.create(reg,name);dom.update(theme=canonical_theme(reg,theme),subject=subject)
         else:
             dom=d.create(reg,name);dom.update(theme=theme,subject=subject,provisional=True)
         source={"analysis_id":result["analysis_id"],"name":result["profile"]["original_name"],"domain_id":dom["id"],**meta}
@@ -131,3 +134,31 @@ def review(pid,data):
     return {"source":s,"domain":d.domain(reg,s["domain_id"]),"gaps":gaps,
             "fields_total":len(report["fields"]),"suggestions":candidates(reg,s),
             "note":"Ausência de correspondência documental não prova desconhecimento do conceito. Revisão e pesquisa ainda necessárias."}
+
+def self_test():
+    class Tests(unittest.TestCase):
+        def test_theme(self):
+            self.assertEqual(theme_subject({"theme":"Contabilidade","subject":"Despesa"}),("Contabilidade","Despesa","Contabilidade / Despesa"))
+            self.assertEqual(canonical_theme({"domains":[{"theme":"Contabilidade Pública"}]},"contabilidade publica"),"Contabilidade Pública")
+            with self.assertRaises(ValueError):theme_subject({"theme":"","subject":"Despesa"})
+        def test_subject_identity(self):
+            d={"name":"Finanças / Pagamentos","theme":"Finanças","subject":"Pagamentos"}
+            reg={"domains":[d]}
+            self.assertIs(find_subject(reg,"financas","pagamentos","financas / pagamentos"),d)
+            self.assertIsNone(find_subject(reg,"RH","Pagamentos","RH / Pagamentos"))
+        def test_structural_suggestion(self):
+            reg={"domains":[{"id":"d","name":"Assunto"},{"id":"p","name":"Provisório","provisional":True}],
+                 "sources":[{"analysis_id":"a","domain_id":"d","name":"a.csv","schema":[["a","number"],["b","text"]]},
+                            {"analysis_id":"p","domain_id":"p","name":"p.csv","schema":[["a","number"],["b","text"]]}]}
+            s={"analysis_id":"b","schema":[["a","number"],["b","text"]]}
+            self.assertEqual([x["analysis_id"] for x in candidates(reg,s)],["a"])
+            self.assertEqual(candidates(reg,{"analysis_id":"b","schema":[["a","number"]]}),[])
+        def test_metadata_no_values(self):
+            profile={"sheets":[{"name":"A","fields":[{"original_name":"Data","detected_type":"date","semantic_role_candidate":"date","sample_values":["secret"]}]}]}
+            m=metadata(profile,{"source_label":"Teste","period_hint":"2025"})
+            self.assertEqual(m["date_fields"],[{"sheet":"A","field":"Data","role":"date"}])
+            self.assertNotIn("secret",str(m))
+            self.assertEqual(m["grain_status"],"not_confirmed")
+    return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
+
+if __name__=="__main__":raise SystemExit(self_test())
