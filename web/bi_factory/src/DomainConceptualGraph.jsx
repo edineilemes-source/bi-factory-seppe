@@ -5,7 +5,7 @@ const colors={entity:"#e2edfa",indicator:"#f7ead4",measure:"#dff0e5",dimension:"
 export function ConceptualGraph({graph}){
  const [selection,setSelection]=useState("");
  const nodes=graph.nodes||[];
- const center=nodes.find(n=>n.id===selection)||nodes.find(n=>n.kind==="indicator")||nodes[0];
+ const center=nodes.find(n=>n.id===selection)||nodes.find(n=>n.kind==="indicator"&&graph.edges.some(e=>e.from===n.id))||nodes.find(n=>n.kind==="indicator")||nodes[0];
  if(!center)return <p>Nenhum elemento conceitual identificado no domínio.</p>;
  const neighbors=graph.edges.filter(e=>e.from===center.id||e.to===center.id);
  const linked=[...new Set(neighbors.map(e=>e.from===center.id?e.to:e.from))].map(id=>nodes.find(n=>n.id===id)).filter(Boolean);
@@ -24,7 +24,7 @@ export function ConceptualGraph({graph}){
   </svg></div>
   {!linked.length&&<p>Nenhuma relação explícita resolvida para este elemento. A ferramenta não inventa vínculos.</p>}
   {linked.length>10&&<p>Diagrama limitado aos primeiros dez vizinhos; todos os vínculos aparecem abaixo.</p>}
-  {neighbors.map((e,i)=><details key={i}><summary>{nodes.find(n=>n.id===e.from)?.name} → {e.label} → {nodes.find(n=>n.id===e.to)?.name}</summary><p>{e.evidence.title}, p. {e.evidence.page}: {e.evidence.quote}</p><p>Cardinalidade não confirmada.</p></details>)}
+  {neighbors.map((e,i)=><details key={i}><summary>{nodes.find(n=>n.id===e.from)?.name} → {e.label} → {nodes.find(n=>n.id===e.to)?.name}</summary><p>{e.evidence.title}, p. {e.evidence.page}: {e.evidence.quote}</p><p>{e.cardinality==="not_applicable"?"Dependência de cálculo, não chave estrangeira.":"Cardinalidade não confirmada."}</p></details>)}
   <details><summary>Evidências do elemento central</summary>{center.evidence.map(e=><p key={e.id}>{e.documento}, p. {e.pagina}: {e.trecho}</p>)}</details>
   {graph.unresolved_relationships.length>0&&<details><summary>Relações não resolvidas</summary>{graph.unresolved_relationships.map((r,i)=><p key={i}>{r.source} → {r.target}: {r.reason}</p>)}</details>}
   {graph.warnings.map((w,i)=><p key={i} className="hint">{w}</p>)}
@@ -34,13 +34,13 @@ export function IndicatorRequirements({items=[]}){
  if(!items.length)return <p>Nenhum indicador candidato identificado.</p>;
  return <section className="catalogForm">
   <h3>Indicadores e dados a levantar</h3>
-  <p>As associações são hipóteses para conferência. A ocorrência no mesmo trecho não prova uma fórmula nem a lista completa de dados necessários.</p>
+  <p>Somente cláusulas explícitas de cálculo e relações candidatas específicas. Fórmulas interpretadas exigem revisão de escopo, ajustes e vigência.</p>
   {items.map((item,i)=><details key={i}><summary>{item.indicator} · {item.inputs.length} medida(s) candidata(s)</summary>
    {!item.inputs.length&&<p>Componentes ainda não identificados. Aprofunde a interpretação documental.</p>}
-   {item.inputs.map((v,j)=><article key={j} style={{padding:10,borderBottom:"1px solid #dce6ef"}}><b>{v.name}</b> · {v.status==="relationship_candidate"?"Relação candidata":"Coocorrência textual"}
+   {item.inputs.map((v,j)=><article key={j} style={{padding:10,borderBottom:"1px solid #dce6ef"}}><b>{v.name}</b> · {v.status==="calculation_clause_candidate"?"Componente de cálculo extraído":"Relação candidata"}
     {v.availability&&<p>{v.availability==="candidate_match"?"Possíveis campos na fonte: "+v.fields.map(f=>f.sheet+" / "+f.name).join(", "):"Sem campo correspondente identificado"}</p>}
     {v.evidence.map(e=><p key={e.id} className="hint">{e.title}, p. {e.page}: {e.quote}</p>)}</article>)}
-   {item.formula_candidates.length?item.formula_candidates.map((f,k)=><p key={k}>Fórmula literal candidata: {f.text} · {f.evidence.title}, p. {f.evidence.page}</p>):<p>Fórmula não identificada com evidência literal.</p>}
+   {item.formula_candidates.length?item.formula_candidates.map((f,k)=><p key={k}>{f.kind==="interpreted_clause"?"Expressão interpretada — revisar":"Fórmula literal candidata"}: {f.text} · {f.evidence.title}, p. {f.evidence.page}</p>):<p>Nenhuma expressão de cálculo reconhecida nesta etapa.</p>}
    <p className="hint">{item.note}</p>
   </details>)}
  </section>;
