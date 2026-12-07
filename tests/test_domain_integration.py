@@ -77,7 +77,7 @@ class DomainIntegrationTests(unittest.TestCase):
             draft=domains.model(self.pid,{"origin":"knowledge","domain_id":self.capag,"mode":"dimensional"})
             self.assertEqual(len(draft["graph"]["nodes"]),2)
             item=draft["graph"]["indicator_requirements"][0]
-            self.assertEqual(item["inputs"][0]["status"],"cooccurrence_candidate")
+            self.assertEqual(item["inputs"],[])
             self.assertEqual(item["formula_candidates"],[])
             self.assertTrue((projects.DIR/self.pid/"domain-model-drafts"/(draft["id"]+".json")).is_file())
 
