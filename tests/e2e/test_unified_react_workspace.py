@@ -3,6 +3,7 @@
 Runs only in isolated CI using synthetic CSV. No operational product mutation.
 """
 import os
+import re
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -122,7 +123,7 @@ def test_data_first_multiple_files_and_catalog():
             page.get_by_role("button",name="Analisar arquivos").click()
             expect(page.get_by_role("heading",name="Confirmar classificação da fonte")).to_be_visible(timeout=30000)
             page.get_by_label("Organização da fonte").last.select_option("existing")
-            page.get_by_label("Assunto existente").select_option(label="Contabilidade Pública / Execução da despesa")
+            page.get_by_label(re.compile("^Assunto existente")).select_option(label="Contabilidade Pública / Execução da despesa")
             page.once("dialog",lambda dialog: dialog.accept())
             page.get_by_role("button",name="Confirmar assunto").click()
             expect(page.get_by_role("heading",name="Dicionário semântico da fonte")).to_be_visible(timeout=30000)
