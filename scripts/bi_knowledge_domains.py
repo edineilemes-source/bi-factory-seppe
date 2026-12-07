@@ -152,6 +152,7 @@ def model(pid,data):
     elif origin=="data":
         aid=data.get("analysis_id");s=source_for(reg,aid)
         if s["domain_id"]!=did:raise ValueError("Domínio da fonte não corresponde à seleção.")
+        if domain(reg,did).get("provisional"):raise ValueError("Confirme o assunto da fonte antes da modelagem.")
         snap=snapshot(pid,aid)
         fields=[{**f,"sheet":sh["name"]} for sh in snap["profile"]["sheets"] for f in sh["fields"]]
         from bi_domain_field_semantics import enrich
