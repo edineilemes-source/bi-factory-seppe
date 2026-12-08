@@ -38,7 +38,7 @@ def extract(memory,model,sid):
     raw=model(prompt,SCHEMA,1200)
     return assemble(memory,model,parts,raw)
 
-def assemble(memory,model,parts,raw):
+def assemble(memory,model,parts,raw,*,engine=VERSION,audit=None):
     if not isinstance(raw,dict) or set(raw)!={"propositions","isolated"}:
         raise ValueError("Contrato de proposições inválido.")
     for name,limit in (("propositions",24),("isolated",12)):
@@ -105,6 +105,7 @@ def assemble(memory,model,parts,raw):
             continue
         node(name,p["kind"],ev)
     result={"status":"candidate","elements":nodes,"relations":relations,"nonasserted":nonasserted,
-            "mentions_observed":mentions,"engine":VERSION,
+            "mentions_observed":mentions,"engine":engine,
             "note":"Identidade por nome literal dentro deste texto; não comprova correferência, homônimos, modalidade ou direção. Sem aprovação semântica automática."}
+    if audit is not None:result["interpretation_audit"]=audit
     return {**result,"graph_id":memory.save_graph(result,getattr(model,"model","test_double"))}
