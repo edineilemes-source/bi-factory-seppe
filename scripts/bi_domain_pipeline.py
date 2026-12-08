@@ -76,8 +76,9 @@ def inputs(pid,aid):
         elif v.knowledge_reused:
             v.validated_role=None
             v.validation_status=ValidationStatus.UNRESOLVED
-    stamp=digest(json.dumps({"report":record.report.model_dump(mode="json"),"decisions":decisions,
-                            "domain":did,"version":"domain-pipeline-v2" if structural_roles else "domain-pipeline-v1","structure":source.get("structural_token") if structural_roles else None},sort_keys=True,ensure_ascii=False))
+    stamp_data={"report":record.report.model_dump(mode="json"),"decisions":decisions,"domain":did,"version":"domain-pipeline-v1"}
+    if structural_roles:stamp_data.update(version="domain-pipeline-v2",structure=source.get("structural_token"))
+    stamp=digest(json.dumps(stamp_data,sort_keys=True,ensure_ascii=False))
     return p,a,repo,record,report,path.parent/"domain-pipeline"/did/(aid+".json"),stamp,decisions
 
 def reader_for(artifact):
