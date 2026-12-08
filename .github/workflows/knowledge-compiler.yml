@@ -39,7 +39,7 @@ jobs:
           import sys
           from pathlib import Path
           sys.path.insert(0,"scripts")
-          import install_structural_intake as i
+          import install_structural_model as i
           i.ROOT=Path.cwd()
           for path,patch in [(i.API,i.patch_api),(i.WS,i.patch_ws),(i.DATA,i.patch_data)]:
               s=Path(path).read_text()
@@ -197,4 +197,33 @@ jobs:
           else:
               raise AssertionError("Unexpected local modification accepted")
           print("Structural upgrade preserved local variant")
+          PY
+
+      - run: python scripts/bi_structural_model.py
+      - run: python -m py_compile scripts/install_structural_model.py
+      - name: Validate V2 upgrade over installed structural V1
+        run: |
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          import install_structural_model as i
+          import install_structural_intake as previous
+          i.ROOT=previous.ROOT=Path.cwd()
+          old=i.git("show","0fe4b69f5533a264bbe5bd832f515ba1cfe776e3:"+i.DATA).decode()
+          initial=i.git("show","f398c8ad4204d60191f61c3338a7f11240e9e5c4:"+i.DATA).decode()
+          mount='        {selectedDomain?.provisional?<p>Confirme o assunto da fonte em Entrada de dados antes da modelagem.</p>:<DomainPipeline'
+          installed=previous.patch_data(previous.replace(previous.replace(initial,previous.OLD_NOTE,previous.NEW_NOTE),mount,previous.MARKER+mount))
+          upgraded=i.patch_data(installed)
+          assert i.MARKER in upgraded and i.NEW_NOTE in upgraded
+          assert "Confirmar e normalizar fonte V2" in upgraded
+          assert i.patch_data(upgraded)==upgraded
+          assert i.patch_data(old)==i.get(i.DATA).decode()
+          try:
+              i.patch_data(installed+"// unknown change")
+          except RuntimeError as e:
+              assert "DIFERENCA_NAO_AUTORIZADA" in str(e)
+          else:
+              raise AssertionError("Unknown local edit accepted")
+          print("V2 structural upgrade preserved local variant")
           PY
