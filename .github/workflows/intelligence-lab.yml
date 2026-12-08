@@ -47,7 +47,7 @@ jobs:
           echo "cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
           tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama-lab"
           echo "$RUNNER_TEMP/ollama-lab/bin" >> "$GITHUB_PATH"
-      - name: Start loopback Ollama and load baseline
+      - name: Start loopback Ollama and load comparison model
         run: |
           set -euo pipefail
           nohup ollama serve > "$RUNNER_TEMP/ollama-lab.log" 2>&1 &
@@ -56,14 +56,14 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:11434/api/version
-          timeout 150 ollama pull qwen3:1.7b
-      - name: Evaluate actual baseline model on synthetic documents and persistent memory
-        run: timeout 240 python -u scripts/evaluate_intelligence_lab.py --model qwen3:1.7b --output intelligence-evaluation.json
+          timeout 150 ollama pull qwen3:4b
+      - name: Evaluate actual comparison model on synthetic documents and persistent memory
+        run: timeout 240 python -u scripts/evaluate_intelligence_lab.py --model qwen3:4b --output intelligence-evaluation.json
       - name: Preserve observed evaluation
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: intelligence-evaluation
+          name: intelligence-evaluation-qwen3-4b
           path: intelligence-evaluation.json
           if-no-files-found: warn
           retention-days: 7
