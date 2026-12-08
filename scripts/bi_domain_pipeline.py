@@ -134,7 +134,7 @@ def _execute(pid,data,action):
     import bi_structural_model as structural
     source=domains.source_for(domains.load(pid),aid)
     if source.get("structural_parent") and not structural.current(source):
-        if action=="pipeline-status":return {"status":"stale","message":"Fonte normalizada V1. Abra o XLSX original em Entrada de dados e gere a versão V2 para revisar o grão. A versão anterior está preservada."}
+        if action=="pipeline-status":return {"status":"structural_upgrade_required","message":"Fonte normalizada V1. Abra o XLSX original em Entrada de dados e gere a versão V2 para revisar o grão. A versão anterior está preservada."}
         raise ValueError("Atualize a normalização para V2 em Entrada de dados.")
     state=p._read(path,None)
     if action=="pipeline-status":return public_state(state,stamp)
