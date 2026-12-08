@@ -166,9 +166,11 @@ def inspect_source(pid,aid):
     if max(sheet.approximate_row_count,len(sheet.rows))*width>MAX_CELLS:return {"status":"blocked","reason":"Fonte excede limite estrutural."},None
     report,derived=inspect_rows(sheet.rows,width)
     if report["status"]=="candidate":
+        from bi_structural_model import enrich_csv, VERSION as MODEL_VERSION
+        derived,report=enrich_csv(derived,report)
         report["sheet"]=sheet.name
         report["source_hash"]=record.source_document_id
-        report["review_token"]=digest(record.source_document_id+"|"+VERSION+"|"+digest(derived.decode("utf-8")))
+        report["review_token"]=digest(record.source_document_id+"|"+MODEL_VERSION+"|"+digest(derived.decode("utf-8")))
         existing=next((s for s in reg["sources"] if s.get("structural_parent")==aid and s.get("structural_token")==report["review_token"]),None)
         if existing:report["derived_analysis_id"]=existing["analysis_id"]
     return report,derived
@@ -192,10 +194,10 @@ def normalize(pid,data):
         p,project,path=d.context(pid)
         reg=d.load(pid);parent=d.source_for(reg,aid);dom=d.domain(reg,parent["domain_id"])
         if dom.get("provisional"):raise ValueError("Confirme o assunto antes de normalizar.")
-        name=Path(parent["name"]).stem[:110]+"-normalizado.csv"
+        name=Path(parent["name"]).stem[:110]+"-normalizado-v2.csv"
         result=a.upload({"filename":name,"base64":base64.b64encode(raw).decode(),
             "context":{"project_name":project["name"],"business_domain":dom["name"],"purpose":"Normalização temporal revisada; original "+aid}})
-        meta=metadata(result["profile"],{"source_label":(parent.get("source_label") or "Fonte")[:75]+" — normalizada",
+        meta=metadata(result["profile"],{"source_label":(parent.get("source_label") or "Fonte")[:75]+" — normalizada V2",
             "period_hint":report["first_period"]+" a "+report["last_period"]})
         with p.LOCK:
             reg=d.load(pid);current=d.source_for(reg,aid)
