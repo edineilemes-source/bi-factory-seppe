@@ -159,3 +159,50 @@ class DomainIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             intake.intake(self.pid,{"mode":"new","theme":"Tema","subject":"Novo","filename":"erro.exe","base64":self.csv})
         self.assertEqual(domains.load(self.pid),before)
+
+    def test_temporal_matrix_normalization_preserves_original(self):
+        import io,zipfile
+        from xml.sax.saxutils import escape
+        import bi_structural_intake as structural
+        # Minimal standards-compliant XLSX using stdlib; no production data.
+        rows=[["","","Ano",2022,2022,2023],["Grupo","Classificação","Mês","jan","fev","jan"],
+              ["","","",30,5,40],["A","","",30,5,40],["A","A1","",10,"-",15],["A","A2","",20,5,25]]
+        ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        pkg="http://schemas.openxmlformats.org/package/2006/relationships"
+        xml=[]
+        for i,row in enumerate(rows,1):
+            cells=[]
+            for j,v in enumerate(row):
+                ref=chr(65+j)+str(i)
+                if isinstance(v,int):cells.append(f'<c r="{ref}"><v>{v}</v></c>')
+                elif v:cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{escape(v)}</t></is></c>')
+            xml.append(f'<row r="{i}">'+"".join(cells)+"</row>")
+        out=io.BytesIO()
+        with zipfile.ZipFile(out,"w") as z:
+            z.writestr("[Content_Types].xml",'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+            z.writestr("_rels/.rels",f'<Relationships xmlns="{pkg}"><Relationship Id="rId1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+            z.writestr("xl/workbook.xml",f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="Dados" sheetId="1" r:id="rId1"/></sheets></workbook>')
+            z.writestr("xl/_rels/workbook.xml.rels",f'<Relationships xmlns="{pkg}"><Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+            z.writestr("xl/worksheets/sheet1.xml",f'<worksheet xmlns="{ns}"><dimension ref="A1:F6"/><sheetData>'+''.join(xml)+'</sheetData></worksheet>')
+        raw=out.getvalue()
+        a=domains.upload(self.pid,{"domain_id":self.payroll,"filename":"matriz.xlsx","base64":base64.b64encode(raw).decode()})["analysis_id"]
+        report=structural.preview(self.pid,{"analysis_id":a})
+        self.assertEqual(report["status"],"candidate",report)
+        self.assertEqual(report["output_rows"],6)
+        self.assertEqual(len(report["excluded"]),2)
+        with self.assertRaises(ValueError):domains.model(self.pid,{"origin":"data","mode":"dimensional","domain_id":self.payroll,"analysis_id":a})
+        payload={"analysis_id":a,"review_token":report["review_token"],"confirmed":True}
+        with self.assertRaises(ValueError):structural.normalize(self.pid,{**payload,"review_token":"invalid"})
+        result=structural.normalize(self.pid,payload)
+        derived=result["analysis_id"]
+        self.assertNotEqual(derived,a)
+        self.assertEqual(structural.normalize(self.pid,payload)["analysis_id"],derived)
+        self.assertEqual((analytics.RAW_DIRECTORY/a/"matriz.xlsx").read_bytes(),raw)
+        self.assertEqual(domains.source_for(domains.load(self.pid),derived)["structural_parent"],a)
+        fields=result["profile"]["sheets"][0]["fields"]
+        self.assertEqual([f["original_name"] for f in fields],["Grupo","Classificação","Ano","Mes","Valor","Linha_Origem","Coluna_Origem"])
+        self.assertEqual([f["semantic_role_candidate"] for f in fields if f["original_name"] in ("Ano","Mes")],["time_component","time_component"])
+        self.assertTrue(domains.model(self.pid,{"origin":"data","mode":"dimensional","domain_id":self.payroll,"analysis_id":derived})["tables"])
+        other=projects.create({"name":"Outro projeto","theme":"Teste"})["id"]
+        with self.assertRaises(ValueError):structural.preview(other,{"analysis_id":a})
