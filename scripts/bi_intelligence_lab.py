@@ -172,7 +172,7 @@ class Memory:
         if not row:return None
         result=json.loads(row["result"])
         # Archived evidence must not silently be used as current knowledge.
-        if any(not self.source(x["evidence"]["source_id"]) for x in result["elements"]+result["relations"]):
+        if any(not self.source(x["evidence"]["source_id"]) for x in result["elements"]+result["relations"]+result.get("nonasserted",[])):
             return {**result,"status":"stale"}
         return result
 
