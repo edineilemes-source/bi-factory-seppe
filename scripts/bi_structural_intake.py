@@ -205,7 +205,7 @@ def normalize(pid,data):
             reg["sources"].append({"analysis_id":result["analysis_id"],"name":name,"domain_id":dom["id"],**meta,
                 "structural_parent":aid,"structural_token":report["review_token"],"structural_report":report})
             p._write(path,reg)
-        return result
+        return d.snapshot(pid,result["analysis_id"])
     finally:LOCK.release()
 
 def self_test():
