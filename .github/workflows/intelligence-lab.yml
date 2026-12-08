@@ -1,7 +1,7 @@
-name: Intelligence lab V5 - local model comparison
+name: Intelligence lab V6 - relation and type separation
 on:
   push:
-    branches: [lab/comparativo-modelos-v5-20261208]
+    branches: [lab/interpretacao-v6-20261208]
     paths:
       - 'scripts/bi_intelligence_lab.py'
       - 'scripts/evaluate_intelligence_lab.py'
@@ -15,6 +15,9 @@ on:
       - 'scripts/bi_intelligence_v4.py'
       - 'scripts/evaluate_intelligence_v4.py'
       - 'tests/test_intelligence_v4.py'
+      - 'scripts/bi_intelligence_v6.py'
+      - 'scripts/evaluate_intelligence_v6.py'
+      - 'tests/test_intelligence_v6.py'
       - '.github/workflows/intelligence-lab.yml'
   workflow_dispatch:
 permissions:
@@ -31,8 +34,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m py_compile scripts/bi_intelligence_lab.py scripts/evaluate_intelligence_lab.py scripts/bi_intelligence_v2.py scripts/evaluate_intelligence_v2.py scripts/bi_intelligence_v3.py scripts/evaluate_intelligence_v3.py scripts/bi_intelligence_v4.py scripts/evaluate_intelligence_v4.py
-      - run: python -m unittest tests.test_intelligence_lab tests.test_intelligence_v2 tests.test_intelligence_v3 tests.test_intelligence_v4 -v
+      - run: python -m py_compile scripts/bi_intelligence_lab.py scripts/evaluate_intelligence_lab.py scripts/bi_intelligence_v2.py scripts/evaluate_intelligence_v2.py scripts/bi_intelligence_v3.py scripts/evaluate_intelligence_v3.py scripts/bi_intelligence_v4.py scripts/evaluate_intelligence_v4.py scripts/bi_intelligence_v6.py scripts/evaluate_intelligence_v6.py
+      - run: python -m unittest tests.test_intelligence_lab tests.test_intelligence_v2 tests.test_intelligence_v3 tests.test_intelligence_v4 tests.test_intelligence_v6 -v
   real-model:
     needs: infrastructure
     runs-on: ubuntu-latest
@@ -41,16 +44,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - model: 'granite4.1:3b'
-            slug: 'granite4.1-3b'
+          - model: 'qwen3:4b'
+            slug: 'qwen3-4b'
           - model: 'granite4:micro-h'
             slug: 'granite4-micro-h'
-          - model: 'granite4:tiny-h'
-            slug: 'granite4-tiny-h'
-          - model: 'ministral-3:3b'
-            slug: 'ministral-3-3b'
-          - model: 'qwen3.5:2b'
-            slug: 'qwen3.5-2b'
     env:
       OLLAMA_HOST: '127.0.0.1:11434'
       OLLAMA_NO_CLOUD: '1'
@@ -88,12 +85,12 @@ jobs:
           free -h >> runner-resources.txt
           ollama list > model-identity.txt
           ollama --version >> model-identity.txt
-          /usr/bin/time -v -o evaluation-resources.txt timeout 1200 python -u scripts/evaluate_intelligence_v4.py --model "$LAB_MODEL" --output intelligence-evaluation.json
+          /usr/bin/time -v -o evaluation-resources.txt timeout 1200 python -u scripts/evaluate_intelligence_v6.py --model "$LAB_MODEL" --output intelligence-evaluation.json
       - name: Preserve observed evaluation
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: intelligence-evaluation-v5-${{ matrix.slug }}
+          name: intelligence-evaluation-v6-${{ matrix.slug }}
           path: |
             intelligence-evaluation.json
             runner-resources.txt
