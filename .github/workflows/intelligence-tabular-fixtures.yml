@@ -5,6 +5,8 @@ on:
     paths:
       - 'tests/fixtures/intelligence_tabular_cases.json'
       - 'scripts/prepare_intelligence_tabular_cases.py'
+      - 'scripts/bi_intelligence_tabular_executor.py'
+      - 'tests/test_intelligence_tabular_executor.py'
       - '.github/workflows/intelligence-tabular-fixtures.yml'
   workflow_dispatch:
 permissions:
@@ -20,6 +22,7 @@ jobs:
           python-version: '3.12'
       - run: python scripts/prepare_intelligence_tabular_cases.py --self-test
       - run: pip install python-calamine==0.5.3
+      - run: python -m unittest discover -s tests -p test_intelligence_tabular_executor.py -v
       - name: Verify generated files through the existing ingestion engine
         run: |
           python - <<'PY'
