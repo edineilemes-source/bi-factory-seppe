@@ -68,7 +68,7 @@ class LocalModel:
         self.identity() # no implicit pull, no cloud model
         result=self.request("/api/generate",{"model":self.model,"system":SYSTEM,"prompt":prompt,
             "format":schema,"stream":False,"think":False,"keep_alive":"3m",
-            "options":{"temperature":0,"num_ctx":4096,"num_predict":limit}})
+            "options":{"temperature":0,"num_ctx":8192,"num_predict":limit}})
         if result.get("done") is not True or result.get("done_reason")=="length":
             raise ValueError("Geração incompleta.")
         output=json.loads(result.get("response",""))
@@ -157,7 +157,12 @@ class Memory:
                     break
             previous=next((t["body"] for t in reversed(recent) if t["role"]=="user"),"")
             if previous:found.extend(self.search(previous))
-        return list({s["id"]:s for s in found}.values())[:5],recent
+        chosen=[];size=0
+        for s in {s["id"]:s for s in found}.values():
+            if size+len(s["text"])>6500:continue
+            chosen.append(s);size+=len(s["text"])
+            if len(chosen)==5:break
+        return chosen,recent
     def save_graph(self,result,model):
         gid=uuid4().hex
         with self.db:self.db.execute("INSERT INTO graphs VALUES(?,?,?,?)",(self.project,gid,model,json.dumps(result,ensure_ascii=False)))
@@ -186,6 +191,7 @@ def import_project_index(memory,pid):
 def context_payload(sources):
     return [{"ref":i,"kind":s["kind"],"title":s["title"],"locator":s["locator"],"text":s["text"]} for i,s in enumerate(sources,1)]
 def evidence(item,sources):
+    if not isinstance(item,dict):raise ValueError("Evidência inválida.")
     ref=item.get("ref")
     if type(ref) is not int or not 1<=ref<=len(sources):raise ValueError("Referência inexistente.")
     source=sources[ref-1];quote=item.get("quote")
