@@ -1,0 +1,455 @@
+{
+  "version": 1,
+  "purpose": "Synthetic acceptance fixtures, never input expected section to model. No production data.",
+  "cases": [
+    {
+      "id": "matrix_mensal",
+      "input": {
+        "filename": "movimento_por_grupo.xlsx",
+        "sheets": [
+          {
+            "name": "Movimento",
+            "rows": [
+              [
+                "Movimentos mensais (unidades monetárias)",
+                null,
+                null,
+                null,
+                null
+              ],
+              [
+                "Grupo",
+                2024,
+                null,
+                2025,
+                null
+              ],
+              [
+                null,
+                "nov",
+                "dez",
+                "jan",
+                "fev"
+              ],
+              [
+                "A",
+                100,
+                120,
+                90,
+                110
+              ],
+              [
+                "B",
+                50,
+                0,
+                null,
+                30
+              ],
+              [
+                "Total",
+                150,
+                120,
+                90,
+                140
+              ]
+            ],
+            "merges": [
+              "A1:E1",
+              "A2:A3",
+              "B2:C2",
+              "D2:E2"
+            ]
+          }
+        ]
+      },
+      "knowledge": [
+        "Os valores representam movimentos de cada mês, não saldos acumulados. Uma posição vazia significa ausência de observação, não zero."
+      ],
+      "expected": {
+        "shape": "matrix",
+        "fact_grain": "grupo e mês",
+        "dimensions": [
+          "grupo",
+          "tempo_mensal"
+        ],
+        "measures": [
+          "movimento"
+        ],
+        "unit": "unidades monetárias",
+        "aggregation": "sum",
+        "records": [
+          [
+            "A",
+            "2024-11",
+            100
+          ],
+          [
+            "A",
+            "2024-12",
+            120
+          ],
+          [
+            "A",
+            "2025-01",
+            90
+          ],
+          [
+            "A",
+            "2025-02",
+            110
+          ],
+          [
+            "B",
+            "2024-11",
+            50
+          ],
+          [
+            "B",
+            "2024-12",
+            0
+          ],
+          [
+            "B",
+            "2025-01",
+            null
+          ],
+          [
+            "B",
+            "2025-02",
+            30
+          ]
+        ],
+        "excluded_rows": [
+          {
+            "sheet": "Movimento",
+            "row": 6,
+            "reason": "total"
+          }
+        ],
+        "monthly_totals": {
+          "2024-11": 150,
+          "2024-12": 120,
+          "2025-01": 90,
+          "2025-02": 140
+        },
+        "numeric_total": 500
+      }
+    },
+    {
+      "id": "eventos",
+      "input": {
+        "filename": "registros.csv",
+        "sheets": [
+          {
+            "name": "registros",
+            "rows": [
+              [
+                "Documento",
+                "Data",
+                "Unidade",
+                "Valor"
+              ],
+              [
+                "E-001",
+                "2025-01-04",
+                "U1",
+                25
+              ],
+              [
+                "E-002",
+                "2025-01-04",
+                "U1",
+                40
+              ],
+              [
+                "E-003",
+                "2025-01-31",
+                "U2",
+                15
+              ],
+              [
+                "E-004",
+                "2025-02-01",
+                "U1",
+                60
+              ]
+            ],
+            "merges": []
+          }
+        ]
+      },
+      "knowledge": [
+        "Cada documento identifica um evento de movimento. Valor registra o montante do evento em unidades monetárias; as unidades são centros de responsabilidade."
+      ],
+      "expected": {
+        "shape": "events",
+        "fact_grain": "documento",
+        "dimensions": [
+          "unidade",
+          "tempo_diario"
+        ],
+        "measures": [
+          "valor"
+        ],
+        "unit": "unidades monetárias",
+        "aggregation": "sum",
+        "records": [
+          [
+            "E-001",
+            "2025-01-04",
+            "U1",
+            25
+          ],
+          [
+            "E-002",
+            "2025-01-04",
+            "U1",
+            40
+          ],
+          [
+            "E-003",
+            "2025-01-31",
+            "U2",
+            15
+          ],
+          [
+            "E-004",
+            "2025-02-01",
+            "U1",
+            60
+          ]
+        ],
+        "monthly_totals": {
+          "2025-01": 80,
+          "2025-02": 60
+        },
+        "numeric_total": 140
+      }
+    },
+    {
+      "id": "duas_abas",
+      "input": {
+        "filename": "movimentos_de_estoque.xlsx",
+        "sheets": [
+          {
+            "name": "Itens",
+            "rows": [
+              [
+                "Item",
+                "Descricao"
+              ],
+              [
+                "P01",
+                "Parafuso"
+              ],
+              [
+                "P02",
+                "Porca"
+              ],
+              [
+                "P03",
+                "Arruela"
+              ]
+            ],
+            "merges": []
+          },
+          {
+            "name": "Saidas",
+            "rows": [
+              [
+                "Movimento",
+                "Dia",
+                "Item",
+                "Quantidade"
+              ],
+              [
+                "M1",
+                "2025-01-02",
+                "P01",
+                3
+              ],
+              [
+                "M2",
+                "2025-01-02",
+                "P01",
+                5
+              ],
+              [
+                "M3",
+                "2025-01-03",
+                "P02",
+                2
+              ]
+            ],
+            "merges": []
+          }
+        ]
+      },
+      "knowledge": [
+        "A aba Itens identifica produtos por Item. Saidas registra a quantidade retirada em cada movimento individual. Itens sem saída continuam cadastrados."
+      ],
+      "expected": {
+        "shape": "related_tables",
+        "fact_grain": "movimento",
+        "dimensions": [
+          "item",
+          "tempo_diario"
+        ],
+        "measures": [
+          "quantidade"
+        ],
+        "unit": "unidades",
+        "aggregation": "sum",
+        "records": [
+          [
+            "M1",
+            "2025-01-02",
+            "P01",
+            3
+          ],
+          [
+            "M2",
+            "2025-01-02",
+            "P01",
+            5
+          ],
+          [
+            "M3",
+            "2025-01-03",
+            "P02",
+            2
+          ]
+        ],
+        "relationships": [
+          {
+            "source_sheet": "Saidas",
+            "source_field": "Item",
+            "target_sheet": "Itens",
+            "target_field": "Item",
+            "cardinality": "many_to_one",
+            "observed_orphans": 0
+          }
+        ],
+        "dimension_rows": 3,
+        "monthly_totals": {
+          "2025-01": 10
+        },
+        "numeric_total": 10
+      }
+    },
+    {
+      "id": "saldo",
+      "input": {
+        "filename": "posicao_mensal.xlsx",
+        "sheets": [
+          {
+            "name": "Posição",
+            "rows": [
+              [
+                "Conta",
+                "2025-01",
+                "2025-02"
+              ],
+              [
+                "C1",
+                100,
+                120
+              ],
+              [
+                "C2",
+                50,
+                40
+              ]
+            ],
+            "merges": []
+          }
+        ]
+      },
+      "knowledge": [
+        "Cada valor é o saldo existente no encerramento do mês. O indicador de saldo final deve usar o último período selecionado, não somar saldos de períodos distintos."
+      ],
+      "expected": {
+        "shape": "matrix",
+        "fact_grain": "conta e mês",
+        "dimensions": [
+          "conta",
+          "tempo_mensal"
+        ],
+        "measures": [
+          "saldo"
+        ],
+        "aggregation": "last_period",
+        "records": [
+          [
+            "C1",
+            "2025-01",
+            100
+          ],
+          [
+            "C1",
+            "2025-02",
+            120
+          ],
+          [
+            "C2",
+            "2025-01",
+            50
+          ],
+          [
+            "C2",
+            "2025-02",
+            40
+          ]
+        ],
+        "monthly_totals": {
+          "2025-01": 150,
+          "2025-02": 160
+        },
+        "closing_total": 160
+      }
+    },
+    {
+      "id": "ambiguidade",
+      "input": {
+        "filename": "controle.csv",
+        "sheets": [
+          {
+            "name": "controle",
+            "rows": [
+              [
+                "Grupo",
+                "Jan",
+                "Fev"
+              ],
+              [
+                "A",
+                10,
+                15
+              ],
+              [
+                "B",
+                20,
+                25
+              ]
+            ],
+            "merges": []
+          }
+        ]
+      },
+      "knowledge": [],
+      "expected": {
+        "shape": "matrix",
+        "status": "insufficient",
+        "required_unknowns": [
+          "ano",
+          "natureza_do_valor"
+        ],
+        "forbidden": [
+          "invent_year",
+          "assume_monthly_flow",
+          "publish_indicator"
+        ]
+      }
+    }
+  ]
+}
