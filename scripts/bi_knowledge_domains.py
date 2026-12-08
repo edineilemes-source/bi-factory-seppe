@@ -153,6 +153,10 @@ def model(pid,data):
         aid=data.get("analysis_id");s=source_for(reg,aid)
         if s["domain_id"]!=did:raise ValueError("Domínio da fonte não corresponde à seleção.")
         if domain(reg,did).get("provisional"):raise ValueError("Confirme o assunto da fonte antes da modelagem.")
+        if not s.get("structural_parent") and s["name"].lower().endswith((".xlsx",".xlsm")):
+            from bi_structural_intake import preview
+            if preview(pid,{"analysis_id":aid})["status"] in ("candidate","blocked"):
+                raise ValueError("Revise a estrutura temporal em Entrada de dados e selecione a fonte normalizada.")
         snap=snapshot(pid,aid)
         fields=[{**f,"sheet":sh["name"]} for sh in snap["profile"]["sheets"] for f in sh["fields"]]
         from bi_domain_field_semantics import enrich
@@ -173,7 +177,7 @@ def dispatch(handler,method):
     pid,action=parts[2],parts[4]
     try:
         if method=="GET" and action=="list":result=listing(pid)
-        elif method=="POST" and action in ("create","documents","bind","adopt","upload","snapshot","answer","model","fields","interpret-field","decide-field","pipeline-status","prepare","grain","confirm-grain","dimensional","star","intake","classify-source","intake-review"):
+        elif method=="POST" and action in ("create","documents","bind","adopt","upload","snapshot","answer","model","fields","interpret-field","decide-field","pipeline-status","prepare","grain","confirm-grain","dimensional","star","intake","classify-source","intake-review","structure-preview","structure-normalize"):
             length=int(handler.headers.get("Content-Length","0"))
             if not 1<=length<=(12*1024*1024 if action in ("upload","intake") else 65536):raise ValueError("Requisição inválida.")
             data=json.loads(handler.rfile.read(length))
@@ -182,6 +186,9 @@ def dispatch(handler,method):
             elif action in ("intake","classify-source","intake-review"):
                 import bi_data_intake as intake
                 result={"intake":intake.intake,"classify-source":intake.classify,"intake-review":intake.review}[action](pid,data)
+            elif action in ("structure-preview","structure-normalize"):
+                import bi_structural_intake as structural
+                result={"structure-preview":structural.preview,"structure-normalize":structural.normalize}[action](pid,data)
             elif action=="snapshot":result=snapshot(pid,data.get("analysis_id"))
             elif action in ("fields","interpret-field","decide-field"):
                 import bi_domain_field_semantics as fs
