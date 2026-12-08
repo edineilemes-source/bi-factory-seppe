@@ -1,0 +1,69 @@
+name: Intelligence lab - separate infrastructure and model gates
+on:
+  push:
+    branches: [lab/inteligencia-central-20261208]
+    paths:
+      - 'scripts/bi_intelligence_lab.py'
+      - 'scripts/evaluate_intelligence_lab.py'
+      - 'tests/test_intelligence_lab.py'
+      - '.github/workflows/intelligence-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: intelligence-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile scripts/bi_intelligence_lab.py scripts/evaluate_intelligence_lab.py
+      - run: python -m unittest tests.test_intelligence_lab -v
+  real-model:
+    needs: infrastructure
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      OLLAMA_HOST: '127.0.0.1:11434'
+      OLLAMA_NO_CLOUD: '1'
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      OLLAMA_MODELS: ${{ runner.temp }}/intelligence-lab-models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download pinned official Ollama executable into temporary runner
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ollama-lab"
+          curl --fail --location --retry 1 --max-time 150 -o "$RUNNER_TEMP/ollama.tar.zst" https://github.com/ollama/ollama/releases/download/v0.40.21/ollama-linux-amd64.tar.zst
+          echo "cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama-lab"
+          echo "$RUNNER_TEMP/ollama-lab/bin" >> "$GITHUB_PATH"
+      - name: Start loopback Ollama and load baseline
+        run: |
+          set -euo pipefail
+          nohup ollama serve > "$RUNNER_TEMP/ollama-lab.log" 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:11434/api/version; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:11434/api/version
+          timeout 150 ollama pull qwen3:1.7b
+      - name: Evaluate actual baseline model on synthetic documents and persistent memory
+        run: timeout 240 python -u scripts/evaluate_intelligence_lab.py --model qwen3:1.7b --output intelligence-evaluation.json
+      - name: Preserve observed evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: intelligence-evaluation
+          path: intelligence-evaluation.json
+          if-no-files-found: warn
+          retention-days: 7
