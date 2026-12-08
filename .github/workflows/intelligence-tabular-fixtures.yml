@@ -1,0 +1,50 @@
+name: Intelligence lab - independent tabular fixtures
+on:
+  push:
+    branches: [lab/inteligencia-central-20261208]
+    paths:
+      - 'tests/fixtures/intelligence_tabular_cases.json'
+      - 'scripts/prepare_intelligence_tabular_cases.py'
+      - '.github/workflows/intelligence-tabular-fixtures.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/prepare_intelligence_tabular_cases.py --self-test
+      - run: pip install python-calamine==0.5.3
+      - name: Verify generated files through the existing ingestion engine
+        run: |
+          python - <<'PY'
+          import json,sys,tempfile
+          from pathlib import Path
+          sys.path.insert(0,"scripts")
+          from prepare_intelligence_tabular_cases import prepare,FIXTURE
+          from core.ingestion.file_loader import load_complete_tabular_file
+          cases={c["id"]:c for c in json.loads(FIXTURE.read_text())["cases"]}
+          with tempfile.TemporaryDirectory() as tmp:
+              root=Path(tmp)/"inputs"
+              for entry in prepare(root):
+                  path=root/entry["filename"]
+                  book=load_complete_tabular_file(path.name,path.read_bytes())
+                  expected=cases[entry["id"]]["input"]["sheets"]
+                  assert len(book.sheets)==len(expected),entry["id"]
+                  for sheet,gold in zip(book.sheets,expected):
+                      # Calamine and CSV readers may use different blank/numeric representations.
+                      # Compare all cells, including the last column and zero vs empty.
+                      def canon(v):
+                          if v is None or v=="":return None
+                          if isinstance(v,float) and v.is_integer():return str(int(v))
+                          return str(v)
+                      actual=[[canon(v) for v in row] for row in sheet.rows]
+                      target=[[canon(v) for v in row] for row in gold["rows"]]
+                      assert actual==target,(entry["id"],sheet.name,actual,target)
+                  print(entry["id"],"reader OK")
+          PY
