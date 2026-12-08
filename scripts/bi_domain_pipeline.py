@@ -50,7 +50,14 @@ def inputs(pid,aid):
     repo=a.repository()
     record=repo.get_analysis(a._validated_id(aid))
     if record is None:raise ValueError("Análise não encontrada.")
+    from bi_structural_model import roles_for
+    structural_roles=roles_for(source)
     report=record.report.model_copy(deep=True)
+    for sh in report.observed_profile.sheets:
+        for field in sh.fields:
+            if field.original_name in structural_roles:
+                field.semantic_role_candidate=SemanticRole(structural_roles[field.original_name])
+                field.is_candidate_key=False
     fields=[{**f.model_dump(mode="json"),"sheet":s.name} for s in report.observed_profile.sheets for f in s.fields]
     evidence=d.records_for(pid,did)
     enriched=fs.enrich(pid,aid,fields,evidence)
@@ -59,14 +66,18 @@ def inputs(pid,aid):
     # copy consumed by this run. Reused historical roles require domain evidence.
     for v in report.validated_semantics:
         decision=decisions.get(v.source_field_id)
-        if decision:
+        if v.field_name in structural_roles:
+            v.original_hypothesis=SemanticRole(structural_roles[v.field_name])
+            v.validated_role=None
+            v.validation_status=ValidationStatus.UNRESOLVED
+        elif decision:
             v.validated_role=SemanticRole(decision["role"])
             v.validation_status=ValidationStatus.USER_CONFIRMED
         elif v.knowledge_reused:
             v.validated_role=None
             v.validation_status=ValidationStatus.UNRESOLVED
     stamp=digest(json.dumps({"report":record.report.model_dump(mode="json"),"decisions":decisions,
-                            "domain":did,"version":"domain-pipeline-v1"},sort_keys=True,ensure_ascii=False))
+                            "domain":did,"version":"domain-pipeline-v2" if structural_roles else "domain-pipeline-v1","structure":source.get("structural_token") if structural_roles else None},sort_keys=True,ensure_ascii=False))
     return p,a,repo,record,report,path.parent/"domain-pipeline"/did/(aid+".json"),stamp,decisions
 
 def reader_for(artifact):
@@ -119,6 +130,12 @@ def _execute(pid,data,action):
     from core.star.engine import build_star_schema_contract
     aid=data.get("analysis_id")
     p,a,repo,record,report,path,stamp,decisions=inputs(pid,aid)
+    import bi_knowledge_domains as domains
+    import bi_structural_model as structural
+    source=domains.source_for(domains.load(pid),aid)
+    if source.get("structural_parent") and not structural.current(source):
+        if action=="pipeline-status":return {"status":"stale","message":"Fonte normalizada V1. Abra o XLSX original em Entrada de dados e gere a versão V2 para revisar o grão. A versão anterior está preservada."}
+        raise ValueError("Atualize a normalização para V2 em Entrada de dados.")
     state=p._read(path,None)
     if action=="pipeline-status":return public_state(state,stamp)
     if action=="prepare":
@@ -153,7 +170,8 @@ def _execute(pid,data,action):
         quality=DataQualityReport.model_validate(state["quality"])
         dataset=ArtifactDataset(artifact,reader,quality.issues)
         if action=="grain":
-            result=discover_grain_from_artifact(reader,version=repo.next_grain_report_version(artifact.prepared_dataset_id))
+            version=repo.next_grain_report_version(artifact.prepared_dataset_id)
+            result=structural.grain(reader,source,version) if structural.current(source) else discover_grain_from_artifact(reader,version=version)
             repo.save_grain_discovery_report(result)
             state={k:v for k,v in state.items() if k in ("stamp","artifact_id","quality","prepared")}
             state.update(status="grain_candidate",grain=result.model_dump(mode="json"),
@@ -178,7 +196,9 @@ def _execute(pid,data,action):
             if state["status"]!="grain_confirmed":raise ValueError("Confirme primeiro o grão.")
             grain=GrainDefinition.model_validate(state["grain_definition"])
             observed=GrainDiscoveryReport.model_validate(state["grain"])
-            result=discover_dimensions(dataset,grain,observed,version=repo.next_dimensional_report_version(artifact.prepared_dataset_id))
+            constraints=structural.dimensional_constraints(artifact,source)
+            result=discover_dimensions(dataset,grain,observed,identifier_constraints=constraints,version=repo.next_dimensional_report_version(artifact.prepared_dataset_id))
+            if structural.current(source):result=structural.refine_dimensional(result,artifact,source)
             repo.save_dimensional_discovery_report(result)
             state.update(status="dimensional_candidate",dimensional=result.model_dump(mode="json"))
         elif action=="star":
@@ -190,7 +210,7 @@ def _execute(pid,data,action):
             validated=validate_dimensional_discovery(observed,version=repo.next_dimensional_validation_version(artifact.prepared_dataset_id))
             if validated.status!=ProposalStatus.READY_FOR_STAR_SCHEMA:raise ValueError("Descoberta dimensional não está pronta.")
             repo.save_validated_dimensional_discovery(validated)
-            star=build_star_schema_contract(dataset,grain,validated,version=repo.next_star_schema_report_version(artifact.prepared_dataset_id))
+            star=build_star_schema_contract(dataset,grain,validated,identifier_constraints=structural.dimensional_constraints(artifact,source),version=repo.next_star_schema_report_version(artifact.prepared_dataset_id))
             repo.save_star_schema_contract_report(star)
             state.update(status="star_candidate",star=star.model_dump(mode="json"))
         else:raise ValueError("Etapa inválida.")
