@@ -5,7 +5,6 @@ import base64
 import csv
 import io
 import re
-import unicodedata
 import unittest
 from collections import Counter,defaultdict
 from decimal import Decimal,InvalidOperation
@@ -35,7 +34,7 @@ def number(v):
     if isinstance(v,bool):raise ValueError("Valor booleano em coluna mensal.")
     try:
         n=Decimal(str(v).strip())
-        if not n.is_finite():raise InvalidOperation()
+        if not n.is_finite() or abs(n.adjusted())>100 or abs(n.as_tuple().exponent)>100:raise InvalidOperation()
         return n
     except (InvalidOperation,ValueError):
         raise ValueError("Valor mensal não numérico; revise a estrutura antes de transformar.") from None
@@ -47,11 +46,14 @@ def detect(rows,width):
         cols=[(c,MONTHS[key(str(val(rows[h],c)))]) for c in range(width) if key(str(val(rows[h],c))) in MONTHS]
         if len(cols)<2:continue
         periods=[(c,year(val(rows[h-1],c)),m) for c,m in cols]
+        if all(y is None for _,y,_ in periods) and not any(key(str(v)) in ("ano","year") for v in rows[h-1]):continue
         if any(y is None for _,y,_ in periods):
             return {"status":"blocked","reason":"Meses detectados, mas o ano não está explícito em todas as colunas. Cabeçalho mesclado/ambíguo exige revisão."}
         start=periods[0][0]
         if [c for c,_,_ in periods]!=list(range(start,width)) or len({(y,m) for _,y,m in periods})!=len(periods):
             return {"status":"blocked","reason":"Períodos repetidos ou colunas adicionais misturadas aos meses. Não é seguro normalizar automaticamente."}
+        if any(empty(val(rows[h],c)) and any(not empty(val(row,c)) for row in rows[h+1:]) for c in range(start)):
+            return {"status":"blocked","reason":"Coluna descritiva sem cabeçalho; nenhum dado será descartado."}
         identifiers=[(c,str(val(rows[h],c)).strip()) for c in range(start) if not empty(val(rows[h],c))]
         # An axis label with no values below is not a dimension.
         identifiers=[(c,n) for c,n in identifiers if any(not empty(val(row,c)) for row in rows[h+1:])]
@@ -133,7 +135,7 @@ def inspect_rows(rows,width):
         "original_rows":len(data),"detail_rows":len(leaves),"standalone_groups":standalone,"excluded":excluded,
         "output_rows":len(leaves)*len(periods),"numeric_cells":numeric,"missing_cells":nulls,
         "duplicate_descriptor_groups":sum(v>1 for v in duplicates.values()),"fields":names,
-        "note":"Unpivot candidato. Totais reconciliados em cada período; hífen/vazio permanece nulo. Valor mensal, unidade, aditividade e grão de negócio ainda exigem revisão."}
+        "note":"Unpivot candidato. Totais reconciliados em cada período; hífen/vazio permanece nulo. Valor mensal, unidade, aditividade e grão de negócio ainda exigem revisão. Linha_Origem e Coluna_Origem são linhagem técnica, não medidas."}
     return report,raw
 
 def source_input(pid,aid):
@@ -154,7 +156,9 @@ def inspect_source(pid,aid):
     profile=record.report.observed_profile
     if len(profile.sheets)!=1:return {"status":"not_applicable"},None
     sh=profile.sheets[0]
-    if sh.approximate_row_count*len(sh.fields)>MAX_CELLS:return {"status":"not_applicable"},None
+    if sh.approximate_row_count*len(sh.fields)>MAX_CELLS:
+        if any(key(f.original_name) in MONTHS for f in sh.fields):return {"status":"blocked","reason":"Matriz mensal excede limite estrutural."},None
+        return {"status":"not_applicable"},None
     wb=load_tabular_file(name,raw,sample_rows=None)
     if len(wb.sheets)!=1:return {"status":"not_applicable"},None
     sheet=wb.sheets[0]
