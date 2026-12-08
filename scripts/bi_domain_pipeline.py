@@ -122,6 +122,11 @@ def _execute(pid,data,action):
     state=p._read(path,None)
     if action=="pipeline-status":return public_state(state,stamp)
     if action=="prepare":
+        name=record.report.observed_profile.original_name
+        if name.lower().endswith((".xlsx",".xlsm")):
+            from bi_structural_intake import preview
+            if preview(pid,{"analysis_id":aid})["status"] in ("candidate","blocked"):
+                raise ValueError("Normalize a matriz temporal em Entrada de dados antes de preparar os dados.")
         pilot_guard(report)
         name,raw=source_bytes(a,record)
         sampled=load_tabular_file(name,raw)
