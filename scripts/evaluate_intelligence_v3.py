@@ -10,7 +10,7 @@ from bi_intelligence_v3 import ask,extract,model_for,VERSION
 from evaluate_intelligence_lab import evaluate
 from evaluate_intelligence_v2 import extended
 
-def additional(model):
+def additional(model,extract_fn=extract):
     cases=[
         ("different_attribute_owners","O Equipamento possui código. O Local possui código."),
         ("negated_event","O Estoque não registra a Venda. A Venda possui identificador.")
@@ -21,7 +21,7 @@ def additional(model):
             for name,body in cases:
                 start=time.monotonic()
                 try:
-                    graph=extract(m,model,m.teach(body,title="Documento sintético independente"))
+                    graph=extract_fn(m,model,m.teach(body,title="Documento sintético independente"))
                     if name=="different_attribute_owners":
                         attrs=[n for n in graph["elements"] if normalize(n["name"])=="codigo" and n["kind"]=="attribute"]
                         owners={n["id"]:normalize(n["name"]) for n in graph["elements"] if n["kind"]=="entity"}
