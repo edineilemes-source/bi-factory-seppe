@@ -201,8 +201,32 @@ class DomainIntegrationTests(unittest.TestCase):
         self.assertEqual((analytics.RAW_DIRECTORY/a/"matriz.xlsx").read_bytes(),raw)
         self.assertEqual(domains.source_for(domains.load(self.pid),derived)["structural_parent"],a)
         fields=result["profile"]["sheets"][0]["fields"]
-        self.assertEqual([f["original_name"] for f in fields],["Grupo","Classificação","Ano","Mes","Valor","Linha_Origem","Coluna_Origem"])
+        self.assertEqual([f["original_name"] for f in fields],["Grupo","Classificação","Ano","Mes","Valor","Linha_Origem","Coluna_Origem","Item_Origem","Nivel_Registro"])
         self.assertEqual([f["semantic_role_candidate"] for f in fields if f["original_name"] in ("Ano","Mes")],["time_component","time_component"])
-        self.assertTrue(domains.model(self.pid,{"origin":"data","mode":"dimensional","domain_id":self.payroll,"analysis_id":derived})["tables"])
+        draft=domains.model(self.pid,{"origin":"data","mode":"dimensional","domain_id":self.payroll,"analysis_id":derived})
+        self.assertEqual(draft["tables"][0]["measures"],["Valor"])
+        self.assertEqual(len(draft["tables"]),3)
+        self.assertEqual([f["name"] for f in draft["tables"][1]["fields"]],["Ano","Mes"])
+        self.assertEqual(next(f for f in draft["tables"][0]["fields"] if f["name"]=="Linha_Origem")["role"],"technical_lineage")
+        import bi_domain_pipeline as pipeline
+        args={"analysis_id":derived}
+        state=pipeline.execute(self.pid,args,"prepare")
+        self.assertEqual(state["prepared"]["rows"],6)
+        state=pipeline.execute(self.pid,args,"grain")
+        g=state["grain"]["grain_candidates"][0]
+        self.assertEqual((g["complete_row_count"],g["distinct_count"]),(6,6))
+        self.assertEqual(len(g["candidate_fields"]),3)
+        self.assertTrue(all("Origem" not in f or "item_origem" in f for f in g["candidate_fields"]))
+        state=pipeline.execute(self.pid,{**args,"candidate_id":g["candidate_id"],"report_id":state["grain"]["grain_discovery_report_id"],"description":"Observação mensal de um item da fonte","confirmed":True},"confirm-grain")
+        state=pipeline.execute(self.pid,args,"dimensional")
+        dim=state["dimensional"]
+        self.assertEqual([m["name"] for m in dim["measure_candidates"]],["Valor"])
+        self.assertEqual(dim["measure_candidates"][0]["additivity"],"REQUIRES_VALIDATION")
+        tempo=next(d for d in dim["dimension_candidates"] if d["name"]=="tempo_mensal")
+        self.assertEqual(tempo["cardinality"],3)
+        self.assertEqual(len(tempo["business_identifier_fields"]),2)
+        self.assertFalse(tempo["role_playing_roles"])
+        self.assertTrue(any(d["human_readable_name"]=="Item de origem" for d in dim["dimension_candidates"]))
+        self.assertTrue(all(d["effective_modeling_role"]=="IGNORED_FOR_ANALYTICS" for d in dim["field_decisions"] if d["source_field_id"].endswith(("linha_origem","coluna_origem"))))
         other=projects.create({"name":"Outro projeto","theme":"Teste"})["id"]
         with self.assertRaises(ValueError):structural.preview(other,{"analysis_id":a})
