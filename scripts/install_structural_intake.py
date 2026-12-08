@@ -13,7 +13,7 @@ import time
 import urllib.request
 
 ROOT=Path("/workspaces/bi-factory-seppe")
-SHA="e44f6bbdc496ce0247aa48bceff82a76950e9b27"
+SHA="0fe4b69f5533a264bbe5bd832f515ba1cfe776e3"
 PREVIOUS=("7762cc4509f7add6cda2b2023ffe5d88d2540a6d","159c1a06cecc0e5585506cfc28157e918c47b4d5","13c71ff5cb57827eaf5d714218006f8d352ad98a","56e1c3156b9e283835f385aa6ca68484ab44af0e","b7b29f27b7f423e4497d11649157bfb687e2f26f","1224cdb310920c3a002ef960c7997018ca9925e2","f398c8ad4204d60191f61c3338a7f11240e9e5c4")
 UPGRADE={"scripts/bi_knowledge_integrated.py","scripts/bi_knowledge_domains.py","web/bi_factory/src/KnowledgeCompilerPanel.jsx","web/bi_factory/src/DomainWorkspace.jsx","scripts/bi_domain_conceptual_model.py","web/bi_factory/src/DomainConceptualGraph.jsx","scripts/bi_domain_pipeline.py"}
 BASE="web/bi_factory/src/"
