@@ -41,6 +41,7 @@ export default function DataWorkspace({area,projectName,projectId}){
   const [cap,setCap]=useState(null),[snapshot,setSnapshot]=useState(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
   const [answers,setAnswers]=useState({});
+  const [structure,setStructure]=useState(null),[structError,setStructError]=useState("");
   const key=KEY+"-"+(projectId||"legacy");
   const [analysisId,setAnalysisId]=useState("");
   const {registry,error:registryError,refresh:refreshRegistry}=useDomainRegistry(projectId);
@@ -95,6 +96,24 @@ export default function DataWorkspace({area,projectName,projectId}){
   const unresolved=questions.filter(pending);
   const p=snapshot?.pipeline||{};
   const selectedDomain=registry.domains.find(d=>d.id===registry.sources.find(s=>s.analysis_id===analysisId)?.domain_id);
+  const selectedSource=registry.sources.find(s=>s.analysis_id===analysisId);
+  const checkStructure=!!snapshot&&/\.xls[xm]$/i.test(snapshot.profile.original_name)&&!selectedSource?.structural_parent;
+  useEffect(()=>{
+    let active=true;setStructure(null);setStructError("");
+    if(checkStructure&&area==="Entrada de dados")domainApi(projectId,"structure-preview",{analysis_id:analysisId}).then(r=>{if(active)setStructure({...r,analysis_id:analysisId})}).catch(e=>{if(active)setStructError(e.message)});
+    return ()=>{active=false};
+  },[projectId,analysisId,checkStructure,area]);
+  const currentStructure=structure?.analysis_id===analysisId?structure:null;
+  const structurePending=checkStructure&&(!currentStructure||currentStructure.status!=="not_applicable");
+  const normalize=async()=>{
+    if(!currentStructure||currentStructure.status!=="candidate")return;
+    if(!window.confirm("Criar versão analítica separada, excluindo somente totais reconciliados? O original será preservado."))return;
+    setBusy(true);setStructError("");
+    try{
+      const result=await domainApi(projectId,"structure-normalize",{analysis_id:analysisId,review_token:currentStructure.review_token,confirmed:true});
+      await refreshRegistry();onImported(result);setMessage("Versão normalizada criada ou recuperada. O original continua no acervo.");
+    }catch(e){setStructError(e.message)}finally{setBusy(false)}
+  };
 
   return <div className="card" style={{padding:20}}>
     <h2>{area==="Conhecimento"?"Conhecimento do negócio":area==="Modelagem"?"Modelagem e contratos":"Entrada de dados"}</h2>
@@ -125,12 +144,36 @@ export default function DataWorkspace({area,projectName,projectId}){
         <table><thead><tr><th>Aba</th><th>Linhas aproximadas</th><th>Campos</th><th>Avisos</th></tr></thead><tbody>
           {snapshot.profile.sheets.map(s=><tr key={s.name}><td>{s.name}</td><td>{s.approximate_row_count}</td><td>{s.column_count}</td><td>{s.warnings.length}</td></tr>)}
         </tbody></table>
+        {selectedSource?.structural_parent&&<section className="catalogForm">
+          <h3>Fonte normalizada — Ano e Mês</h3><p>Derivada de uma matriz temporal; original preservado. Não somar a fonte original e esta versão.</p>
+          <p>{selectedSource.structural_report?.output_rows} registros · {selectedSource.structural_report?.missing_cells} valores ausentes · {selectedSource.structural_report?.duplicate_descriptor_groups} grupos de descritores repetidos. Grão e significado do valor ainda precisam de confirmação.</p>
+          <button onClick={()=>selectSource(selectedSource.structural_parent)}>Abrir fonte original</button>
+        </section>}
+        {checkStructure&&<section className="catalogForm">
+          <h3>Interpretação estrutural</h3>
+          {structError&&<p role="alert">{structError}</p>}
+          {!currentStructure&&!structError&&<p>Verificando cabeçalhos e períodos…</p>}
+          {currentStructure?.status==="not_applicable"&&<p>Nenhuma matriz Ano/Mês reconhecida neste piloto.</p>}
+          {currentStructure?.status==="blocked"&&<p role="alert">{currentStructure.reason} O original foi preservado.</p>}
+          {currentStructure?.status==="candidate"&&<>
+            <p><b>Matriz Ano/Mês identificada</b> · {currentStructure.first_period} a {currentStructure.last_period} · {currentStructure.period_count} períodos</p>
+            <p>{currentStructure.original_rows} linhas originais · {currentStructure.detail_rows} linhas de detalhe · {currentStructure.excluded.length} totais/subtotais reconciliados · {currentStructure.output_rows} registros na versão analítica.</p>
+            <p>Campos propostos: {currentStructure.fields.join(" · ")}</p>
+            <p>{currentStructure.numeric_cells} valores numéricos · {currentStructure.missing_cells} posições ausentes (não convertidas em zero) · {currentStructure.duplicate_descriptor_groups} grupos de descritores repetidos.</p>
+            <details><summary>Linhas de totalização a excluir da versão analítica</summary>{currentStructure.excluded.map(x=><p key={x.line}>Linha {x.line} — {x.kind==="grand_total_reconciled"?"Total geral":"Subtotal"} reconciliado</p>)}</details>
+            <p>{currentStructure.note}</p>
+            <button disabled={busy||selectedDomain?.provisional} onClick={normalize}>{busy?"Processando…":currentStructure.derived_analysis_id?"Abrir versão normalizada":"Confirmar e normalizar fonte"}</button>
+            {selectedDomain?.provisional&&<p>Confirme o assunto antes de normalizar.</p>}
+          </>}
+        </section>}
+        {structurePending?<p>Revise a estrutura antes de interpretar os campos mensais como medidas independentes.</p>:<>
         <h3>Campos detectados</h3>
         <div className="table-scroll"><table><thead><tr><th>Campo</th><th>Tipo</th><th>Hipótese</th><th>Confiança</th></tr></thead><tbody>
           {fields.map(f=><tr key={f.sheet+f.technical_name}><td>{f.original_name}</td><td>{f.detected_type}</td><td>{f.semantic_role_candidate}</td><td>{Math.round(f.semantic_role_confidence*100)}%</td></tr>)}
         </tbody></table></div>
-        <IntakeReview key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id} registry={registry} onChanged={refreshRegistry}/>
-        {!selectedDomain?.provisional&&<DomainFieldReview key={snapshot.analysis_id+selectedDomain?.id} projectId={projectId} analysisId={snapshot.analysis_id}/>}
+        </>}
+        {(!structurePending||selectedDomain?.provisional)&&<IntakeReview key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id} registry={registry} onChanged={refreshRegistry}/>}
+        {!structurePending&&!selectedDomain?.provisional&&<DomainFieldReview key={snapshot.analysis_id+selectedDomain?.id} projectId={projectId} analysisId={snapshot.analysis_id}/>}
         <h3>Qualidade preliminar</h3>
         {snapshot.quality?<p>Relatório gerado com os motores existentes. Situação: {statusLabel(snapshot.quality.status)}. A avaliação depende de confirmação das regras de negócio.</p>:<p>Ainda não existe relatório de qualidade.</p>}
       </>}
