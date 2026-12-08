@@ -54,6 +54,7 @@ def candidates(f,records):
     return found
 
 def compatible(f,role):
+    if f.get("structural_role"):return role==f["structural_role"]
     t=f.get("detected_type")
     current=f.get("semantic_role_candidate")
     if role=="measure":
@@ -168,7 +169,11 @@ def decide(pid,data):
     return item
 
 def enrich(pid,aid,fields,records):
-    p,_,_,_,path=inputs(pid,aid)
+    p,_,canonical,_,path=inputs(pid,aid)
+    from bi_structural_model import enforce_fields
+    import bi_knowledge_domains as domains
+    source=domains.source_for(domains.load(pid),aid)
+    fields=enforce_fields(source,fields)
     saved=p._read(path,{})
     result=[]
     for f in fields:
