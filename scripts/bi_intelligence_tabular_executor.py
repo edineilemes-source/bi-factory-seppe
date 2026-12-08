@@ -1,9 +1,9 @@
 """Isolated, bounded tabular plan executor. No arbitrary code, SQL, writes or publication.
 The caller supplies candidate semantics; numerical checks do not prove their meaning.
 """
-from collections import Counter,defaultdict
+from collections import defaultdict
 from datetime import date
-from decimal import Decimal,InvalidOperation
+from decimal import Decimal,InvalidOperation,localcontext
 import re
 
 MONTHS={x:i for i,names in enumerate(("jan janeiro","fev fevereiro","mar março","abr abril","mai maio","jun junho","jul julho","ago agosto","set setembro","out outubro","nov novembro","dez dezembro"),1) for x in names.split()}
@@ -64,6 +64,12 @@ def literal_period(rows,period,merges,header):
     return "%04d-%02d"%(y,m)
 
 def execute(sheets,plan):
+    # Bound numbers and rows; sufficient precision for all allowed sums.
+    with localcontext() as ctx:
+        ctx.prec=80
+        return _execute(sheets,plan)
+
+def _execute(sheets,plan):
     """All sheet/row/column coordinates are 1-based. In-memory only.
     sheets contains actual observed rows and verified merge coordinates.
     This pilot supports one measure and at most one many-to-one dimension.
@@ -108,6 +114,7 @@ def execute(sheets,plan):
         for ri in range(start,len(rows)+1):
             if ri in totals:continue
             item=key(cell(rows,ri,k))
+            require(item.casefold() not in ("total","total geral"),"Total não declarado no plano.")
             for c,p in periods:add([item,p,number(cell(rows,ri,c))],(item,p),p,ri,c)
         require(len(totals)<=1,"Subtotais múltiplos exigem reconciliação hierárquica adicional.")
         for ri in sorted(totals):
@@ -124,6 +131,7 @@ def execute(sheets,plan):
         require(all(x is None or x=="" or i in {k,d,g,v} for row in rows[start-1:] for i,x in enumerate(row,1)),"Coluna de dados omitida.")
         for ri in range(start,len(rows)+1):
             ident=key(cell(rows,ri,k));day=str(cell(rows,ri,d))
+            require(ident.casefold() not in ("total","total geral"),"Total não permitido no plano de eventos.")
             try:day=date.fromisoformat(day).isoformat()
             except ValueError:raise ValueError("Data sem formato ISO inequívoco.") from None
             require(1900<=int(day[:4])<=2099,"Data fora do piloto.")
