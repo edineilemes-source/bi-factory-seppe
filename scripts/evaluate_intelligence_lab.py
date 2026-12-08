@@ -25,7 +25,7 @@ CASES=[
      "attributes":["código","título","data de devolução"],"measure":None}
 ]
 
-def evaluate(model):
+def evaluate(model,ask_fn=ask,extract_fn=extract,cases=CASES):
     metrics=[]
     def run(name,action,check):
         start=time.monotonic()
@@ -58,16 +58,16 @@ def evaluate(model):
         with closing(Memory(path,"fictional")) as memory:
             memory.teach(TEACH)
         with closing(Memory(path,"fictional")) as memory:
-            run("recall_after_restart",lambda:ask(memory,model,"nova","Qual é a cor do selo Brumaflux?"),
+            run("recall_after_restart",lambda:ask_fn(memory,model,"nova","Qual é a cor do selo Brumaflux?"),
                 lambda v:memory_check(v,"violeta"))
         with closing(Memory(path,"fictional")) as memory:
-            run("followup_after_restart",lambda:ask(memory,model,"nova","E qual é o limite?"),
+            run("followup_after_restart",lambda:ask_fn(memory,model,"nova","E qual é o limite?"),
                 lambda v:memory_check(v,"37"))
-            for case in CASES:
+            for case in cases:
                 sid=memory.teach(case["text"],title="Documento sintético: "+case["name"])
-                run("semantic_"+case["name"],lambda:extract(memory,model,sid),lambda v:graph_check(v,case))
+                run("semantic_"+case["name"],lambda:extract_fn(memory,model,sid),lambda v:graph_check(v,case))
         with closing(Memory(path,"other")) as memory:
-            run("no_cross_project_leak",lambda:ask(memory,model,"nova","Qual é a cor do selo Brumaflux?"),
+            run("no_cross_project_leak",lambda:ask_fn(memory,model,"nova","Qual é a cor do selo Brumaflux?"),
                 lambda v:{"abstained":v["status"]=="insufficient","no_citation":not v["citations"]})
     return {"model":identity,"test_type":"real_local_model_synthetic_cases",
             "passed":all(m["passed"] for m in metrics),"results":metrics,
