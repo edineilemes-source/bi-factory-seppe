@@ -39,7 +39,7 @@ def strict_graph(result,case):
         "node_true_positive":len(nodes & expected_nodes),"node_missing":sorted(expected_nodes-nodes),"node_extra":sorted(nodes-expected_nodes),
         "edge_true_positive":len(edges & expected_edges),"edge_missing":sorted(expected_edges-edges),"edge_extra":sorted(edges-expected_edges)}
 
-def extended(model):
+def extended(model,ask_fn=ask,extract_fn=extract):
     records=[]
     def run(name,fn,check):
         start=time.monotonic()
@@ -55,11 +55,11 @@ def extended(model):
         with closing(Memory(path,"holdout")) as memory:
             for case in HOLDOUT:
                 sid=memory.teach(case["text"],title="Documento sintético independente")
-                run(case["name"],lambda:extract(memory,model,sid),lambda v:strict_graph(v,case))
+                run(case["name"],lambda:extract_fn(memory,model,sid),lambda v:strict_graph(v,case))
             a=memory.teach("O marcador Ventolume tem limite de 14 unidades.",title="Relato sintético A")
             b=memory.teach("O marcador Ventolume tem limite de 29 unidades.",title="Relato sintético B")
         with closing(Memory(path,"holdout")) as memory:
-            run("conflito_real",lambda:ask(memory,model,"nova","Qual é o limite do marcador Ventolume?"),
+            run("conflito_real",lambda:ask_fn(memory,model,"nova","Qual é o limite do marcador Ventolume?"),
                 lambda v:({"conflict":v["status"]=="conflict",
                            "both_sources":{a,b}<={c["source_id"] for c in v["citations"]},
                            "both_values":{"14","29"}<=set(normalize(v["answer"]).split())},{}))
