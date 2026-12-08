@@ -1,7 +1,7 @@
-name: Intelligence lab - separate infrastructure and model gates
+name: Intelligence lab V5 - local model comparison
 on:
   push:
-    branches: [lab/inteligencia-central-20261208]
+    branches: [lab/comparativo-modelos-v5-20261208]
     paths:
       - 'scripts/bi_intelligence_lab.py'
       - 'scripts/evaluate_intelligence_lab.py'
@@ -21,7 +21,7 @@ permissions:
   contents: read
 concurrency:
   group: intelligence-lab-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   infrastructure:
     runs-on: ubuntu-latest
@@ -36,13 +36,21 @@ jobs:
   real-model:
     needs: infrastructure
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 28
     strategy:
       fail-fast: false
       matrix:
         include:
-          - model: 'qwen3:4b'
-            slug: 'qwen3-4b'
+          - model: 'granite4.1:3b'
+            slug: 'granite4.1-3b'
+          - model: 'granite4:micro-h'
+            slug: 'granite4-micro-h'
+          - model: 'granite4:tiny-h'
+            slug: 'granite4-tiny-h'
+          - model: 'ministral-3:3b'
+            slug: 'ministral-3-3b'
+          - model: 'qwen3.5:2b'
+            slug: 'qwen3.5-2b'
     env:
       OLLAMA_HOST: '127.0.0.1:11434'
       OLLAMA_NO_CLOUD: '1'
@@ -74,12 +82,22 @@ jobs:
           curl -fsS http://127.0.0.1:11434/api/version
           timeout 240 ollama pull "$LAB_MODEL"
       - name: Evaluate actual comparison model on synthetic documents and persistent memory
-        run: timeout 960 python -u scripts/evaluate_intelligence_v4.py --model "$LAB_MODEL" --output intelligence-evaluation.json
+        run: |
+          set -uo pipefail
+          lscpu > runner-resources.txt
+          free -h >> runner-resources.txt
+          ollama list > model-identity.txt
+          ollama --version >> model-identity.txt
+          /usr/bin/time -v -o evaluation-resources.txt timeout 1200 python -u scripts/evaluate_intelligence_v4.py --model "$LAB_MODEL" --output intelligence-evaluation.json
       - name: Preserve observed evaluation
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: intelligence-evaluation-v4-${{ matrix.slug }}
-          path: intelligence-evaluation.json
+          name: intelligence-evaluation-v5-${{ matrix.slug }}
+          path: |
+            intelligence-evaluation.json
+            runner-resources.txt
+            model-identity.txt
+            evaluation-resources.txt
           if-no-files-found: warn
           retention-days: 7
