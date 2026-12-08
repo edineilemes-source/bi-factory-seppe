@@ -110,9 +110,13 @@ def upload(pid,data):
     return result
 
 def snapshot(pid,aid):
-    source_for(load(pid),aid)
+    source=source_for(load(pid),aid)
     import bi_factory_analytics_adapter as analytics
-    return analytics.get(aid)
+    from bi_structural_model import correct_fields
+    result=analytics.get(aid)
+    for sheet in result["profile"]["sheets"]:
+        sheet["fields"]=correct_fields(source,sheet["fields"])
+    return result
 
 def answer(pid,data):
     source_for(load(pid),data.get("analysis_id"))
@@ -162,6 +166,8 @@ def model(pid,data):
         from bi_domain_field_semantics import enrich
         enriched=enrich(pid,aid,fields,records)
         result=proposal(enriched,records,mode,trusted_domain=True)
+        from bi_structural_model import proposal as structural_proposal
+        result=structural_proposal(s,result,mode)
         result["indicator_requirements"]=compare(build(records,indexed_pages(pid,did)),enriched)
         result["legacy_pipeline"]=snap["pipeline"]
     else:raise ValueError("Origem inválida.")
