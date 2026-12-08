@@ -43,10 +43,10 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
 class LocalModel:
-    def __init__(self,model="qwen3:1.7b",timeout=120):
+    def __init__(self,model="qwen3:1.7b",timeout=120,system=SYSTEM):
         if not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,100}",model) or "cloud" in model.casefold():
             raise ValueError("Use somente um modelo local.")
-        self.model=model;self.timeout=timeout
+        self.model=model;self.timeout=timeout;self.system=system
         self.opener=build_opener(ProxyHandler({}),NoRedirect())
     def request(self,path,payload=None):
         req=Request("http://127.0.0.1:11434"+path,
@@ -66,7 +66,7 @@ class LocalModel:
         return {"name":self.model,"digest":found["digest"],"version":self.request("/api/version").get("version")}
     def __call__(self,prompt,schema,limit):
         self.identity() # no implicit pull, no cloud model
-        result=self.request("/api/generate",{"model":self.model,"system":SYSTEM,"prompt":prompt,
+        result=self.request("/api/generate",{"model":self.model,"system":self.system,"prompt":prompt,
             "format":schema,"stream":False,"think":False,"keep_alive":"3m",
             "options":{"temperature":0,"num_ctx":8192,"num_predict":limit}})
         if result.get("done") is not True or result.get("done_reason")=="length":
