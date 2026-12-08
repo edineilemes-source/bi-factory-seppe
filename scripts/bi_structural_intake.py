@@ -162,8 +162,9 @@ def inspect_source(pid,aid):
     wb=load_tabular_file(name,raw,sample_rows=None)
     if len(wb.sheets)!=1:return {"status":"not_applicable"},None
     sheet=wb.sheets[0]
-    if sheet.approximate_row_count*sheet.approximate_column_count>MAX_CELLS:return {"status":"blocked","reason":"Fonte excede limite estrutural."},None
-    report,derived=inspect_rows(sheet.rows,sheet.approximate_column_count)
+    width=max(sheet.approximate_column_count,max((len(row) for row in sheet.rows),default=0))
+    if max(sheet.approximate_row_count,len(sheet.rows))*width>MAX_CELLS:return {"status":"blocked","reason":"Fonte excede limite estrutural."},None
+    report,derived=inspect_rows(sheet.rows,width)
     if report["status"]=="candidate":
         report["sheet"]=sheet.name
         report["source_hash"]=record.source_document_id
