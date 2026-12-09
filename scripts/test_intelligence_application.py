@@ -76,6 +76,29 @@ class AppTests(unittest.TestCase):
         self.assertIn("CAPAG",r["citations"][0]["quote"])
         self.assertEqual(r["citations"][0]["revision"],"a"*64)
 
+    def test_compact_ollama_stream(self):
+        import io,json
+        model=app.ApplicationModel("ask")
+        response=io.BytesIO(b'{"response":"{\\"status\\":","done":false}\n{"response":"\\"answered\\"}","done":false}\n{"done":true,"done_reason":"stop","eval_count":8,"prompt_eval_count":25}\n')
+        with patch.object(model,"identity",return_value={"name":app.MODEL}),patch.object(model.opener,"open",return_value=response) as opened:
+            result=model("Pergunta",{},320)
+        self.assertEqual(result,{"status":"answered"})
+        body=json.loads(opened.call_args.args[0].data)
+        self.assertTrue(body["stream"])
+        self.assertFalse(body["think"])
+        self.assertEqual(body["options"]["num_ctx"],4096)
+        self.assertEqual(body["options"]["num_predict"],224)
+        self.assertEqual(model.metrics[0]["eval_count"],8)
+    def test_stream_rejects_truncated_output(self):
+        import io
+        model=app.ApplicationModel("ask")
+        with patch.object(model,"identity",return_value={}),patch.object(model.opener,"open",return_value=io.BytesIO(b'{"response":"{}","done":true,"done_reason":"length"}\n')):
+            with self.assertRaisesRegex(ValueError,"Geração incompleta"):model("Pergunta",{},320)
+    def test_stream_timeout_identifies_stage(self):
+        model=app.ApplicationModel("ask")
+        with patch.object(model,"identity",return_value={}),patch.object(model.opener,"open",side_effect=TimeoutError("timed out")):
+            with self.assertRaisesRegex(TimeoutError,"primeiro token"):model("Pergunta",{},320)
+
     def test_validation(self):
         for data in ({"project_id":"other","action":"ask"},{"project_id":self.pid,"action":"graph","source_id":"bad"},{"project_id":self.pid,"action":"ask","question":"x","session":"../"}):
             with self.assertRaises(ValueError):app.validate(data,self.pid)
