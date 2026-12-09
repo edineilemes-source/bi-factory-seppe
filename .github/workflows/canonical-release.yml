@@ -1,0 +1,45 @@
+name: BI Factory canonical release
+on:
+  push:
+    branches: [main, feat/consolidacao-main-20261208]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/consolidar_main_operacional.py --self-test
+      - run: bash -n scripts/start_bi_factory.sh
+  consolidated-regression:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BI_KNOWLEDGE_OLLAMA_MODEL: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r requirements.txt -r requirements-knowledge.txt -r requirements-backup.txt
+      - run: python -m pytest -q tests --ignore=tests/e2e -m "not slow and not postgres_integration"
+      - run: |
+          for script in test_knowledge_memory test_knowledge_federated test_intelligence_application bi_structural_intake bi_structural_model bi_data_intake bi_domain_conceptual_model bi_domain_field_semantics bi_knowledge_domains bi_knowledge_integrated bi_knowledge_fast_scan; do
+            python "scripts/$script.py" || exit 1
+          done
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefix web/bi_factory
+      - run: npm run build --prefix web/bi_factory
