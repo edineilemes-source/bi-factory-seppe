@@ -153,11 +153,11 @@ def launch(root,env):
             ui=subprocess.Popen([str(web/"node_modules/.bin/vite"),"--host","0.0.0.0","--port",str(UI_PORT),"--strictPort"],
                  cwd=web,env=env,stdout=f,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,start_new_session=True)
         wait_http(UI_PORT,"/",ui)
-        for p in ("/api/overview","/api/projects","/api/products","/visual-editor/official-8507/index.html","/echarts-studio.html"):
+        for p in ("/api/overview","/api/projects","/api/products","/api/analytics/capabilities","/api/fiscal-catalog","/visual-editor/official-8507/index.html","/echarts-studio.html"):
             wait_http(UI_PORT,p,ui)
         projects=json.loads(request(UI_PORT,"/api/projects"))["projects"]
         pid=projects[0]["id"]
-        for p in ("/knowledge-memory","/intelligence-local"):
+        for p in ("/knowledge-memory","/library","/domains/list","/intelligence-local"):
             wait_http(UI_PORT,"/api/projects/"+pid+p,ui)
         print("PORTAS_VERIFICADAS | API=8515 | UI=8516 | BASE_ISOLADA",flush=True)
         return api,ui
