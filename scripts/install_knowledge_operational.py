@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Instalador explícito da consulta rápida; não é uma ação da ponte de Issues.
 
-Executar somente pelo operador no Codespaces. Preserva personalizações por
-merge de três vias em arquivos temporários; conflito bloqueia a instalação.
+Executar somente pelo operador no Codespaces. Preserva personalizações por merge de três vias; para conflito na memória,
+acrescenta uma rota documental isolada e preserva o interpretador local.
 """
 from __future__ import annotations
 import argparse
@@ -59,6 +59,57 @@ def merge_bytes(local_code,base,approved):
         if r.returncode!=0:
             raise RuntimeError("CONFLITO_DE_CODIGO_LOCAL")
         return r.stdout
+
+def adapt_memory(local_code, approved):
+    """Keep the installed interpret path byte-for-byte; add only explicit documentary dispatch."""
+    marker=b"# BI_QUICK_DOCUMENTARY_COMPAT_V2"
+    if marker in local_code:
+        return local_code
+    text=local_code.decode("utf-8")
+    tree=ast.parse(text)
+    funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="ask_question"]
+    if len(funcs)!=1 or [a.arg for a in funcs[0].args.args]!=["payload"]:
+        raise RuntimeError("MEMORIA_LOCAL_ASSINATURA_DESCONHECIDA")
+    source=approved.decode("utf-8")
+    nodes=[n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef) and n.name=="ask_question"]
+    if len(nodes)!=1:raise RuntimeError("MEMORIA_APROVADA_INVALIDA")
+    fn=nodes[0]
+    stop_nodes=[n for n in fn.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="generated" for t in n.targets)]
+    if len(stop_nodes)!=1:raise RuntimeError("ANCORA_DOCUMENTAL_AUSENTE")
+    body="\n".join(source.splitlines()[fn.lineno-1:stop_nodes[0].lineno-1])
+    body=body.replace("def ask_question(payload):","def _bi_quick_documentary_ask(payload):",1)
+    if 'if mode=="documentary":' not in body or "interpret_for_model(" in body:
+        raise RuntimeError("CONTRATO_DOCUMENTAL_INSEGURO")
+    if any(isinstance(n,ast.FunctionDef) and n.name=="_bi_quick_documentary_ask" for n in tree.body):
+        raise RuntimeError("NOME_DOCUMENTAL_OCUPADO")
+    appended=(
+        "\n\n# BI_QUICK_DOCUMENTARY_COMPAT_V2\n"+body+"\n"
+        "    raise ValueError('Modo documental inválido')\n\n"
+        "_bi_quick_previous_ask = ask_question\n"
+        "def ask_question(payload):\n"
+        "    if not isinstance(payload,dict):\n"
+        "        return _bi_quick_previous_ask(payload)\n"
+        "    mode=payload.get('mode','interpret')\n"
+        "    if mode not in ('documentary','interpret'):\n"
+        "        raise ValueError('Modo de consulta inválido')\n"
+        "    if mode=='documentary':\n"
+        "        return _bi_quick_documentary_ask(payload)\n"
+        "    return _bi_quick_previous_ask(payload)\n"
+    )
+    result=local_code+appended.encode("utf-8")
+    ast.parse(result.decode("utf-8"))
+    return result
+
+def prepare_target(name, local_code, base, approved):
+    try:
+        return merge_bytes(local_code,base,approved)
+    except RuntimeError as e:
+        if str(e)!="CONFLITO_DE_CODIGO_LOCAL":raise
+        if name==TARGETS[0]:
+            print("CONCILIACAO_PONTUAL_MEMORIA | interpretador local preservado",flush=True)
+            return adapt_memory(local_code,approved)
+        raise RuntimeError("CONFLITO_DE_CODIGO_LOCAL_"+Path(name).name) from e
+
 
 def atomic(path,data,mode):
     with tempfile.NamedTemporaryFile(dir=path.parent,prefix=".bi-quick-",delete=False) as f:
@@ -186,6 +237,19 @@ def self_test():
     except RuntimeError:pass
     else:raise AssertionError("merge conflitante aceito")
     print("SELF_TEST_MERGE=OK",flush=True)
+    root=Path(__file__).resolve().parents[1]
+    if (root/TARGETS[0]).is_file():
+        approved=(root/TARGETS[0]).read_bytes()
+        previous=b"def ask_question(payload):\n    return {'preserved': True}\n"
+        candidate=adapt_memory(previous,approved)
+        assert candidate.startswith(previous)
+        assert adapt_memory(candidate,approved)==candidate
+        ns={};exec(compile(candidate,"synthetic","exec"),ns)
+        assert ns["ask_question"]({})=={"preserved":True}
+        try:ns["ask_question"]({"mode":"invalid"})
+        except ValueError:pass
+        else:raise AssertionError("modo inválido aceito")
+        print("SELF_TEST_COMPATIBILIDADE_MEMORIA=OK",flush=True)
 
 def install():
     if git("branch","--show-current").decode().strip()!="teste/cadastro-filtros-20261113":
@@ -199,7 +263,7 @@ def install():
     config=capture_process()
     old={n:local(n) for n in TARGETS}
     modes={n:stat.S_IMODE((ROOT/n).stat().st_mode) for n in TARGETS}
-    proposal={n:merge_bytes(old[n],remote(n,BASE),remote(n,APPROVED)) for n in TARGETS}
+    proposal={n:prepare_target(n,old[n],remote(n,BASE),remote(n,APPROVED)) for n in TARGETS}
     ast.parse(proposal[TARGETS[0]].decode())
     if b'mode=="documentary"' not in proposal[TARGETS[0]] or b'Consulta r' not in proposal[TARGETS[1]]:
         raise RuntimeError("CANDIDATO_SEM_MODO_DOCUMENTAL")
