@@ -39,3 +39,18 @@ jobs:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
+      - name: Validate preserved chat compatibility build
+        run: |
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("../../scripts").resolve()))
+          from install_knowledge_operational import adapt_chat
+          p=Path("src/KnowledgeChat.jsx")
+          approved=p.read_bytes()
+          original=approved.replace(b"export default function KnowledgeChat(",b"// LOCAL_CUSTOM\nexport default function KnowledgeChat(",1)
+          candidate=adapt_chat(original,approved)
+          assert b"// LOCAL_CUSTOM" in candidate
+          p.write_bytes(candidate)
+          PY
+          npm run build
