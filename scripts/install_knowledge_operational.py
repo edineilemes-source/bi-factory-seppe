@@ -100,6 +100,64 @@ def adapt_memory(local_code, approved):
     ast.parse(result.decode("utf-8"))
     return result
 
+def adapt_chat(local_code, approved):
+    """Preserve the local chat and expose approved documentary chat alongside it."""
+    marker=b"// BI_QUICK_CHAT_COMPAT_V3"
+    if marker in local_code:
+        return local_code
+    text=local_code.decode("utf-8")
+    # Recognize only the known component export; no removal of local functions.
+    if any(x in text for x in ("BIQuickReact", "BIQuickDocumentaryComponent", "BIQuickChatCompat")):
+        raise RuntimeError("NOME_COMPONENTE_COMPAT_OCUPADO")
+    declaration=r"(?m)^export\s+default\s+(function\s+KnowledgeChat\s*\()"
+    expression=r"(?m)^export\s+default\s+KnowledgeChat\s*;?\s*$"
+    if len(re.findall(declaration,text))==1:
+        preserved=re.sub(declaration,r"\1",text,count=1)
+    elif len(re.findall(expression,text))==1:
+        preserved=re.sub(expression,"// Exportação encaminhada pelo seletor de consulta",text,count=1)
+    else:
+        raise RuntimeError("EXPORT_KNOWLEDGECHAT_LOCAL_NAO_RECONHECIDO")
+    if re.search(r"\bexport\s+default\b",preserved):
+        raise RuntimeError("EXPORT_KNOWLEDGECHAT_AMBIGUO")
+    quick=approved.decode("utf-8")
+    header='import React,{useEffect,useRef,useState} from "react";'
+    if not quick.startswith(header) or quick.count("export default function KnowledgeChat(")!=1:
+        raise RuntimeError("CHAT_APROVADO_NAO_RECONHECIDO")
+    quick=quick[len(header):].replace("export default function KnowledgeChat(","function QuickChat(",1)
+    mode=' const [mode,setMode]=useState("documentary");'
+    if quick.count(mode)!=1:
+        raise RuntimeError("MODO_DOCUMENTAL_APROVADO_AUSENTE")
+    quick=quick.replace(mode,' const mode="documentary";',1)
+    selector=r'(?s)   <label htmlFor="knowledge-chat-mode">.*?</select>\n'
+    if len(re.findall(selector,quick))!=1:
+        raise RuntimeError("SELETOR_APROVADO_NAO_RECONHECIDO")
+    quick=re.sub(selector,"",quick,count=1)
+    if "setMode(" in quick:
+        raise RuntimeError("SELETOR_RESIDUAL")
+    wrapper=(
+        '\n\n// BI_QUICK_CHAT_COMPAT_V3\n'
+        'import * as BIQuickReact from "react";\n'
+        'const BIQuickDocumentaryComponent=(()=>{\n'
+        ' const React=BIQuickReact;\n'
+        ' const {useEffect,useRef,useState}=BIQuickReact;\n'
+        +quick+'\n return QuickChat;\n})();\n'
+        'export default function BIQuickChatCompat(props){\n'
+        ' const [mode,setMode]=BIQuickReact.useState("documentary");\n'
+        ' return <>\n'
+        '  <div className="knowledgeChatHead" style={{padding:"8px 12px",display:"flex",gap:12,alignItems:"center",flexWrap:"wrap"}}>\n'
+        '   <label htmlFor="bi-quick-mode">Modo de consulta</label>\n'
+        '   <select id="bi-quick-mode" value={mode} onChange={e=>setMode(e.target.value)}>\n'
+        '    <option value="documentary">Consulta rápida — sem IA</option>\n'
+        '    <option value="interpret">Interpretação pela IA local — experimental</option>\n'
+        '   </select>\n'
+        '   <small>Ao trocar o modo, inicia-se uma nova conversa.</small>\n'
+        '  </div>\n'
+        '  {mode==="documentary"?<BIQuickDocumentaryComponent {...props}/>:<KnowledgeChat {...props}/>}\n'
+        ' </>;\n}\n'
+    )
+    return (preserved+wrapper).encode("utf-8")
+
+
 def prepare_target(name, local_code, base, approved):
     try:
         return merge_bytes(local_code,base,approved)
@@ -108,6 +166,9 @@ def prepare_target(name, local_code, base, approved):
         if name==TARGETS[0]:
             print("CONCILIACAO_PONTUAL_MEMORIA | interpretador local preservado",flush=True)
             return adapt_memory(local_code,approved)
+        if name==TARGETS[1]:
+            print("CONCILIACAO_PONTUAL_CHAT | interface local preservada",flush=True)
+            return adapt_chat(local_code,approved)
         raise RuntimeError("CONFLITO_DE_CODIGO_LOCAL_"+Path(name).name) from e
 
 
@@ -250,6 +311,14 @@ def self_test():
         except ValueError:pass
         else:raise AssertionError("modo inválido aceito")
         print("SELF_TEST_COMPATIBILIDADE_MEMORIA=OK",flush=True)
+        ui=(root/TARGETS[1]).read_bytes()
+        previous_ui=b"import React from 'react';\nexport default function KnowledgeChat(props){return <div>LOCAL_CUSTOM</div>;}\n"
+        candidate_ui=adapt_chat(previous_ui,ui)
+        assert b"function KnowledgeChat(props){return <div>LOCAL_CUSTOM</div>;}" in candidate_ui
+        assert b"<KnowledgeChat {...props}/>" in candidate_ui
+        assert candidate_ui.count(b"export default")==1
+        assert adapt_chat(candidate_ui,ui)==candidate_ui
+        print("SELF_TEST_COMPATIBILIDADE_CHAT=OK",flush=True)
 
 def install():
     if git("branch","--show-current").decode().strip()!="teste/cadastro-filtros-20261113":
