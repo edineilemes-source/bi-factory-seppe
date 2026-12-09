@@ -38,7 +38,9 @@ CODE={".py",".js",".jsx",".ts",".tsx",".css",".html",".svg"}
 FORBIDDEN={"storage","data","uploads","private","backups","dist","node_modules",
            "__pycache__","cache","tmp","temp","fixtures","test-results","playwright-report"}
 # Old model comparisons are not deployment or regression tests.
-LAB_WORKFLOWS={".github/workflows/intelligence-lab.yml",".github/workflows/intelligence-tabular-fixtures.yml"}
+OLD_WORKFLOWS={".github/workflows/"+n+".yml" for n in ("intelligence-lab","intelligence-tabular-fixtures","intelligence-application","knowledge-operational","knowledge-compiler","bi-knowledge-official","editor-visual-ci","react-legacy-pipeline","bi-bridge-v2")}
+OLD_INSTALLERS=("instalar_","implantar_","corrigir_","atualizar_","ativar_editor","install_")
+OLD_INSTALLER_TESTS=("test_instalar_","test_knowledge_compat_installer","test_bi_factory_knowledge_","test_bi_factory_rag_","test_bi_factory_ollama_","test_diagnosticar_ia_codespaces")
 LAB_EVAL=re.compile(r"scripts/evaluate_intelligence_(?:lab|v[0-9]+)\.py$")
 SECRET_PATTERNS=[
     r"-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----",
@@ -103,11 +105,10 @@ def wait_http(port,path,proc):
 
 def portable_vite(raw):
     s=raw.decode("utf-8")
-    old='"http://127.0.0.1:8505"'
-    if old not in s:
-        if "BI_FACTORY_API_PORT" in s:return raw
-        raise RuntimeError("PROXY_VITE_NAO_RECONHECIDO")
-    return s.replace(old,'("http://127.0.0.1:"+(process.env.BI_FACTORY_API_PORT||"8505"))').encode()
+    pattern=r"""["']http://(?:127\.0\.0\.1|localhost):8505["']"""
+    s,count=re.subn(pattern,'("http://127.0.0.1:"+(process.env.BI_FACTORY_API_PORT||"8505"))',s)
+    if not count and "BI_FACTORY_API_PORT" not in s:raise RuntimeError("PROXY_VITE_NAO_RECONHECIDO")
+    return s.encode()
 
 def private_env(root):
     env={k:os.environ[k] for k in ("PATH","LANG","LC_ALL","TMPDIR","VIRTUAL_ENV") if k in os.environ}
@@ -135,7 +136,7 @@ def regression(root,env):
 
 def launch(root,env):
     logs=root/".local-logs";logs.mkdir(exist_ok=True)
-    env=dict(env);env["BI_FACTORY_API_PORT"]=str(API_PORT)
+    env=dict(env);env["BI_FACTORY_API_PORT"]=str(API_PORT);env["BI_KNOWLEDGE_OLLAMA_MODEL"]="qwen3:4b"
     for n in ("storage","sqlite_repository"):
         p=root/n
         if p.is_symlink():raise RuntimeError("DADOS_NAO_ISOLADOS")
@@ -227,21 +228,34 @@ def main():
     # Remove obsolete comparison workflows from release tree. Keep reusable
     # V2/V3/V4 helpers, deterministic engines and all regression tests.
     removed=[]
-    for n in sorted(base):
-        if n in LAB_WORKFLOWS:
-            run(dest,["git","rm","--",n]);removed.append(n)
+    obsolete=set(OLD_WORKFLOWS)&base
+    candidate_old={n for n in base if n.startswith("scripts/") and (
+        LAB_EVAL.fullmatch(n) or Path(n).stem.startswith(OLD_INSTALLER_TESTS) or
+        (Path(n).stem.startswith(OLD_INSTALLERS) and n!="scripts/install_knowledge_compiler_local.sh" and n!="scripts/instalar_ia_ollama_codespaces.sh"))}
+    # Keep any helper still referenced by maintained executable code or tests.
+    consumers=[]
+    for n in (base|set(changed))-candidate_old-obsolete:
+        if n=="scripts/consolidar_main_operacional.py":continue
+        if n.startswith(("scripts/","tests/","core/","app/","web/","prototypes/","experiments/")) and Path(n).suffix in CODE|{".sh"}:
+            p=dest/n
+            if p.is_file() and p.stat().st_size<=MAX_FILE:
+                consumers.append(p.read_text(encoding="utf-8",errors="replace"))
+    combined="\n".join(consumers)
+    obsolete.update(n for n in candidate_old if Path(n).stem not in combined)
+    for n in sorted(obsolete):
+        run(dest,["git","rm","--",n]);removed.append(n)
     # All generated data is ignored in the canonical tree, including paths
     # added by the later project/product modules.
     ignore=dest/".gitignore"
     with ignore.open("a",encoding="utf-8") as out:
-        out.write("\n# Canonical release: operational data and local previews stay outside Git\n/storage/**\n!/storage/**/.gitkeep\n/sqlite_repository/\n/.local-home/\n/.local-logs/\n**/node_modules/\n**/dist/\n*.sqlite\n*.sqlite3\n*.sqlite3-wal\n*.sqlite3-shm\n*.db\n*.pdf\n*.xlsx\n*.xlsm\n.env.*\n!.env.example\n")
+        out.write("\n# Canonical release: operational data and local previews stay outside Git\n/storage/**\n!/storage/**/.gitkeep\n/sqlite_repository/\n/.local-home/\n/.local-logs/\n/.local-test-artifacts/\n**/node_modules/\n**/dist/\n*.sqlite\n*.sqlite3\n*.sqlite3-wal\n*.sqlite3-shm\n*.db\n*.pdf\n*.xlsx\n*.xlsm\n.env.*\n!.env.example\n")
     # Refuse existing tracked operational files, even if inherited from base.
     blocked=[n for n in base if (n.startswith(("storage/","sqlite_repository/")) and not n.endswith("/.gitkeep")) or n.endswith((".sqlite",".sqlite3",".db"))]
     if blocked:raise RuntimeError("DADOS_RASTREADOS_REQUEREM_REVISAO: "+",".join(blocked[:10]))
     changed.append(".gitignore")
     manifest={"source_commit":sha,"local_runtime_files":sorted(changed),
               "local_new_sources":sorted(new),"remote_runtime_retained":retained,
-              "removed_lab_workflows":removed,"runtime_ports":{"api":8505,"ui":8506,"test_api":8515,"test_ui":8516},
+              "archived_obsolete_paths":removed,"source_sha256":{n:hashlib.sha256((dest/n).read_bytes()).hexdigest() for n in changed},"runtime_ports":{"api":8505,"ui":8506,"test_api":8515,"test_ui":8516},
               "data":"not copied; clean test project","ai":"Qwen3 4B; experimental V6/V7; no automatic approval"}
     p=dest/"docs/CONSOLIDACAO_MANIFESTO.json";p.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n");changed.append("docs/CONSOLIDACAO_MANIFESTO.json")
     env=private_env(dest);(dest/".local-home").mkdir(exist_ok=True)
@@ -255,6 +269,15 @@ def main():
     print("REGRESSAO_E_BUILD=OK",flush=True)
     # Test files must not silently change the staged tree.
     if git(dest,"diff","--name-only").strip():raise RuntimeError("TESTE_MODIFICOU_CODIGO_RASTREADO")
+    # Keep any generated test data separate from the fresh homologation database.
+    for area in ("storage","sqlite_repository"):
+        p=dest/area
+        if p.exists():
+            archive=dest/".local-test-artifacts"/area;archive.parent.mkdir(exist_ok=True)
+            p.rename(archive)
+            for name in base:
+                if name.startswith(area+"/") and name.endswith("/.gitkeep"):
+                    target=dest/name;target.parent.mkdir(parents=True,exist_ok=True);target.touch()
     # Start full independent app, with empty storage and local model, not
     # synthetic-only UI or a proxy to the old API.
     api,ui=launch(dest,env)
