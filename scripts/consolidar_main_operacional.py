@@ -29,7 +29,7 @@ MAX_FILE=4_000_000
 SPECIAL={"requirements.txt","requirements-knowledge.txt","requirements-backup.txt",
          "streamlit_app.py","web/bi_factory/package.json","web/bi_factory/package-lock.json",
          "web/bi_factory/index.html","web/bi_factory/vite.config.js"}
-RUNTIME_PREFIXES=("bi_","serve_bi_factory_api")
+RUNTIME_PREFIXES=("bi_","serve_bi_factory_api","serve_echarts_axes","serve_sala_situacao","siconfi_","importar_rreo","consolidar_rreo","build_fiscal_dw","coletar_stn","secure_backup")
 NONRUNTIME=("bi_factory_bridge_","bi_factory_github_agent","bi_factory_patch_agent",
             "bi_factory_snapshot_agent","bi_factory_local_candidate","bi_factory_preview_server",
             "bi_factory_reconcile","bi_factory_integrate_","bi_factory_knowledge_",
@@ -121,7 +121,7 @@ def private_env(root):
 
 def regression(root,env):
     tests=["scripts/test_knowledge_memory.py","scripts/test_knowledge_federated.py",
-           "scripts/test_intelligence_application.py",
+           "scripts/test_intelligence_application.py","scripts/test_editor_oficial_8507_api.py",
            "scripts/bi_structural_intake.py","scripts/bi_structural_model.py",
            "scripts/bi_data_intake.py","scripts/bi_domain_conceptual_model.py",
            "scripts/bi_domain_field_semantics.py","scripts/bi_knowledge_domains.py",
@@ -129,6 +129,7 @@ def regression(root,env):
     for p in tests:
         if not (root/p).is_file():raise RuntimeError("TESTE_AUSENTE: "+p)
         run(root,[sys.executable,p],env,timeout=180)
+    run(root,["node","scripts/test_echarts_dashboard.js"],env,timeout=60)
     # Preserve the permanent regression suite. No benchmark downloads,
     # no real PostgreSQL connection, no E2E tests against the original 8506.
     run(root,[sys.executable,"-m","pytest","-q","tests","--ignore=tests/e2e",
@@ -177,6 +178,7 @@ def self_test():
     try:scan("bad.py",b'password = "sample-password-for-block"')
     except RuntimeError:pass
     else:raise AssertionError("secret scan")
+    assert b"BI_FACTORY_API_PORT" in portable_vite(b"const x='http://localhost:8505';")
     print("SELF_TEST_CONSOLIDACAO=OK")
 
 def main():
@@ -210,6 +212,11 @@ def main():
         target.write_bytes(raw);changed.append(n)
     for n in sorted(base-local):
         if allowed(n):retained.append(n)
+    # Reject direct operational-root references in the core serving modules;
+    # the new app may never point at the old Codespace's storage.
+    for n in ("scripts/serve_bi_factory_api.py","scripts/bi_factory_projects.py","scripts/bi_factory_analytics_adapter.py","scripts/bi_factory_catalog.py","scripts/bi_knowledge_library.py","scripts/bi_knowledge_memory.py","scripts/bi_intelligence_application.py","prototypes/editor-visual/server.py","app/components/information_product_registry.py"):
+        if (dest/n).is_file() and str(ROOT) in (dest/n).read_text(encoding="utf-8"):
+            raise RuntimeError("CAMINHO_FIXO_OPERACIONAL_REQUER_CONCILIACAO: "+n)
     # The latest deployed runtime is authoritative; absence locally does not
     # erase the newer remote modules (e.g. tabular executor).
     required=("scripts/serve_bi_factory_api.py","scripts/bi_intelligence_application.py",
