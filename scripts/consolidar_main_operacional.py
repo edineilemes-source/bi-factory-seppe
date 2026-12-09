@@ -148,7 +148,28 @@ def private_env(root):
     env["PYTHONPATH"]=str(root)
     return env
 
-def regression(root,env):
+def prepare_python(root,env):
+    """Install declared dependencies inside the isolated release, not 8506."""
+    deps=("requirements.txt","requirements-knowledge.txt","requirements-backup.txt")
+    for name in deps:
+        if not (root/name).is_file():raise RuntimeError("DEPENDENCIAS_AUSENTES: "+name)
+    venv=root/".venv"
+    if venv.exists() or venv.is_symlink():raise RuntimeError("VENV_CONSOLIDACAO_JA_EXISTE")
+    run(root,[sys.executable,"-m","venv",str(venv)],env,timeout=180)
+    python=venv/"bin/python"
+    if not python.is_file():raise RuntimeError("PYTHON_ISOLADO_AUSENTE")
+    # The venv is ignored by Git and no credentials or operational data are
+    # copied. Use only the manifest files in the candidate.
+    install=[str(python),"-m","pip","--disable-pip-version-check","--no-input","install"]
+    for name in deps:install.extend(("-r",name))
+    run(root,install,env,timeout=900)
+    run(root,[str(python),"-m","pip","check"],env,timeout=60)
+    run(root,[str(python),"-c","import pytest, streamlit, pydantic, python_calamine, psycopg, pypdf, cryptography; print('DEPENDENCIAS_PYTHON=OK')"],env,timeout=60)
+    env["VIRTUAL_ENV"]=str(venv)
+    env["PATH"]=str(venv/"bin")+os.pathsep+env.get("PATH",os.defpath)
+    return str(python)
+
+def regression(root,env,python):
     tests=["scripts/test_knowledge_memory.py","scripts/test_knowledge_federated.py",
            "scripts/test_intelligence_application.py","scripts/test_editor_oficial_8507_api.py",
            "scripts/bi_structural_intake.py","scripts/bi_structural_model.py",
@@ -157,14 +178,14 @@ def regression(root,env):
            "scripts/bi_knowledge_integrated.py","scripts/bi_knowledge_fast_scan.py"]
     for p in tests:
         if not (root/p).is_file():raise RuntimeError("TESTE_AUSENTE: "+p)
-        run(root,[sys.executable,p],env,timeout=180)
+        run(root,[python,p],env,timeout=180)
     run(root,["node","scripts/test_echarts_dashboard.js"],env,timeout=60)
     # Preserve the permanent regression suite. No benchmark downloads,
     # no real PostgreSQL connection, no E2E tests against the original 8506.
-    run(root,[sys.executable,"-m","pytest","-q","tests","--ignore=tests/e2e",
+    run(root,[python,"-m","pytest","-q","tests","--ignore=tests/e2e",
               "-m","not slow and not postgres_integration"],env,timeout=900)
 
-def launch(root,env):
+def launch(root,env,python):
     logs=root/".local-logs";logs.mkdir(exist_ok=True)
     env=dict(env);env["BI_FACTORY_API_PORT"]=str(API_PORT);env["BI_KNOWLEDGE_OLLAMA_MODEL"]="qwen3:4b"
     for n in ("storage","sqlite_repository"):
@@ -175,7 +196,7 @@ def launch(root,env):
     api=None;ui=None
     try:
         with (logs/"api.log").open("ab") as f:
-            api=subprocess.Popen([sys.executable,"-u","scripts/serve_bi_factory_api.py","--port",str(API_PORT)],
+            api=subprocess.Popen([python,"-u","scripts/serve_bi_factory_api.py","--port",str(API_PORT)],
                  cwd=root,env=env,stdout=f,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,start_new_session=True)
         wait_http(API_PORT,"/api/overview",api)
         with (logs/"ui.log").open("ab") as f:
@@ -323,7 +344,8 @@ def main():
     # No broad git add. Only explicit reviewed code paths.
     run(dest,["git","add","--",*sorted(set(changed))])
     run(dest,["git","diff","--cached","--check"])
-    regression(dest,env)
+    python=prepare_python(dest,env)
+    regression(dest,env,python)
     run(dest/"web/bi_factory",["npm","ci","--ignore-scripts","--no-audit","--no-fund"],env,timeout=360)
     run(dest/"web/bi_factory",["npm","run","build"],env,timeout=300)
     print("REGRESSAO_E_BUILD=OK",flush=True)
@@ -340,7 +362,7 @@ def main():
                     target=dest/name;target.parent.mkdir(parents=True,exist_ok=True);target.touch()
     # Start full independent app, with empty storage and local model, not
     # synthetic-only UI or a proxy to the old API.
-    api,ui=launch(dest,env)
+    api,ui=launch(dest,env,python)
     try:
         note="\n\n### Consolidação da versão principal\n- Código operacional local capturado sobre commit "+sha+"; regressão offline e build aprovados; API/UI isoladas 8515/8516 verificadas por HTTP. Sem dados de produção ou credenciais no Git. Inteligência experimental, validação semântica e de navegador ainda necessárias. Manifesto: docs/CONSOLIDACAO_MANIFESTO.json.\n"
         for n in ("docs/ESTADO_ATUAL.md","docs/DIARIO_TECNICO.md"):
