@@ -5,8 +5,8 @@ import re
 import threading
 import time
 from uuid import uuid4
-from bi_intelligence_lab import Memory
-from bi_intelligence_v2 import ask, model_for
+from bi_intelligence_lab import Memory, terms, normalize
+from bi_intelligence_v2 import ask, model_for, passages
 from bi_intelligence_v6 import extract as extract_v6
 from bi_intelligence_v7 import extract as extract_v7
 
@@ -14,6 +14,43 @@ MODEL="qwen3:4b"
 LOCK=threading.RLock()
 JOBS={}
 MAX_JOBS=30
+
+class ApplicationMemory(Memory):
+    """Bound the real-document question context by relevance and passage count."""
+    def context(self,question,session):
+        sources,history=super().context(question,session)
+        words=set(terms(question))
+        previous=next((t["body"] for t in reversed(history) if t["role"]=="user"),"")
+        history_words=set(terms(previous))
+        ranked=[]
+        for i,s in enumerate(sources):
+            # The pilot splitter has a 100-passage limit across all sources.
+            # Split input into short literal windows before calling it, even
+            # on pages with hundreds of line breaks.
+            text=s["text"]
+            for match in re.finditer(r"\S.*?(?:[.!?](?=\s|$)|(?=\n|$))",text):
+                quote=match.group().strip()
+                for offset in range(0,len(quote),900):
+                    part=quote[offset:offset+900].strip()
+                    if not part:continue
+                    tokens=set(normalize(part).split())
+                    direct=len(words & tokens)
+                    follow=len(history_words & tokens)
+                    ranked.append((direct,follow,i,match.start()+offset,part,s))
+        ranked.sort(key=lambda x:(-x[0],-x[1],x[2],x[3]))
+        chosen=[];size=0;seen=set()
+        for direct,follow,i,offset,part,s in ranked:
+            key=(s["id"],part)
+            if key in seen or size+len(part)>3800:continue
+            if not direct and not follow and chosen and len(chosen)>=8:continue
+            # Keep the original source ID, revision and locator; quote remains
+            # a literal substring. One candidate may yield a few pilot refs.
+            candidate={**s,"text":part}
+            if len(passages(chosen+[candidate]))>32:continue
+            chosen.append(candidate);size+=len(part);seen.add(key)
+            if len(chosen)>=24:break
+        return chosen,history
+
 
 def open_memory(pid):
     import bi_factory_projects as projects
@@ -23,7 +60,7 @@ def open_memory(pid):
     root.mkdir(parents=True,exist_ok=True)
     path=root/"intelligence_application.sqlite3"
     if path.is_symlink():raise ValueError("Banco de inteligência inválido.")
-    m=Memory(path,pid)
+    m=ApplicationMemory(path,pid)
     try:
         docs=library.list_library(pid)["documents"]
         index=projects._read(library._index_path(pid),{"version":library.INDEX_VERSION,"documents":{}})
