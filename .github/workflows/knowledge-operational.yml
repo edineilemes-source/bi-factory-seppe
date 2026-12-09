@@ -26,6 +26,32 @@ jobs:
       - run: python scripts/test_knowledge_memory.py
       - run: python -m py_compile scripts/install_knowledge_operational.py
       - run: python scripts/install_knowledge_operational.py --self-test
+      - name: Reproduce both legacy memory errors and validate adaptation
+        run: |
+          python - <<'PY'
+          import sys, subprocess
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from install_knowledge_operational import adapt_memory, adapt_context
+          p=Path("scripts/bi_knowledge_memory.py")
+          original=p.read_bytes()
+          legacy=original.decode().replace("import bi_business_semantics as business_semantics\n","")
+          legacy="\n".join(line for line in legacy.split("\n") if not any(key in line for key in (
+              '"semantic_catalog": business_semantics.', 'profile=business_semantics.classify_field(term)',
+              '"semantic_suggestion": profile,', '"business_concept": business_semantics.get_approved(pid,profile')))
+          start=legacy.index("    approved=None\n",legacy.index("def ask_question"))
+          end=legacy.index("    status=memory_status(pid)",start)
+          legacy=legacy[:start]+legacy[end:]
+          legacy=legacy.encode()
+          candidate=adapt_context(adapt_memory(legacy,original))
+          assert candidate.startswith(legacy)
+          assert adapt_context(candidate)==candidate
+          try:
+              p.write_bytes(candidate)
+              subprocess.run([sys.executable,"scripts/test_knowledge_memory.py"],check=True)
+          finally:
+              p.write_bytes(original)
+          PY
   ui:
     runs-on: ubuntu-latest
     timeout-minutes: 8
