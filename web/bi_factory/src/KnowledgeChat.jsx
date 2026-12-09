@@ -57,6 +57,8 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
  const [memoryError,setMemoryError]=useState("");
  const [messages,setMessages]=useState([]);
  const [text,setText]=useState("");
+ const [mode,setMode]=useState("documentary");
+ const requestGeneration=useRef(0);
  const [busy,setBusy]=useState(false);
  const [progress,setProgress]=useState("");
  const [requestError,setRequestError]=useState("");
@@ -65,7 +67,8 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
  const inputRef=useRef(null);
  const answerCache=useRef(new Map());
  useEffect(()=>{
-  setMessages([]);setText("");setRequestError("");answerCache.current.clear();
+  requestGeneration.current++;
+  setMessages([]);setText("");setRequestError("");setBusy(false);setProgress("");answerCache.current.clear();
  },[projectId,revision]);
  useEffect(()=>{
   if(!projectId)return;
@@ -82,7 +85,8 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
  async function ask(value){
   const question=String(value||"").trim();
   if(busy||!projectId||question.length<3)return;
-  const key=question.toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
+  const generation=++requestGeneration.current;
+  const key=mode+":"+question.toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
   const cached=answerCache.current.get(key);
   if(cached){
    setMessages(old=>[...old,{role:"user",text:question},
@@ -95,15 +99,25 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
   setText("");setRequestError("");setBusy(true);
   setProgress("Localizando páginas nos PDFs…");
   try{
+   let result=null;
+   if(mode==="documentary"){
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),15000);
+    try{
+     result=await apiCall(base+"/ask-knowledge",{method:"POST",headers:{"Content-Type":"application/json"},
+      signal:controller.signal,body:JSON.stringify({project_id:projectId,question,mode:"documentary"})});
+    }finally{clearTimeout(timeout)}
+    if(result?.mode!=="documentary"||result?.ai_enabled)throw Error("API sem suporte à consulta rápida; confirme a instalação da versão compatível.");
+   }else{
    const ticket=await apiCall(base+"/ask-knowledge-jobs",{
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({project_id:projectId,question})
    });
    if(!/^[0-9a-f]{32}$/.test(ticket.job_id||""))
     throw Error("A API não retornou um identificador válido da consulta.");
-   let result=null;
    for(let attempt=0;attempt<180;attempt++){
     await sleep(2000);
+    if(generation!==requestGeneration.current)return;
     const update=await apiCall(base+"/ask-knowledge-jobs/"+ticket.job_id);
     if(update.status==="completed"){result=update.result;break}
     if(update.status==="failed"||update.status==="expired")
@@ -113,6 +127,8 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
     setProgress("Consultando a IA local e organizando as fontes…");
    }
    if(!result)throw Error("A consulta excedeu o tempo de acompanhamento. Tente novamente.");
+   }
+   if(generation!==requestGeneration.current)return;
    if(result?.answer_type==="ai_local"||result?.answer_type==="approved_concept"){
     answerCache.current.set(key,result);
     if(answerCache.current.size>20)
@@ -120,9 +136,11 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
    }
    setMessages(old=>[...old,{role:"assistant",result,elapsedMs:Date.now()-startedAt}]);
   }catch(e){
-   setMessages(old=>[...old,{role:"failure",text:e.message}]);
-   setRequestError(e.message);
-  }finally{setBusy(false);setProgress("")}
+   if(generation!==requestGeneration.current)return;
+   const message=e.name==="AbortError"?"Consulta rápida excedeu 15 segundos no navegador.":e.message;
+   setMessages(old=>[...old,{role:"failure",text:message}]);
+   setRequestError(message);
+  }finally{if(generation===requestGeneration.current){setBusy(false);setProgress("")}}
  }
  const latest=[...messages].reverse().find(x=>x.role==="assistant");
  const aiMode=latest?.result?.answer_type==="ai_local";
@@ -135,7 +153,7 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
      limitadas aos documentos deste projeto e mostram as páginas consultadas.</p>
    </div>
    {messages.length>0&&<button type="button" className="knowledgeQuietButton"
-    onClick={()=>{setMessages([]);setRequestError("");answerCache.current.clear()}}>Nova conversa</button>}
+    disabled={busy} onClick={()=>{setMessages([]);setRequestError("");answerCache.current.clear()}}>Nova conversa</button>}
   </div>
   <div className="knowledgeMemoryStatus" role="status">
    <span className="knowledgeStatusMark" aria-hidden="true"/>
@@ -178,7 +196,7 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
      </p>}
      {msg.result?.answer_type==="excerpt"&&<p className="knowledgeAIWarning">
       Isto é um trecho literal localizado pelo sistema, não uma resposta interpretada.
-      A IA pode estar ausente, indisponível ou não ter concluído a interpretação desta pergunta.</p>}
+      {msg.result?.mode==="documentary"?"Consulta rápida sem IA.":"A IA pode estar ausente, indisponível ou não ter concluído a interpretação."}</p>}
      {msg.result?.answer_type==="ai_local"&&<p className="knowledgeAIWarning">
       Resposta gerada por IA, ainda sujeita à conferência das fontes e da vigência normativa.</p>}
      {msg.result?.review_required&&msg.result?.answer_type!=="excerpt"&&
@@ -192,6 +210,11 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
   </div>
 
   <form className="knowledgeChatComposer" onSubmit={e=>{e.preventDefault();ask(text)}}>
+   <label htmlFor="knowledge-chat-mode">Modo de consulta</label>
+   <select id="knowledge-chat-mode" value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}>
+    <option value="documentary">Consulta rápida — fontes e páginas, sem IA</option>
+    <option value="interpret">Interpretação pela IA local — experimental</option>
+   </select>
    <label htmlFor="knowledge-chat-input">Sua pergunta aos documentos</label>
    <div className="knowledgeChatInputRow">
     <textarea ref={inputRef} id="knowledge-chat-input" rows={2} value={text} maxLength={240}
@@ -204,7 +227,7 @@ export default function KnowledgeChat({projectId,revision=0,onGoToLibrary}){
     </button>
    </div>
    <p className="knowledgeChatFootnote">
-    {aiMode?"IA local conectada para a última resposta. ":"O sistema consultará primeiro os textos dos PDFs. "}
+    {mode==="documentary"?"Consulta rápida: busca nos PDFs sem chamar a IA. ":aiMode?"IA local conectada para a última resposta. ":"O sistema consultará primeiro os textos dos PDFs. "}
     Sem modelo de IA local conectado, exibirá passagens documentais com fonte e página,
     sem inventar uma síntese. O histórico desta conversa não é salvo.
    </p>
