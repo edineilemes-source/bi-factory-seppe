@@ -19,6 +19,25 @@ jobs:
           python-version: '3.12'
       - run: python scripts/consolidar_main_operacional.py --self-test
       - run: bash -n scripts/start_bi_factory.sh
+      - name: Validate clean Python dependency preparation
+        if: github.ref == 'refs/heads/feat/consolidacao-main-20261208'
+        run: |
+          python - <<'PY'
+          import importlib.util, pathlib, tempfile, shutil
+          source=pathlib.Path.cwd()
+          spec=importlib.util.spec_from_file_location("consolidation",source/"scripts/consolidar_main_operacional.py")
+          m=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(m)
+          with tempfile.TemporaryDirectory(prefix="bi-release-venv-") as d:
+              root=pathlib.Path(d)
+              for name in ("requirements.txt","requirements-knowledge.txt","requirements-backup.txt"):
+                  shutil.copyfile(source/name,root/name)
+              env=m.private_env(root)
+              (root/".local-home").mkdir()
+              python=m.prepare_python(root,env)
+              assert pathlib.Path(python)==root/".venv/bin/python"
+              m.run(root,[python,"-m","pytest","--version"],env,timeout=60)
+          PY
   consolidated-regression:
     if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
