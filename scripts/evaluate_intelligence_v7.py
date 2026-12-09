@@ -17,7 +17,13 @@ NEW=[
   "edges":[("Turbina","alimenta","Gerador"),("Gerador","possui","tensão nominal"),("Gerador","possui","número de série"),("Gerador","abastece","Rede")]},
  {"name":"agricultura","text":"O Produtor cultiva o Talhão. O Talhão possui área cultivada e localização. O Técnico vistoria o Talhão.",
   "nodes":{"Produtor":"entity","Talhão":"entity","área cultivada":"measure","localização":"attribute","Técnico":"entity"},
-  "edges":[("Produtor","cultiva","Talhão"),("Talhão","possui","área cultivada"),("Talhão","possui","localização"),("Técnico","vistoria","Talhão")]}
+  "edges":[("Produtor","cultiva","Talhão"),("Talhão","possui","área cultivada"),("Talhão","possui","localização"),("Técnico","vistoria","Talhão")]},
+ {"name":"instrumentacao_independente","text":"O Sensor monitora o Reservatório. O Sensor possui número patrimonial, fabricante e frequência de leitura.",
+  "nodes":{"Sensor":"entity","Reservatório":"entity","número patrimonial":"attribute","fabricante":"attribute","frequência de leitura":"measure"},
+  "edges":[("Sensor","monitora","Reservatório"),("Sensor","possui","número patrimonial"),("Sensor","possui","fabricante"),("Sensor","possui","frequência de leitura")]},
+ {"name":"nome_composto_independente","text":"O Centro de Artes e Ofícios oferece a Oficina. A Oficina possui duração e código.",
+  "nodes":{"Centro de Artes e Ofícios":"entity","Oficina":"entity","duração":"measure","código":"attribute"},
+  "edges":[("Centro de Artes e Ofícios","oferece","Oficina"),("Oficina","possui","duração"),("Oficina","possui","código")]}
 ]
 
 def main():
