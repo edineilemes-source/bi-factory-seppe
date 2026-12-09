@@ -56,6 +56,26 @@ class AppTests(unittest.TestCase):
         with closing(app.open_memory(self.pid)) as m:
             self.assertEqual(m.source(sid)["kind"],"user_teaching")
             self.assertFalse(m.search("veículo"))
+    def test_dense_pdf_passages_reach_model_with_literal_evidence(self):
+        page="\n".join("Item "+str(i)+"." for i in range(180))
+        page+="\nCAPAG considera indicadores de capacidade de pagamento."
+        projects._write(library._index_path(self.pid),{"version":library.INDEX_VERSION,"documents":{"doc1":{"sha256":"a"*64,"pages":[{"page":7,"text":page}]}}})
+        import bi_intelligence_v2 as v2
+        with closing(app.open_memory(self.pid)) as m:
+            raw=m.search("CAPAG")
+            self.assertTrue(raw)
+            with self.assertRaisesRegex(ValueError,"limite de referências"):
+                v2.passages(raw)
+            selected,_=m.context("O que é CAPAG?", "principal")
+            parts=v2.passages(selected)
+            self.assertLessEqual(len(parts),32)
+            self.assertIn("CAPAG",parts[0]["quote"])
+            self.assertTrue(all(p["quote"] in page for p in parts))
+        r=app.process(self.pid,{"action":"ask","session":"principal","question":"O que é CAPAG?"},Fake({"status":"answered","answer":"CAPAG considera indicadores.","refs":[1],"missing":[]}))
+        self.assertEqual(r["basis"],"local_model_candidate")
+        self.assertIn("CAPAG",r["citations"][0]["quote"])
+        self.assertEqual(r["citations"][0]["revision"],"a"*64)
+
     def test_validation(self):
         for data in ({"project_id":"other","action":"ask"},{"project_id":self.pid,"action":"graph","source_id":"bad"},{"project_id":self.pid,"action":"ask","question":"x","session":"../"}):
             with self.assertRaises(ValueError):app.validate(data,self.pid)
