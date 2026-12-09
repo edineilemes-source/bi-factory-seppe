@@ -244,6 +244,9 @@ def ask_question(payload):
     question=payload.get("question")
     if not isinstance(question,str) or not 3<=len(question.strip())<=240:
         raise ValueError("Escreva uma pergunta de 3 a 240 caracteres")
+    mode=payload.get("mode","interpret")
+    if mode not in ("documentary","interpret"):
+        raise ValueError("Modo de consulta inválido")
     question=question.strip()
     focus=_focus_question(question)
     suggestion=None
@@ -263,7 +266,7 @@ def ask_question(payload):
         approved=business_semantics.get_approved(pid,candidate)
         if approved:break
     if approved:
-        return {"project_id":pid,"question":question,"subject":focus,
+        return {"project_id":pid,"question":question,"subject":focus,"mode":mode,
                 "answer":approved["definition"],
                 "answer_type":"approved_concept",
                 "evidence":approved["evidence"],"suggestion":suggestion,
@@ -273,7 +276,7 @@ def ask_question(payload):
                 "review_required":False}
     status=memory_status(pid)
     if not status["indexed_documents"]:
-        return {"project_id":pid,"question":question,"subject":focus,
+        return {"project_id":pid,"question":question,"subject":focus,"mode":mode,
                 "answer":None,"answer_type":"not_indexed",
                 "evidence":[],"suggestion":suggestion,
                 "indexed_documents":0,"ai_enabled":False,
@@ -296,7 +299,7 @@ def ask_question(payload):
         if len(collected)>=5:
             break
     if not collected:
-        return {"project_id":pid,"question":question,"subject":focus,
+        return {"project_id":pid,"question":question,"subject":focus,"mode":mode,
                 "answer":None,"answer_type":"not_found","evidence":[],
                 "suggestion":suggestion,
                 "indexed_documents":status["indexed_documents"],"ai_enabled":False,
@@ -304,10 +307,17 @@ def ask_question(payload):
                 "review_required":True}
     # A biblioteca já implementa interpretação opcional por Ollama local.
     # O termo focal é usado para impedir que conectivos da pergunta poluam o RAG.
+    if mode=="documentary":
+        return {"project_id":pid,"question":question,"subject":focus,"mode":mode,
+                "answer":collected[0]["excerpt"],"answer_type":"excerpt",
+                "evidence":collected,"suggestion":suggestion,
+                "indexed_documents":status["indexed_documents"],"ai_enabled":False,
+                "message":"Consulta documental rápida: trechos literais, sem geração pela IA.",
+                "review_required":True}
     generated=library.interpret_for_model({"project_id":pid,"question":concept})
     ai_text=(generated.get("interpretation") or {}).get("explicacao","")
     answer_type="ai_local" if generated.get("ai_enabled") and ai_text else "excerpt"
-    return {"project_id":pid,"question":question,"subject":focus,
+    return {"project_id":pid,"question":question,"subject":focus,"mode":mode,
             "answer":ai_text if answer_type=="ai_local" else collected[0]["excerpt"],
             "answer_type":answer_type,"evidence":collected,
             "suggestion":suggestion,
