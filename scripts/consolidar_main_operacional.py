@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import time
+import tempfile
 from urllib.request import build_opener, ProxyHandler
 
 ROOT=Path("/workspaces/bi-factory-seppe")
@@ -75,6 +76,34 @@ def scan(name,raw):
         raise RuntimeError("REVISAO_DE_SEGREDO_NECESSARIA: "+name)
     if name.endswith(".py"):ast.parse(s,filename=name)
     return s
+
+def assert_no_lfs(root,rev):
+    # Do not disable Git hooks if this snapshot actually requires LFS.
+    attrs=git(root,"ls-tree","-r","--name-only",rev).decode().splitlines()
+    for name in attrs:
+        if Path(name).name==".gitattributes":
+            content=git(root,"show",rev+":"+name).decode()
+            if re.search(r"(?m)\bfilter=lfs\b",content):
+                raise RuntimeError("SNAPSHOT_REQUER_GIT_LFS")
+    # git grep checks blobs without checking them out or applying filters.
+    r=subprocess.run(["git","grep","-I","-l","-F","-e","version https://git-lfs.github.com/spec/v1",rev,"--"],
+        cwd=root,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120)
+    if r.returncode not in (0,1):raise RuntimeError("VERIFICACAO_LFS_FALHOU")
+    # Avoid confusing documentation about LFS with a real pointer file.
+    for line in r.stdout.decode().splitlines():
+        name=line.split(":",1)[1]
+        blob=git(root,"show",rev+":"+name)
+        if blob.startswith(b"version https://git-lfs.github.com/spec/v1\n") and b"\noid sha256:" in blob:
+            raise RuntimeError("SNAPSHOT_CONTEM_PONTEIRO_LFS: "+name)
+
+def add_worktree(root,dest,sha):
+    assert_no_lfs(root,sha)
+    # Local checkout hooks are machine-specific. Skip them only for this
+    # invocation; never edit the original repository's configuration/hooks.
+    with tempfile.TemporaryDirectory(prefix="bi-no-checkout-hooks-") as hooks:
+        run(root,["git","-c","core.hooksPath="+hooks,"worktree","add","--detach",str(dest),sha])
+    if git(dest,"rev-parse","HEAD").decode().strip()!=sha:
+        raise RuntimeError("WORKTREE_SHA_INCORRETO")
 
 def inventory(root):
     # Tracked files and nonignored untracked sources only.
@@ -192,7 +221,7 @@ def main():
     if current_main!=MAIN_EXPECTED:raise RuntimeError("MAIN_MUDOU; revisar antes da consolidação")
     ensure_free(API_PORT);ensure_free(UI_PORT)
     dest=ROOT.parent/("bi-factory-consolidada-"+str(time.time_ns()))
-    run(ROOT,["git","worktree","add","--detach",str(dest),sha])
+    add_worktree(ROOT,dest,sha)
     print("WORKTREE_ISOLADO="+str(dest),flush=True)
     base=names(git(dest,"ls-files","-z"))
     local=inventory(ROOT)
