@@ -3,6 +3,7 @@ on:
   push:
     branches: [feat/conhecimento-operacional-20261208]
     paths:
+      - 'scripts/install_knowledge_operational.py'
       - 'scripts/bi_knowledge_memory.py'
       - 'scripts/test_knowledge_memory.py'
       - 'web/bi_factory/src/KnowledgeChat.jsx'
@@ -23,6 +24,8 @@ jobs:
           python-version: '3.12'
       - run: python -m py_compile scripts/bi_knowledge_memory.py scripts/test_knowledge_memory.py
       - run: python scripts/test_knowledge_memory.py
+      - run: python -m py_compile scripts/install_knowledge_operational.py
+      - run: python scripts/install_knowledge_operational.py --self-test
   ui:
     runs-on: ubuntu-latest
     timeout-minutes: 8
