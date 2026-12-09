@@ -131,7 +131,12 @@ def install():
             elif n==CHAT:new[n]=patch_chat(old[n])
             else:
                 new[n]=bytes_at(sha,n)
-                if old[n] is not None and old[n]!=new[n]:raise RuntimeError("ARQUIVO_LOCAL_DIVERGENTE_"+p.name)
+                if old[n] is not None and old[n]!=new[n]:
+                    # Only update our exact previously deployed adapter; all
+                    # other divergent installed modules remain protected.
+                    if n!="scripts/bi_intelligence_application.py" or old[n]!=bytes_at("74d7e3776479902db8d938db11b20d315a357da7",n):
+                        raise RuntimeError("ARQUIVO_LOCAL_DIVERGENTE_"+p.name)
+                    print("ATUALIZANDO_ADAPTADOR_IA_INSTALADO",flush=True)
         ensure_model()
         helper=tmp/"helper.py";helper.write_bytes(bytes_at(SUPPORT,"scripts/bi_factory_local_candidate.py"))
         h=load_module(helper,"bi_local_build")
