@@ -5,8 +5,9 @@ import re
 import threading
 import time
 from uuid import uuid4
-from bi_intelligence_lab import Memory, terms, normalize
-from bi_intelligence_v2 import ask, model_for, passages
+from urllib.request import Request
+from bi_intelligence_lab import Memory, LocalModel, terms, normalize
+from bi_intelligence_v2 import ask, model_for, passages, SYSTEM
 from bi_intelligence_v6 import extract as extract_v6
 from bi_intelligence_v7 import extract as extract_v7
 
@@ -14,6 +15,62 @@ MODEL="qwen3:4b"
 LOCK=threading.RLock()
 JOBS={}
 MAX_JOBS=30
+
+class ApplicationModel(LocalModel):
+    """Compact dialogue profile; structured streaming gives stage-specific errors."""
+    def __init__(self,action):
+        super().__init__(MODEL,timeout=150,system=SYSTEM)
+        self.action=action
+        self.metrics=[]
+    def __call__(self,prompt,schema,limit):
+        try:
+            self.identity()
+        except TimeoutError as exc:
+            raise TimeoutError("Ollama: tempo limite ao consultar identidade do modelo.") from exc
+        dialogue=self.action=="ask"
+        options={"temperature":0,"num_ctx":4096 if dialogue else 8192,
+                 "num_predict":min(limit,224) if dialogue else limit}
+        if dialogue:
+            prompt="Responda em até 80 palavras, em português. Seja conciso, mantendo as referências.\n"+prompt
+        body={"model":self.model,"system":self.system,"prompt":prompt,"format":schema,
+              "stream":True,"think":False,"keep_alive":"3m","options":options}
+        req=Request("http://127.0.0.1:11434/api/generate",
+                    data=json.dumps(body,ensure_ascii=False).encode(),
+                    headers={"Content-Type":"application/json"})
+        start=time.monotonic()
+        chunks=[];size=0;final=None;thinking=0;first=None
+        try:
+            with self.opener.open(req,timeout=self.timeout) as response:
+                while True:
+                    line=response.readline(2_000_001)
+                    if not line:break
+                    size+=len(line)
+                    if size>2_000_000:raise ValueError("Resposta Ollama excessiva.")
+                    if time.monotonic()-start>210:raise TimeoutError("Limite total de inferência atingido.")
+                    if not line.strip():continue
+                    item=json.loads(line)
+                    if not isinstance(item,dict) or item.get("error"):raise ValueError("Falha retornada pelo Ollama.")
+                    piece=item.get("response","")
+                    if not isinstance(piece,str):raise ValueError("Fragmento de resposta inválido.")
+                    if piece:
+                        if first is None:first=round(time.monotonic()-start,2)
+                        chunks.append(piece)
+                    thinking+=len(item.get("thinking") or "")
+                    if item.get("done") is True:
+                        final=item;break
+        except TimeoutError as exc:
+            stage="carregamento/primeiro token" if first is None else "geração"
+            raise TimeoutError("Ollama: tempo limite em "+stage+" ("+str(round(time.monotonic()-start,1))+" s).") from exc
+        if final is None or final.get("done_reason")=="length":
+            raise ValueError("Geração incompleta; limite de saída atingido ou stream interrompido.")
+        output=json.loads("".join(chunks))
+        if not isinstance(output,dict):raise ValueError("Saída inválida.")
+        self.metrics.append({"context":options["num_ctx"],"output_limit":options["num_predict"],
+             "first_token_seconds":first,"wall_seconds":round(time.monotonic()-start,2),
+             "thinking_characters":thinking,
+             **{k:final[k] for k in ("load_duration","prompt_eval_count","prompt_eval_duration","eval_count","eval_duration","total_duration") if isinstance(final.get(k),(int,float))}})
+        return output
+
 
 class ApplicationMemory(Memory):
     """Bound the real-document question context by relevance and passage count."""
@@ -41,15 +98,15 @@ class ApplicationMemory(Memory):
         chosen=[];size=0;seen=set()
         for direct,follow,i,offset,part,s in ranked:
             key=(s["id"],part)
-            if key in seen or size+len(part)>3800:continue
-            if not direct and not follow and chosen and len(chosen)>=8:continue
+            if key in seen or size+len(part)>2000:continue
+            if not direct and not follow and chosen and len(chosen)>=4:continue
             # Keep the original source ID, revision and locator; quote remains
             # a literal substring. One candidate may yield a few pilot refs.
             candidate={**s,"text":part}
-            if len(passages(chosen+[candidate]))>32:continue
+            if len(passages(chosen+[candidate]))>12:continue
             chosen.append(candidate);size+=len(part);seen.add(key)
-            if len(chosen)>=24:break
-        return chosen,history
+            if len(chosen)>=10:break
+        return chosen,[{**t,"body":t["body"][:300]} for t in history[-2:]]
 
 
 def open_memory(pid):
@@ -78,7 +135,7 @@ def open_memory(pid):
 def process(pid,data,model=None):
     start=time.monotonic()
     action=data["action"]
-    model=model or model_for(MODEL)
+    model=model or ApplicationModel(action)
     with closing(open_memory(pid)) as m:
         if action=="teach":
             sid=m.teach(data["text"])
@@ -94,7 +151,7 @@ def process(pid,data,model=None):
         elif action=="history":
             return {"turns":m.history(data["session"],limit=30)}
         else:raise ValueError("Ação inválida.")
-    return {**result,"model":MODEL,"elapsed_seconds":round(time.monotonic()-start,2),"review_required":True}
+    return {**result,"model":MODEL,"elapsed_seconds":round(time.monotonic()-start,2),"review_required":True,"inference_metrics":getattr(model,"metrics",[])}
 
 def validate(data,pid):
     if not isinstance(data,dict) or data.get("project_id")!=pid:raise ValueError("Projeto inconsistente.")
