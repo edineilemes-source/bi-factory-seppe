@@ -155,6 +155,29 @@ class KnowledgeMemoryTests(unittest.TestCase):
             "project_id":other,"question":"O que é CAPAG?"})
         self.assertEqual(no_leak["answer_type"],"not_indexed")
 
+    def test_documentary_mode_never_calls_ollama(self):
+        with patch.object(library,"extract_pdf",side_effect=self.extractor):
+            memory.index_project({"project_id":self.pid})
+        with patch.object(library,"interpret_for_model",side_effect=AssertionError("IA chamada")):
+            result=memory.ask_question({"project_id":self.pid,"question":"O que é CAPAG?","mode":"documentary"})
+            self.assertEqual(result["mode"],"documentary")
+            self.assertEqual(result["answer_type"],"excerpt")
+            self.assertFalse(result["ai_enabled"])
+            self.assertEqual(result["answer"],result["evidence"][0]["excerpt"])
+            self.assertEqual(result["evidence"][0]["sha256"],self.doc["sha256"])
+            self.assertEqual(result["evidence"][0]["page"],7)
+            self.assertTrue(result["review_required"])
+            missing=memory.ask_question({"project_id":self.pid,"question":"computação quântica","mode":"documentary"})
+            self.assertEqual(missing["mode"],"documentary")
+            self.assertEqual(missing["answer_type"],"not_found")
+            library.delete_document(self.pid,self.doc["id"])
+            removed=memory.ask_question({"project_id":self.pid,"question":"CAPAG","mode":"documentary"})
+            self.assertEqual(removed["mode"],"documentary")
+            self.assertEqual(removed["answer_type"],"not_indexed")
+            self.assertEqual(removed["evidence"],[])
+        with self.assertRaises(ValueError):
+            memory.ask_question({"project_id":self.pid,"question":"CAPAG","mode":"invalid"})
+
     def test_invalid_requests_are_rejected(self):
         for payload in [
             {"project_id":self.pid,"max_files":0},
