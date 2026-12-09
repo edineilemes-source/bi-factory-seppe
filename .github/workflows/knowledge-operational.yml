@@ -1,0 +1,38 @@
+name: Knowledge operational candidate
+on:
+  push:
+    branches: [feat/conhecimento-operacional-20261208]
+    paths:
+      - 'scripts/bi_knowledge_memory.py'
+      - 'scripts/test_knowledge_memory.py'
+      - 'web/bi_factory/src/KnowledgeChat.jsx'
+      - '.github/workflows/knowledge-operational.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  knowledge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BI_KNOWLEDGE_OLLAMA_MODEL: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile scripts/bi_knowledge_memory.py scripts/test_knowledge_memory.py
+      - run: python scripts/test_knowledge_memory.py
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: web/bi_factory
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
