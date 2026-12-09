@@ -208,6 +208,30 @@ def self_test():
     except RuntimeError:pass
     else:raise AssertionError("secret scan")
     assert b"BI_FACTORY_API_PORT" in portable_vite(b"const x='http://localhost:8505';")
+    # Reproduce the actual legacy post-checkout hook failure on a throwaway repo.
+    with tempfile.TemporaryDirectory(prefix="bi-test-git-lfs-") as folder:
+        base=Path(folder);origin=base/"repo";origin.mkdir()
+        run(origin,["git","init","-q"])
+        run(origin,["git","config","user.name","Test"])
+        run(origin,["git","config","user.email","test@example.invalid"])
+        (origin/"runtime.py").write_text("value=1\n")
+        run(origin,["git","add","runtime.py"])
+        run(origin,["git","commit","-qm","fixture"])
+        sha=git(origin,"rev-parse","HEAD").decode().strip()
+        hooks=origin/".git/hooks";hooks.mkdir(exist_ok=True)
+        hook=hooks/"post-checkout";hook.write_text("#!/bin/sh\nexit 2\n");hook.chmod(0o700)
+        dest=base/"snapshot"
+        add_worktree(origin,dest,sha)
+        assert (dest/"runtime.py").read_text()=="value=1\n"
+        assert hook.read_text()=="#!/bin/sh\nexit 2\n"
+        assert git(origin,"rev-parse","HEAD").decode().strip()==sha
+        (origin/".gitattributes").write_text("*.bin filter=lfs diff=lfs merge=lfs -text\n")
+        run(origin,["git","add",".gitattributes"])
+        run(origin,["git","commit","-qm","LFS attribute fixture"])
+        bad=git(origin,"rev-parse","HEAD").decode().strip()
+        try:assert_no_lfs(origin,bad)
+        except RuntimeError as exc:assert "REQUER_GIT_LFS" in str(exc)
+        else:raise AssertionError("LFS guard")
     print("SELF_TEST_CONSOLIDACAO=OK")
 
 def main():
