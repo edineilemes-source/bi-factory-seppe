@@ -25,6 +25,7 @@ ROOT=Path("/workspaces/bi-factory-seppe")
 BASE="606be8d886a2c507b83d59fbd14d536c19ffd5c3"
 APPROVED="d03b07e5f693d68926fb1b66ae9dff0b15641d5c"
 TARGETS=("scripts/bi_knowledge_memory.py","web/bi_factory/src/KnowledgeChat.jsx")
+SEMANTICS="scripts/bi_business_semantics.py"
 TEST="scripts/test_knowledge_memory.py"
 HELPER="scripts/bi_factory_local_candidate.py"
 API="scripts/serve_bi_factory_api.py"
@@ -34,7 +35,7 @@ def git(*args):
     return subprocess.check_output(["git",*args],cwd=ROOT,timeout=90,stderr=subprocess.DEVNULL)
 
 def remote(path,ref):
-    if path not in (*TARGETS,TEST,HELPER) or ref not in (BASE,APPROVED):
+    if path not in (*TARGETS,SEMANTICS,TEST,HELPER) or ref not in (BASE,APPROVED):
         raise RuntimeError("REF_OU_CAMINHO_NAO_AUTORIZADO")
     return git("show",ref+":"+path)
 
@@ -83,7 +84,8 @@ def adapt_memory(local_code, approved):
     if any(isinstance(n,ast.FunctionDef) and n.name=="_bi_quick_documentary_ask" for n in tree.body):
         raise RuntimeError("NOME_DOCUMENTAL_OCUPADO")
     appended=(
-        "\n\n# BI_QUICK_DOCUMENTARY_COMPAT_V2\n"+body+"\n"
+        "\n\n# BI_QUICK_DOCUMENTARY_COMPAT_V2\n"
+        "import bi_business_semantics as business_semantics\n"+body+"\n"
         "    raise ValueError('Modo documental inválido')\n\n"
         "_bi_quick_previous_ask = ask_question\n"
         "def ask_question(payload):\n"
@@ -99,6 +101,53 @@ def adapt_memory(local_code, approved):
     result=local_code+appended.encode("utf-8")
     ast.parse(result.decode("utf-8"))
     return result
+
+def adapt_context(local_code):
+    """Add missing semantic metadata, retaining local retrieval and evidence."""
+    marker=b"# BI_QUICK_CONTEXT_COMPAT_V4"
+    if marker in local_code:return local_code
+    tree=ast.parse(local_code.decode("utf-8"))
+    funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="resolve_context"]
+    if len(funcs)!=1 or [a.arg for a in funcs[0].args.args]!=["payload"]:
+        raise RuntimeError("CONTEXTO_LOCAL_ASSINATURA_DESCONHECIDA")
+    extension=b"""\
+\n\n# BI_QUICK_CONTEXT_COMPAT_V4
+import bi_business_semantics as _bi_quick_semantics
+_bi_quick_previous_context = resolve_context
+def resolve_context(payload):
+    original = _bi_quick_previous_context(payload)
+    if not isinstance(original, dict) or not isinstance(original.get("terms"), list):
+        raise ValueError("Formato local do contexto desconhecido")
+    result = dict(original)
+    rows = []
+    for row in original["terms"]:
+        if not isinstance(row,dict) or not isinstance(row.get("field"),str):
+            raise ValueError("Campo do contexto local desconhecido")
+        item = dict(row)
+        if "semantic_suggestion" not in item:
+            item["semantic_suggestion"] = _bi_quick_semantics.classify_field(item["field"])
+        if "business_concept" not in item:
+            item["business_concept"] = _bi_quick_semantics.get_approved(payload["project_id"],item["semantic_suggestion"].get("concept"))
+        rows.append(item)
+    result["terms"] = rows
+    result["review_required"] = True
+    return result
+"""
+    result=local_code+extension
+    ast.parse(result.decode("utf-8"))
+    return result
+
+def optional_semantics():
+    path=ROOT/SEMANTICS
+    if path.is_symlink():raise RuntimeError("MODULO_SEMANTICO_LINK_INSEGURO")
+    if path.exists():
+        code=local(SEMANTICS)
+        names={n.name for n in ast.parse(code.decode("utf-8")).body if isinstance(n,ast.FunctionDef)}
+        if not {"classify_field","get_approved"}<=names:
+            raise RuntimeError("MODULO_SEMANTICO_LOCAL_INCOMPATIVEL")
+        return code,code
+    return None,remote(SEMANTICS,APPROVED)
+
 
 def adapt_chat(local_code, approved):
     """Preserve the local chat and expose approved documentary chat alongside it."""
@@ -165,7 +214,7 @@ def prepare_target(name, local_code, base, approved):
         if str(e)!="CONFLITO_DE_CODIGO_LOCAL":raise
         if name==TARGETS[0]:
             print("CONCILIACAO_PONTUAL_MEMORIA | interpretador local preservado",flush=True)
-            return adapt_memory(local_code,approved)
+            return adapt_context(adapt_memory(local_code,approved))
         if name==TARGETS[1]:
             print("CONCILIACAO_PONTUAL_CHAT | interface local preservada",flush=True)
             return adapt_chat(local_code,approved)
@@ -333,6 +382,15 @@ def install():
     old={n:local(n) for n in TARGETS}
     modes={n:stat.S_IMODE((ROOT/n).stat().st_mode) for n in TARGETS}
     proposal={n:prepare_target(n,old[n],remote(n,BASE),remote(n,APPROVED)) for n in TARGETS}
+    previous_semantics,new_semantics=optional_semantics()
+    if previous_semantics is None:
+        old[SEMANTICS]=None;proposal[SEMANTICS]=new_semantics;modes[SEMANTICS]=0o644
+        print("MODULO_SEMANTICO_APROVADO | adicao sem substituir arquivo existente",flush=True)
+    targets=tuple(proposal)
+    def current(n):
+        p=ROOT/n
+        if n==SEMANTICS and not p.exists() and not p.is_symlink():return None
+        return local(n)
     ast.parse(proposal[TARGETS[0]].decode())
     if b'mode=="documentary"' not in proposal[TARGETS[0]] or b'Consulta r' not in proposal[TARGETS[1]]:
         raise RuntimeError("CANDIDATO_SEM_MODO_DOCUMENTAL")
@@ -350,22 +408,23 @@ def install():
         subprocess.run([sys.executable,TEST],cwd=candidate,env=env,check=True,timeout=120)
         m.run_static_checks(candidate,directory/"build.log")
     print("CANDIDATO_LOCAL_TESTES_E_BUILD=OK",flush=True)
-    if all(old[n]==proposal[n] for n in TARGETS):
+    if all(old[n]==proposal[n] for n in targets):
         smoke();print("JA_INSTALADO",flush=True);return
-    if capture_process()[0]!=config[0] or any(local(n)!=old[n] for n in TARGETS):
+    if capture_process()[0]!=config[0] or any(current(n)!=old[n] for n in targets):
         raise RuntimeError("ESTADO_LOCAL_MUDOU")
     backup=ROOT/".git/bi-factory-bridge-v2/backups"/("knowledge-quick-"+str(time.time_ns()))
     backup.mkdir(parents=True,exist_ok=False,mode=0o700)
     manifest={"state":"prepared","approved_sha":APPROVED,"files":{}}
-    for n in TARGETS:
-        dest=backup/"original"/n;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(old[n])
-        manifest["files"][n]={"old_sha256":digest(old[n]),"new_sha256":digest(proposal[n])}
+    for n in targets:
+        if old[n] is not None:
+            dest=backup/"original"/n;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(old[n])
+        manifest["files"][n]={"old_sha256":digest(old[n]) if old[n] is not None else None,"new_sha256":digest(proposal[n]),"existed":old[n] is not None}
     def save():
         atomic(backup/"manifest.json",json.dumps(manifest,indent=2).encode(),0o600)
     save();written=[];stopped=False
     try:
-        for n in TARGETS:
-            if local(n)!=old[n]:raise RuntimeError("ARQUIVO_MUDOU_ANTES_DA_GRAVACAO")
+        for n in targets:
+            if current(n)!=old[n]:raise RuntimeError("ARQUIVO_MUDOU_ANTES_DA_GRAVACAO")
             if proposal[n]!=old[n]:
                 atomic(ROOT/n,proposal[n],modes[n]);written.append(n)
         stop(config[0],config[4]);stopped=True
@@ -377,7 +436,9 @@ def install():
     except BaseException:
         conflict=False
         for n in reversed(written):
-            if local(n)==proposal[n]:atomic(ROOT/n,old[n],modes[n])
+            if current(n)==proposal[n]:
+                if old[n] is None:(ROOT/n).unlink()
+                else:atomic(ROOT/n,old[n],modes[n])
             else:conflict=True
         manifest["state"]="rollback_concurrent_change" if conflict else "rollback";save()
         try:
