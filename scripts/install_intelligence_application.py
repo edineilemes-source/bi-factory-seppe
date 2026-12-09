@@ -134,10 +134,14 @@ def install():
                 if old[n] is not None and old[n]!=new[n]:
                     # Only update our exact previously deployed adapter; all
                     # other divergent installed modules remain protected.
-                    if n!="scripts/bi_intelligence_application.py" or old[n]!=bytes_at("74d7e3776479902db8d938db11b20d315a357da7",n):
+                    if n!="scripts/bi_intelligence_application.py" or old[n] not in (bytes_at("74d7e3776479902db8d938db11b20d315a357da7",n),bytes_at("808fc8e25861ecde873bae960864944ac3765576",n)):
                         raise RuntimeError("ARQUIVO_LOCAL_DIVERGENTE_"+p.name)
                     print("ATUALIZANDO_ADAPTADOR_IA_INSTALADO",flush=True)
         ensure_model()
+        print("RECURSOS_LOCAL | cpu_logicas="+str(len(os.sched_getaffinity(0)))+" | RAM_kB="+next((l.split()[1] for l in Path("/proc/meminfo").read_text().splitlines() if l.startswith("MemAvailable:")),"?"),flush=True)
+        for key in ("cpu.max","memory.max","memory.current"):
+            p=Path("/sys/fs/cgroup")/key
+            if p.is_file():print("CGROUP_"+key+"="+p.read_text().strip(),flush=True)
         helper=tmp/"helper.py";helper.write_bytes(bytes_at(SUPPORT,"scripts/bi_factory_local_candidate.py"))
         h=load_module(helper,"bi_local_build")
         snap=tmp/"snapshot";snap.mkdir();h.copy_local(ROOT,snap)
@@ -208,13 +212,14 @@ def install():
             started=time.monotonic()
             job=json.loads(s.request(8506,base,{"project_id":pid,"action":"ask","session":"teste-instalacao","question":"O que é CAPAG e quais são seus indicadores?"},timeout=15))
             jid=job["job_id"]
-            while time.monotonic()-started<160:
+            while time.monotonic()-started<240:
                 result=json.loads(s.request(8506,base+"/"+jid))
                 if result["status"]=="failed":
                     print("IA_REAL_FALHOU | "+str(result.get("message",""))[:180],flush=True);break
                 if result["status"]=="completed":
                     r=result["result"]
                     print("IA_REAL_RESULTADO | basis="+str(r.get("basis"))+" | status="+str(r.get("status"))+" | fontes="+str(len(r.get("citations",[])))+" | segundos="+str(r.get("elapsed_seconds")),flush=True)
+                    print("IA_METRICAS="+json.dumps(r.get("inference_metrics",[]),ensure_ascii=False),flush=True)
                     break
                 time.sleep(2)
             else:print("IA_REAL_AINDA_PROCESSANDO | abra a interface",flush=True)
