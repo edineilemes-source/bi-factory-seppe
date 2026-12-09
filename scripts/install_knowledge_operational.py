@@ -89,8 +89,9 @@ def api_processes():
             if p.stat().st_uid!=os.getuid() or (p/"cwd").resolve()!=ROOT:continue
             a=(p/"cmdline").read_bytes().rstrip(b"\0").split(b"\0")
             if len(a)<2:continue
-            if Path(os.fsdecode(a[1])).name!=Path(API).name:continue
-            script=Path(os.fsdecode(a[1]))
+            index=2 if a[1]==b"-u" else 1
+            if len(a)<=index or Path(os.fsdecode(a[index])).name!=Path(API).name:continue
+            script=Path(os.fsdecode(a[index]))
             if not script.is_absolute():script=ROOT/script
             if script.resolve()!=ROOT/API:continue
             if not re.fullmatch(r"python(?:3(?:\.\d+)?)?",Path(os.fsdecode(a[0])).name):continue
@@ -103,7 +104,8 @@ def capture_process():
     if len(pids)!=1:raise RuntimeError("PROCESSO_API_AUSENTE_OU_AMBIGUO")
     pid=pids[0];p=Path("/proc")/str(pid)
     argv=[os.fsdecode(x) for x in (p/"cmdline").read_bytes().rstrip(b"\0").split(b"\0")]
-    if argv[2:] not in (["--port","8505"],["--port=8505"],[]):
+    index=2 if argv[1]=="-u" else 1
+    if argv[index+1:] not in (["--port","8505"],["--port=8505"],[]):
         raise RuntimeError("ARGUMENTOS_API_NAO_RECONHECIDOS")
     exe=(p/"exe").resolve()
     if not re.fullmatch(r"python(?:3(?:\.\d+)?)?",exe.name):
@@ -114,6 +116,9 @@ def capture_process():
     for entry in (p/"environ").read_bytes().split(b"\0"):
         if b"=" in entry:
             k,v=entry.split(b"=",1);env[os.fsdecode(k)]=os.fsdecode(v)
+    listeners=subprocess.check_output(["ss","-H","-ltnp","sport","=",":8505"],text=True,timeout=5)
+    if not re.search(r"\bpid="+str(pid)+r"\b",listeners):
+        raise RuntimeError("PROCESSO_NAO_CONFIRMADO_NA_PORTA_8505")
     start=(p/"stat").read_text().rsplit(")",1)[1].split()[19]
     return pid,argv,exe,env,start
 
@@ -130,7 +135,8 @@ def stop(pid,expected_start):
 
 def start_api(config,log):
     _,argv,exe,env,_=config
-    with log.open("ab") as out:
+    fd=os.open(log,os.O_WRONLY|os.O_CREAT|os.O_APPEND,0o600)
+    with os.fdopen(fd,"ab") as out:
         proc=subprocess.Popen(argv,executable=str(exe),cwd=ROOT,env=env,
               stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,start_new_session=True)
     for _ in range(40):
