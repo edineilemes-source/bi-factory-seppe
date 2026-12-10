@@ -1,0 +1,79 @@
+"""Browser regression: local documents are visible before official search.
+Uses a real React component with isolated mocked API responses; no real data.
+"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+from urllib.request import urlopen
+from playwright.sync_api import sync_playwright, expect
+
+ROOT=Path(__file__).resolve().parents[2]
+WEB=ROOT/"web/bi_factory"
+
+def test_visible_upload_and_pdf_indexing():
+    html=WEB/"knowledge-upload-test.html"
+    entry=WEB/"knowledge-upload-test.jsx"
+    assert not html.exists() and not entry.exists()
+    html.write_text('<!doctype html><div id="root"></div><script type="module" src="/knowledge-upload-test.jsx"></script>')
+    entry.write_text('import React from "react"; import {createRoot} from "react-dom/client"; import KnowledgeSourceSearch from "./src/KnowledgeSourceSearch.jsx"; createRoot(document.getElementById("root")).render(<KnowledgeSourceSearch project={{id:"test-knowledge",theme:"RREO",scope:"Brasil"}}/>);')
+    server=None
+    try:
+        server=subprocess.Popen([str(WEB/"node_modules/.bin/vite"),"--host","127.0.0.1","--port","8516","--strictPort"],cwd=WEB,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+        url="http://127.0.0.1:8516/knowledge-upload-test.html"
+        for _ in range(80):
+            assert server.poll() is None
+            try:
+                with urlopen(url,timeout=1):break
+            except OSError:time.sleep(.25)
+        else:raise AssertionError("Vite indisponível")
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            try:
+                page=browser.new_page()
+                calls=[]
+                def api(route):
+                    request=route.request
+                    endpoint=request.url.rsplit("/",1)[-1]
+                    data=request.post_data_json if request.method=="POST" else None
+                    calls.append((endpoint,data))
+                    if endpoint=="knowledge":response={"items":[]}
+                    elif endpoint=="documents":
+                        assert data["project_id"]=="test-knowledge"
+                        if data["filename"]=="rejected.pdf":
+                            return route.fulfill(status=400,json={"error":"Arquivo inválido"})
+                        response={"id":data["filename"],"filename":data["filename"]}
+                    elif endpoint=="read-documents":
+                        assert data["project_id"]=="test-knowledge"
+                        response={"read":[{"stats":{"pages_with_text":2,"truncated":False}}]}
+                    else:raise AssertionError("Unexpected API "+endpoint)
+                    route.fulfill(status=200,json=response)
+                page.route("**/api/projects/test-knowledge/**",api)
+                page.goto(url)
+                panel=page.get_by_role("region",name="Adicionar documentos próprios")
+                expect(panel).to_be_visible()
+                expect(panel.get_by_role("button",name="Adicionar documentos ao conhecimento")).to_be_disabled()
+                panel.locator('input[type="file"]').set_input_files([
+                    {"name":"RREO.pdf","mimeType":"application/pdf","buffer":b"%PDF-test"},
+                    {"name":"RGF.pdf","mimeType":"application/pdf","buffer":b"%PDF-test2"},
+                    {"name":"rejected.pdf","mimeType":"application/pdf","buffer":b"bad"}])
+                panel.get_by_role("button",name="Adicionar documentos ao conhecimento").click()
+                expect(panel.get_by_text("RREO.pdf — PDF indexado: 2 página(s) com texto.",exact=False)).to_be_visible()
+                expect(panel.get_by_text("RGF.pdf — PDF indexado: 2 página(s) com texto.",exact=False)).to_be_visible()
+                expect(panel.get_by_text("rejected.pdf — Não enviado: Arquivo inválido",exact=False)).to_be_visible()
+                assert [x[0] for x in calls].count("documents")==3
+                assert [x[1]["document_ids"] for x in calls if x[0]=="read-documents"]==[["RREO.pdf"],["RGF.pdf"]]
+                assert not any(x[0]=="discover" for x in calls)
+                expect(page.get_by_role("button",name="Pesquisar documentos",exact=True)).to_be_visible()
+                # Retrying does not re-upload successful files.
+                panel.get_by_role("button",name="Adicionar documentos ao conhecimento").click()
+                expect(panel.get_by_text("rejected.pdf — Não enviado: Arquivo inválido",exact=False)).to_be_visible()
+                assert [x[1]["filename"] for x in calls if x[0]=="documents"]==["RREO.pdf","RGF.pdf","rejected.pdf","rejected.pdf"]
+            finally:browser.close()
+    finally:
+        if server:
+            server.terminate()
+            try:server.wait(timeout=10)
+            except subprocess.TimeoutExpired:server.kill()
+        html.unlink(missing_ok=True);entry.unlink(missing_ok=True)
