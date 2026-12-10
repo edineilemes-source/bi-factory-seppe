@@ -887,3 +887,7 @@ A pedido do usuário, o campo para perguntar aos PDFs foi movido para antes da l
 
 ### Consolidação da versão principal
 - Código operacional local capturado sobre commit b4d81b8737179e3605634e5a31f87b746445aea4; regressão offline e build aprovados; API/UI isoladas 8515/8516 verificadas por HTTP. Sem dados de produção ou credenciais no Git. Inteligência experimental, validação semântica e de navegador ainda necessárias. Manifesto: docs/CONSOLIDACAO_MANIFESTO.json.
+
+
+### 2026-12-10 — Entrada de documentos próprios em Conhecimento
+- Solicitação: enviar manuais/normas de RREO, RGF e outros assuntos diretamente na mesma área de pesquisa. O upload anterior ficava recolhido no final da página. Mudança 57faaaa347aee474d38c2fc5934c8e0d65c6624d e c649b0244553a6452404e78577afc19d6c21ce02: painel visível acima da pesquisa, seleção de até 10 arquivos/12 MB cada, campos opcionais, upload sequencial isolado por projeto e leitura explícita (checkbox marcado por padrão) dos PDFs recebidos via endpoints existentes. Exibe falhas por arquivo e preserva uploads bem-sucedidos; DOCX/TXT são recebidos para guarda, mas a biblioteca/indexação atual é de PDFs. OCR e associação a domínios continuam operações distintas. Nenhum novo acesso externo nem alteração dos dados/motores. Teste de navegador a698cd919fae0a0f109be6715ce8447ae47516a6 com respostas simuladas e CI b566b021f5f7d732808592fa1c3272a992769946; validação real no Codespaces pendente. Publicação na main somente após CI aprovado.
