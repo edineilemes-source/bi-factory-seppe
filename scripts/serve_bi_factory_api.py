@@ -13,6 +13,7 @@ import bi_factory_projects as projects
 import bi_knowledge_official as knowledge_official
 import bi_knowledge_library as knowledge_library
 import bi_knowledge_memory as knowledge_memory
+import bi_knowledge_async as knowledge_async
 from urllib.parse import urlsplit,parse_qs
 from bi_factory_catalog import OPERATIONS, read as catalog_read, COMPONENTS as SHARED_COMPONENTS
 from http.server import ThreadingHTTPServer
@@ -29,48 +30,6 @@ PUBLISHED = ROOT / "storage/dashboard_projects/published.json"
 PRODUCT_FILES = ROOT / "storage/dashboard_projects/products"
 FISCAL_REPORT = ROOT / "storage/reports/official_fiscal/rreo-2025-dashboard.json"
 FISCAL_STUDIO_CSV = ROOT / "storage/reports/official_fiscal/rreo-2025-dashboard.csv"
-
-
-def fiscal_catalog() -> dict:
-    """Metadados de seleção sem declarar períodos não importados como disponíveis."""
-    historic = ROOT / "storage/reports/official_fiscal/rreo-2022-2026-dashboard.csv"
-    previous = ROOT / "storage/reports/official_fiscal/rreo-2022-2025-dashboard.csv"
-    if not historic.is_file() and previous.is_file():
-        historic = previous
-    legacy = FISCAL_STUDIO_CSV
-    file = historic if historic.is_file() else legacy
-    periods = set()
-    if file.is_file():
-        with file.open(encoding="utf-8-sig", newline="") as stream:
-            for row in csv.DictReader(stream):
-                try:
-                    year = int(float(row.get("ano") or row.get("exercicio") or 0))
-                    period = int(float(row.get("bimestre") or 0))
-                except (ValueError, TypeError):
-                    continue
-                if year in range(2022, 2027) and period in range(1, 7):
-                    periods.add((year, period))
-    measures = [
-        {"label": title, "field": field} for title, field in [
-            ("Receita realizada", "receita_realizada_acumulada"),
-            ("Despesa empenhada", "despesa_empenhada_acumulada"),
-            ("Despesa liquidada", "despesa_liquidada_acumulada"),
-            ("Despesa paga", "despesa_paga_acumulada"),
-            ("Resultado orçamentário formal", "resultado_orcamentario_formal"),
-            ("Margem receita × liquidada", "margem_receita_menos_liquidada"),
-            ("Liquidada não paga", "liquidada_nao_paga"),
-        ]
-    ]
-    return {
-        "name": "RREO — Execução Orçamentária (STN/SICONFI)",
-        "years": [2022, 2023, 2024, 2025, 2026], "bimesters": [1,2,3,4,5,6],
-        "dimensions": ["ano", "bimestre"], "measures": measures,
-        "available": [{"ano": y, "bimestre": b} for y,b in sorted(periods)],
-        "source": historic.name if historic.is_file() else (
-            "rreo-2025-dashboard.csv" if legacy.is_file() else None),
-        "status": "parcial" if len(periods)<30 else "completo",
-        "note": "RREO: bimestres acumulados. RGF: quadrimestres em base separada. Períodos não importados não possuem valores."
-    }
 
 
 def load_list(path: Path) -> list:
@@ -169,9 +128,51 @@ def overview() -> dict:
 class Handler(visual_editor_server.Handler):
     def _projects_dispatch(self, method):
         # BI_COMPILER_INTEGRATED_V1
+        # BI_INTELLIGENCE_APPLICATION_V1
+        import bi_intelligence_application
+        if bi_intelligence_application.dispatch(self, method):
+            return True
         import bi_knowledge_integrated
         if bi_knowledge_integrated.dispatch(self, method):
             return True
+        # BI_MEMORY_COMPAT_HOOK_V1 — somente endpoints do Conhecimento
+        # BI_KNOWLEDGE_ASYNC_DISPATCH_V3
+        if knowledge_async.dispatch_request(self, method):
+            return True
+        if method in ("GET", "POST"):
+            parts = self.path.split("?")[0].strip("/").split("/")
+            if (len(parts) == 4 and parts[:2] == ["api", "projects"] and
+                parts[3] in ("knowledge-memory", "index-knowledge", "knowledge-context", "ask-knowledge")):
+                try:
+                    import bi_knowledge_memory as knowledge_memory
+                    if method == "GET" and parts[3] == "knowledge-memory":
+                        response = knowledge_memory.memory_status(parts[2])
+                    elif method == "POST":
+                        size = int(self.headers.get("Content-Length") or "0")
+                        if not 0 < size <= 16384:
+                            raise ValueError("Requisição de conhecimento inválida")
+                        body = json.loads(self.rfile.read(size))
+                        if not isinstance(body, dict) or body.get("project_id") != parts[2]:
+                            raise ValueError("Projeto inconsistente")
+                        if parts[3] == "index-knowledge":
+                            response = knowledge_memory.index_project(body)
+                        elif parts[3] == "knowledge-context":
+                            response = knowledge_memory.resolve_context(body)
+                        elif parts[3] == "ask-knowledge":
+                            response = knowledge_memory.ask_question(body)
+                        else:
+                            raise ValueError("Operação de conhecimento desconhecida")
+                    else:
+                        self._analytics_send({"error": "Método não permitido"}, 405)
+                        return True
+                    self._analytics_send(response)
+                except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as err:
+                    self._analytics_send({"error": str(err)}, 400)
+                except Exception:
+                    import logging
+                    logging.exception("Falha no módulo de memória documental")
+                    self._analytics_send({"error": "Erro interno no conhecimento"}, 500)
+                return True
         path = self.path.split("?")[0]
         if path != "/api/projects" and not path.startswith("/api/projects/"):
             return False
@@ -246,9 +247,6 @@ class Handler(visual_editor_server.Handler):
                 elif method == "POST" and len(parts) == 4 and parts[3] == "knowledge-context":
                     if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
                     result=knowledge_memory.resolve_context(data)
-                elif method == "POST" and len(parts) == 4 and parts[3] == "ask-knowledge":
-                    if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
-                    result=knowledge_memory.ask_question(data)
                 elif method == "POST" and len(parts) == 6 and parts[3] == "documents" and parts[5]=="restore":
                     if data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
                     result=knowledge_library.restore_document(parts[2],parts[4])
@@ -368,6 +366,24 @@ class Handler(visual_editor_server.Handler):
         self.wfile.write(payload)
 
     def do_GET(self) -> None:
+        # BI-FACTORY-UNIFICADO-20261201: catálogo somente leitura.
+        if self.path.split("?", 1)[0] == "/api/fiscal-catalog":
+            from bi_factory_fiscal_catalog import fiscal_catalog as _bi_catalog
+            import json as _bi_json
+            try:
+                _result = _bi_catalog()
+                _status = 200
+            except (OSError, ValueError, TypeError):
+                _result = {"error": "Não foi possível ler o catálogo fiscal."}
+                _status = 500
+            _body = _bi_json.dumps(_result, ensure_ascii=False).encode("utf-8")
+            self.send_response(_status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(_body)))
+            self.end_headers()
+            self.wfile.write(_body)
+            return
         if self._projects_dispatch("GET"):
             return
         if self._analytics_dispatch("GET"):
@@ -381,13 +397,11 @@ class Handler(visual_editor_server.Handler):
         if route in ("/api/fiscal","/api/products","/api/visual-8507/lab-draft") or route.startswith("/api/products/"):
             self._route("GET")
             return
-        if route not in ("/api/overview", "/api/fiscal-preview", "/api/studio-fiscal", "/api/fiscal-catalog"):
+        if route not in ("/api/overview", "/api/fiscal-preview", "/api/studio-fiscal"):
             self.send_error(404, "Rota não encontrada")
             return
         try:
-            if route == "/api/fiscal-catalog":
-                result = fiscal_catalog()
-            elif route == "/api/studio-fiscal":
+            if route == "/api/studio-fiscal":
                 if not FISCAL_STUDIO_CSV.is_file():
                     result = {"rows": [], "error": "Dataset fiscal CSV não encontrado"}
                 else:

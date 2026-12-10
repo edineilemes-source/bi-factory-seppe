@@ -145,9 +145,7 @@ export default function DataWorkspace({area,projectName,projectId}){
           {snapshot.profile.sheets.map(s=><tr key={s.name}><td>{s.name}</td><td>{s.approximate_row_count}</td><td>{s.column_count}</td><td>{s.warnings.length}</td></tr>)}
         </tbody></table>
         {selectedSource?.structural_parent&&<section className="catalogForm">
-          <h3>Fonte normalizada — Ano e Mês {selectedSource.structural_report?.version==="year-month-unpivot-v2"?"· V2":"· V1"}</h3><p>Derivada de uma matriz temporal; original preservado. Não somar as diferentes versões desta fonte.</p>
-          {selectedSource.structural_report?.version==="year-month-unpivot-v1"&&<p>Esta é a versão anterior. Abra a fonte original e confirme a normalização V2 para obter identidade do item, nível de detalhe e revisão do grão.</p>}
-          {selectedSource.structural_report?.version==="year-month-unpivot-v2"&&<p>{selectedSource.structural_report.item_count} itens de origem · {selectedSource.structural_report.group_only_rows} registros em grupos sem detalhe · {selectedSource.structural_report.code_conflict_groups} combinações grupo/código com descritores distintos. Identidade de item não é código oficial.</p>}
+          <h3>Fonte normalizada — Ano e Mês</h3><p>Derivada de uma matriz temporal; original preservado. Não somar a fonte original e esta versão.</p>
           <p>{selectedSource.structural_report?.output_rows} registros · {selectedSource.structural_report?.missing_cells} valores ausentes · {selectedSource.structural_report?.duplicate_descriptor_groups} grupos de descritores repetidos. Grão e significado do valor ainda precisam de confirmação.</p>
           <button onClick={()=>selectSource(selectedSource.structural_parent)}>Abrir fonte original</button>
         </section>}
@@ -161,18 +159,17 @@ export default function DataWorkspace({area,projectName,projectId}){
             <p><b>Matriz Ano/Mês identificada</b> · {currentStructure.first_period} a {currentStructure.last_period} · {currentStructure.period_count} períodos</p>
             <p>{currentStructure.original_rows} linhas originais · {currentStructure.detail_rows} linhas de detalhe · {currentStructure.excluded.length} totais/subtotais reconciliados · {currentStructure.output_rows} registros na versão analítica.</p>
             <p>Campos propostos: {currentStructure.fields.join(" · ")}</p>
-            {currentStructure.item_count!=null&&<p>{currentStructure.item_count} itens distintos · {currentStructure.distinct_grain} combinações Item/Ano/Mês · {currentStructure.duplicate_grain_rows} repetições dessa combinação · {currentStructure.group_only_rows} registros de grupos sem detalhe · {currentStructure.code_conflict_groups} combinações grupo/código com descritores distintos.</p>}
             <p>{currentStructure.numeric_cells} valores numéricos · {currentStructure.missing_cells} posições ausentes (não convertidas em zero) · {currentStructure.duplicate_descriptor_groups} grupos de descritores repetidos.</p>
             <details><summary>Linhas de totalização a excluir da versão analítica</summary>{currentStructure.excluded.map(x=><p key={x.line}>Linha {x.line} — {x.kind==="grand_total_reconciled"?"Total geral":"Subtotal"} reconciliado</p>)}</details>
             <p>{currentStructure.note}</p>
-            <button disabled={busy||selectedDomain?.provisional} onClick={normalize}>{busy?"Processando…":currentStructure.derived_analysis_id?"Abrir versão normalizada V2":"Confirmar e normalizar fonte V2"}</button>
+            <button disabled={busy||selectedDomain?.provisional} onClick={normalize}>{busy?"Processando…":currentStructure.derived_analysis_id?"Abrir versão normalizada":"Confirmar e normalizar fonte"}</button>
             {selectedDomain?.provisional&&<p>Confirme o assunto antes de normalizar.</p>}
           </>}
         </section>}
         {structurePending?<p>Revise a estrutura antes de interpretar os campos mensais como medidas independentes.</p>:<>
         <h3>Campos detectados</h3>
         <div className="table-scroll"><table><thead><tr><th>Campo</th><th>Tipo</th><th>Hipótese</th><th>Confiança</th></tr></thead><tbody>
-          {fields.map(f=><tr key={f.sheet+f.technical_name}><td>{f.original_name}</td><td>{f.detected_type}</td><td>{f.technical_lineage?"Linhagem técnica":f.semantic_role_candidate}</td><td>{f.structural_role?"Estrutural":Math.round(f.semantic_role_confidence*100)+"%"}</td></tr>)}
+          {fields.map(f=><tr key={f.sheet+f.technical_name}><td>{f.original_name}</td><td>{f.detected_type}</td><td>{f.semantic_role_candidate}</td><td>{Math.round(f.semantic_role_confidence*100)}%</td></tr>)}
         </tbody></table></div>
         </>}
         {(!structurePending||selectedDomain?.provisional)&&<IntakeReview key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id} registry={registry} onChanged={refreshRegistry}/>}
@@ -196,9 +193,10 @@ export default function DataWorkspace({area,projectName,projectId}){
           </>:<p>Decisão registrada: {statusLabel(q.status)}</p>}
         </div>)}
         <h3>Pesquisa e documentos normativos</h3>
-        <p>O módulo Conhecimento do projeto disponibiliza biblioteca de PDFs oficiais e consulta de trechos por página. Na Modelagem, as evidências documentais são apresentadas com fonte para revisão antes de criar medidas.</p>
+        <p>O módulo Conhecimento disponibiliza pesquisa em fontes oficiais, biblioteca de PDFs e evidências por página. A Modelagem usa os documentos vinculados ao domínio; a interpretação e a vigência normativa precisam de revisão.</p>
       </>}
       {area==="Modelagem"&&<>
+        {/* BI_KNOWLEDGE_MODEL_CONTEXT */}
         {selectedDomain?.provisional?<p>Confirme o assunto da fonte em Entrada de dados antes da modelagem.</p>:<DomainPipeline key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>}
         <h3>Pipeline de modelagem recuperado</h3>
         <table><thead><tr><th>Etapa</th><th>Estado desta análise</th></tr></thead><tbody>

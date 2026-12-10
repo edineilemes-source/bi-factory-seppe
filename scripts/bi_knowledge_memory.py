@@ -12,7 +12,6 @@ import unicodedata
 
 import bi_factory_projects as projects
 import bi_knowledge_library as library
-import bi_business_semantics as business_semantics
 
 MAX_PER_RUN = 30
 MAX_TERMS = 30
@@ -77,7 +76,6 @@ def memory_status(project_id):
         "without_text": len(empty),
         "indexed_pages": sum(indexed[x["id"]]["stats"].get("pages_with_text", 0)
                              for x in complete),
-        "semantic_catalog": business_semantics.list_catalog(project_id),
         "status": "ready" if complete else "empty",
         "note": ("Memória documental local do projeto. A Modelagem recupera "
                  "trechos dos PDFs com fonte e página; não é treinamento de IA."),
@@ -94,12 +92,6 @@ def index_project(payload):
         raise ValueError("Solicitação de memória documental inválida")
     pid = payload.get("project_id")
     projects.get(pid)
-    if payload.get("learn_semantics") is True:
-        return business_semantics.learn_concepts(payload)
-    if payload.get("approve_concept"):
-        return business_semantics.approve_concept({
-            "project_id":pid, "concept":payload["approve_concept"],
-            "confirmed":payload.get("confirmed")})
     maximum = payload.get("max_files", MAX_PER_RUN)
     if type(maximum) != int or not 1 <= maximum <= MAX_PER_RUN:
         raise ValueError("Limite de PDFs inválido (1 a 30)")
@@ -185,12 +177,9 @@ def resolve_context(payload):
                     break
             if len(matches) >= MAX_EVIDENCE_PER_TERM:
                 break
-        profile=business_semantics.classify_field(term)
         result.append({
             "field": term, "search_terms": variants,
             "matches": matches, "has_context": bool(matches),
-            "semantic_suggestion": profile,
-            "business_concept": business_semantics.get_approved(pid,profile["concept"]),
             "status": ("evidência localizada; interpretação não homologada"
                        if matches else "sem evidência documental suficiente"),
         })
@@ -232,6 +221,106 @@ def _focus_question(question):
 
 
 def ask_question(payload):
+    """Perguntas livres aos PDFs do projeto, somente com evidências rastreáveis.
+
+    Resposta da IA local é opcional e sempre explicitamente identificada.
+    Na ausência de modelo, exibe o trecho real do PDF, sem fingir síntese.
+    """
+    if not isinstance(payload,dict):
+        raise ValueError("Pergunta inválida")
+    pid=payload.get("project_id")
+    projects.get(pid)
+    question=payload.get("question")
+    if not isinstance(question,str) or not 3<=len(question.strip())<=240:
+        raise ValueError("Escreva uma pergunta de 3 a 240 caracteres")
+    question=question.strip()
+    focus=_focus_question(question)
+    suggestion=None
+    # A grafia PAPAG é uma troca comum de letra quando se pretende CAPAG.
+    # A interface informa explicitamente a aproximação feita.
+    if re.search(r"\bpapag\b",focus):
+        focus=re.sub(r"\bpapag\b","capag",focus)
+        suggestion="PAPAG foi interpretado como CAPAG. Confirme se era esse o termo."
+    variants=_queries(focus)
+    # Primeiramente procura o conceito exato e seus sinônimos; evita consultas
+    # genéricas com 'qual', 'é', 'o que' mascarando resultados irrelevantes.
+    concept=variants[0] if variants else focus
+    status=memory_status(pid)
+    if not status["indexed_documents"]:
+        return {"project_id":pid,"question":question,"subject":focus,
+                "answer":None,"answer_type":"not_indexed",
+                "evidence":[],"suggestion":suggestion,
+                "indexed_documents":0,"ai_enabled":False,
+                "message":"Ainda não há PDFs com texto indexado. Use 'Ler PDFs e incorporar conhecimento'.",
+                "review_required":True}
+    collected=[]
+    seen=set()
+    for variant in list(dict.fromkeys([concept,focus]+variants)):
+        if not variant:
+            continue
+        matches=library.query_concepts(pid,variant,limit=8)["matches"]
+        for item in matches:
+            key=(item["document_id"],item["page"],item["excerpt"][:100])
+            if key in seen:
+                continue
+            seen.add(key)
+            collected.append(item)
+            if len(collected)>=5:
+                break
+        if len(collected)>=5:
+            break
+    if not collected:
+        return {"project_id":pid,"question":question,"subject":focus,
+                "answer":None,"answer_type":"not_found","evidence":[],
+                "suggestion":suggestion,
+                "indexed_documents":status["indexed_documents"],"ai_enabled":False,
+                "message":"Não encontrei trechos suficientes sobre este assunto nos PDFs indexados.",
+                "review_required":True}
+    # A biblioteca já implementa interpretação opcional por Ollama local.
+    # O termo focal é usado para impedir que conectivos da pergunta poluam o RAG.
+    # BI_FACTORY_RAG_FULL_QUESTION_V1
+    generated=library.interpret_for_model({"project_id":pid,"question":question,"search_query":concept})
+    ai_text=(generated.get("interpretation") or {}).get("explicacao","")
+    answer_type="ai_local" if generated.get("ai_enabled") and ai_text else "excerpt"
+    return {"project_id":pid,"question":question,"subject":focus,
+            "answer":ai_text if answer_type=="ai_local" else collected[0]["excerpt"],
+            "answer_type":answer_type,"evidence":collected,
+            "suggestion":suggestion,
+            "indexed_documents":status["indexed_documents"],
+            "ai_enabled":answer_type=="ai_local",
+            "message":("Resposta interpretada pela IA local com base nas evidências."
+                       if answer_type=="ai_local" else
+                       "Trecho encontrado no PDF. Sem IA local configurada, não há síntese automática."),
+            "review_required":True}
+
+
+# BI-FACTORY-UNIFICADO-20261201: extensão sem sobrescrever funções locais.
+import bi_business_semantics as _bi_semantics
+_bi_previous_memory_status = memory_status
+_bi_previous_index_project = index_project
+
+def memory_status(project_id):
+    result = _bi_previous_memory_status(project_id)
+    if isinstance(result, dict) and "semantic_catalog" not in result:
+        result = {**result, "semantic_catalog": _bi_semantics.list_catalog(project_id)}
+    return result
+
+def index_project(payload):
+    if isinstance(payload, dict):
+        if payload.get("learn_semantics") is True:
+            return _bi_semantics.learn_concepts(payload)
+        if payload.get("approve_concept"):
+            return _bi_semantics.approve_concept({
+                "project_id": payload.get("project_id"),
+                "concept": payload.get("approve_concept"),
+                "confirmed": payload.get("confirmed"),
+            })
+    return _bi_previous_index_project(payload)
+
+
+# BI_QUICK_DOCUMENTARY_COMPAT_V2
+import bi_business_semantics as business_semantics
+def _bi_quick_documentary_ask(payload):
     """Perguntas livres aos PDFs do projeto, somente com evidências rastreáveis.
 
     Resposta da IA local é opcional e sempre explicitamente identificada.
@@ -314,16 +403,38 @@ def ask_question(payload):
                 "indexed_documents":status["indexed_documents"],"ai_enabled":False,
                 "message":"Consulta documental rápida: trechos literais, sem geração pela IA.",
                 "review_required":True}
-    generated=library.interpret_for_model({"project_id":pid,"question":concept})
-    ai_text=(generated.get("interpretation") or {}).get("explicacao","")
-    answer_type="ai_local" if generated.get("ai_enabled") and ai_text else "excerpt"
-    return {"project_id":pid,"question":question,"subject":focus,"mode":mode,
-            "answer":ai_text if answer_type=="ai_local" else collected[0]["excerpt"],
-            "answer_type":answer_type,"evidence":collected,
-            "suggestion":suggestion,
-            "indexed_documents":status["indexed_documents"],
-            "ai_enabled":answer_type=="ai_local",
-            "message":("Resposta interpretada pela IA local com base nas evidências."
-                       if answer_type=="ai_local" else
-                       "Trecho encontrado no PDF. Sem IA local configurada, não há síntese automática."),
-            "review_required":True}
+    raise ValueError('Modo documental inválido')
+
+_bi_quick_previous_ask = ask_question
+def ask_question(payload):
+    if not isinstance(payload,dict):
+        return _bi_quick_previous_ask(payload)
+    mode=payload.get('mode','interpret')
+    if mode not in ('documentary','interpret'):
+        raise ValueError('Modo de consulta inválido')
+    if mode=='documentary':
+        return _bi_quick_documentary_ask(payload)
+    return _bi_quick_previous_ask(payload)
+
+
+# BI_QUICK_CONTEXT_COMPAT_V4
+import bi_business_semantics as _bi_quick_semantics
+_bi_quick_previous_context = resolve_context
+def resolve_context(payload):
+    original = _bi_quick_previous_context(payload)
+    if not isinstance(original, dict) or not isinstance(original.get("terms"), list):
+        raise ValueError("Formato local do contexto desconhecido")
+    result = dict(original)
+    rows = []
+    for row in original["terms"]:
+        if not isinstance(row,dict) or not isinstance(row.get("field"),str):
+            raise ValueError("Campo do contexto local desconhecido")
+        item = dict(row)
+        if "semantic_suggestion" not in item:
+            item["semantic_suggestion"] = _bi_quick_semantics.classify_field(item["field"])
+        if "business_concept" not in item:
+            item["business_concept"] = _bi_quick_semantics.get_approved(payload["project_id"],item["semantic_suggestion"].get("concept"))
+        rows.append(item)
+    result["terms"] = rows
+    result["review_required"] = True
+    return result

@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from "react";
 import {domainApi} from "./DomainWorkspace.jsx";
 
-const labels={structural_upgrade_required:"Normalização V2 necessária",not_started:"Não iniciado",stale:"Requer nova preparação",prepared:"Dataset preparado",grain_candidate:"Grão candidato",grain_confirmed:"Grão confirmado",dimensional_candidate:"Descoberta dimensional",star_candidate:"Contrato lógico candidato"};
+const labels={not_started:"Não iniciado",stale:"Requer nova preparação",prepared:"Dataset preparado",grain_candidate:"Grão candidato",grain_confirmed:"Grão confirmado",dimensional_candidate:"Descoberta dimensional",star_candidate:"Contrato lógico candidato"};
 export default function DomainPipeline({projectId,analysisId}){
  const [state,setState]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [candidate,setCandidate]=useState(""),[description,setDescription]=useState(""),[grainReviewed,setGrainReviewed]=useState(false),[dimReviewed,setDimReviewed]=useState(false);
@@ -25,14 +25,14 @@ export default function DomainPipeline({projectId,analysisId}){
   <p><b>Etapa:</b> {labels[status]||"Consultando…"}</p>
   {error&&<p role="alert">{error}</p>}
   {state?.message&&<p>{state.message}</p>}
-  <div className="actions"><button disabled={busy||!state||status==="structural_upgrade_required"} onClick={()=>{if(!prepared||window.confirm("Criar nova versão de preparação? As anteriores serão preservadas."))run("prepare")}}>{busy?"Processando…":"Preparar dados completos"}</button><button disabled={busy} onClick={()=>refresh().catch(e=>setError(e.message))}>Atualizar estado</button></div>
+  <div className="actions"><button disabled={busy||!state} onClick={()=>{if(!prepared||window.confirm("Criar nova versão de preparação? As anteriores serão preservadas."))run("prepare")}}>{busy?"Processando…":"Preparar dados completos"}</button><button disabled={busy} onClick={()=>refresh().catch(e=>setError(e.message))}>Atualizar estado</button></div>
   {prepared&&<><p>{prepared.rows} linhas · {prepared.fields} campos · versão {prepared.version} · {prepared.domain_decisions} decisões do domínio · qualidade amostral: {prepared.status} ({prepared.quality_issue_count} ocorrências)</p>
    {blocked?<p role="alert">Quality Gate bloqueado. Não é permitido avançar.</p>:<button disabled={busy||status!=="prepared"} onClick={()=>run("grain")}>Descobrir grão analítico</button>}
   </>}
   {grain&&<><h4>Candidatos a granularidade</h4><p className="hint">{state.grain_warning}</p><p>{grain.grain_classification} · {grain.dataset_row_count} linhas avaliadas · {grain.candidate_count} candidatos</p>
-   <div className="table-scroll"><table><thead><tr><th>Campos</th><th>Unicidade</th><th>Cobertura</th><th>Duplicados</th></tr></thead><tbody>{grain.grain_candidates.map(g=><tr key={g.candidate_id}><td>{g.candidate_fields.map(f=>f.split("::").pop()).join(" + ")}<div className="hint">{g.human_readable_description}</div></td><td>{(100*g.uniqueness_ratio).toFixed(2)}%</td><td>{g.coverage_ratio==null?"—":(100*g.coverage_ratio).toFixed(2)+"%"}</td><td>{g.duplicate_count}</td></tr>)}</tbody></table></div>
+   <div className="table-scroll"><table><thead><tr><th>Campos</th><th>Unicidade</th><th>Cobertura</th><th>Duplicados</th></tr></thead><tbody>{grain.grain_candidates.map(g=><tr key={g.candidate_id}><td>{g.candidate_fields.join(" + ")}</td><td>{(100*g.uniqueness_ratio).toFixed(2)}%</td><td>{g.coverage_ratio==null?"—":(100*g.coverage_ratio).toFixed(2)+"%"}</td><td>{g.duplicate_count}</td></tr>)}</tbody></table></div>
    {status==="grain_candidate"&&<>
-    {eligible.length&&grain.grain_classification!=="MULTI_GRAIN"?<><label>Chave candidata completa e única<select aria-label="Chave candidata" value={candidate} disabled={busy} onChange={e=>{setCandidate(e.target.value);setGrainReviewed(false)}}><option value="">Selecione</option>{eligible.map(g=><option key={g.candidate_id} value={g.candidate_id}>{g.candidate_fields.map(f=>f.split("::").pop()).join(" + ")}</option>)}</select></label>
+    {eligible.length&&grain.grain_classification!=="MULTI_GRAIN"?<><label>Chave candidata completa e única<select aria-label="Chave candidata" value={candidate} disabled={busy} onChange={e=>{setCandidate(e.target.value);setGrainReviewed(false)}}><option value="">Selecione</option>{eligible.map(g=><option key={g.candidate_id} value={g.candidate_id}>{g.candidate_fields.join(" + ")}</option>)}</select></label>
     <label>O que uma linha representa?<input value={description} maxLength={300} onChange={e=>{setDescription(e.target.value);setGrainReviewed(false)}}/></label>
     <label><input type="checkbox" checked={grainReviewed} onChange={e=>setGrainReviewed(e.target.checked)}/> Confirmo a granularidade de negócio, não apenas a unicidade.</label>
     <button disabled={busy||!candidate||!description.trim()||!grainReviewed} onClick={()=>run("confirm-grain",{report_id:grain.grain_discovery_report_id,candidate_id:candidate,description,confirmed:true})}>Confirmar grão</button></>:<p>Não é possível confirmar o grão neste piloto: exige grão único com cobertura e unicidade de 100%.</p>}

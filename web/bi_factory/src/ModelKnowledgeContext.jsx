@@ -78,26 +78,6 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
    </div>
    <p className="hint">{known.length} de {candidates.length} campo(s)
     com evidências recuperadas automaticamente. Clique em um campo para conferir as fontes.</p>
-   {candidates.some(n=>matches[n]?.semantic_suggestion?.role_suggestion!=="indefinido"&&matches[n]?.semantic_suggestion)&&
-    <details>
-     <summary>Hipóteses de modelagem identificadas pelos nomes dos campos (revisão necessária)</summary>
-     <div style={{display:"grid",gap:9,marginTop:10}}>
-      {candidates.filter(n=>matches[n]?.semantic_suggestion?.role_suggestion!=="indefinido"&&matches[n]?.semantic_suggestion)
-       .map(name=>{
-        const card=matches[name].semantic_suggestion;
-        return <div key={name} style={{border:"1px solid #dce5ef",padding:12,borderRadius:8}}>
-         <strong>{name}</strong>
-         <p style={{margin:"5px 0"}}>Papel sugerido: {card.role_suggestion.replaceAll("_"," ")}
-          {" · "}Agregação: {card.aggregation}</p>
-         <p style={{margin:"5px 0"}}>{card.recommendation}</p>
-         {!!card.relationships_to_check?.length&&<p className="hint">
-          Relações a verificar: {card.relationships_to_check.join(" ")}</p>}
-         <small>Hipótese técnica pelo nome do campo; não é definição extraída da norma
-          nem classificação aprovada.</small>
-        </div>;
-       })}
-     </div>
-    </details>}
    {known.length>0&&<details>
     <summary>Contexto automático disponível para {known.length} campo(s)</summary>
     <div style={{display:"grid",gap:8,marginTop:10}}>
@@ -122,24 +102,7 @@ export default function ModelKnowledgeContext({projectId,fields=[]}){
     {busy?"Consultando…":"Consultar conhecimento do projeto"}</button>
   </div>
   {current&&<div style={{display:"grid",gap:8}}>
-   <strong>{selected}: {current.matches?.length||0} evidência(s)
-    {current.business_concept?" · conceito aprovado":""}</strong>
-   {current.business_concept&&
-    <div style={{border:"1px solid #bfd9c7",padding:13,borderRadius:8}}>
-     <strong>Conceito validado no dicionário do projeto · {current.business_concept.title}</strong>
-     <p>{current.business_concept.definition}</p>
-     <p className="hint">Origem: {current.business_concept.evidence?.map(x=>
-      x.title+", página "+x.page).join("; ")}</p>
-     <p className="hint">A aprovação do conceito não determina automaticamente
-      o grão, a cardinalidade nem a fórmula de agregação da sua fonte de dados.</p>
-    </div>}
-   {current.semantic_suggestion?.role_suggestion!=="indefinido"&&current.semantic_suggestion&&
-    <div style={{border:"1px solid #cfdae5",padding:12,borderRadius:8}}>
-     <strong>Hipótese semântica de modelagem — não homologada</strong>
-     <p>{current.semantic_suggestion.role_suggestion.replaceAll("_"," ")}
-      {" · "}{current.semantic_suggestion.aggregation}</p>
-     <p>{current.semantic_suggestion.recommendation}</p>
-    </div>}
+   <strong>{selected}: {current.matches?.length||0} evidência(s)</strong>
    {!!current.matches?.length&&<div className="actions">
     <button disabled={busy} onClick={async()=>{
      setBusy(true);setError("");setInterpretation(null);

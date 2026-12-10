@@ -20,3 +20,23 @@ storage/*.sqlite3-wal
 # Encrypted backup artifacts and conventional key suffix; keys belong outside repo.
 *.sepbackup
 *.seppekey
+
+# Canonical release: operational data and local previews stay outside Git
+/storage/**
+!/storage/**/.gitkeep
+/sqlite_repository/
+/.local-home/
+/.local-logs/
+/.local-test-artifacts/
+**/node_modules/
+**/dist/
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.pdf
+*.xlsx
+*.xlsm
+.env.*
+!.env.example
