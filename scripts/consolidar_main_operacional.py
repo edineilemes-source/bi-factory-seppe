@@ -115,6 +115,54 @@ def safe_read(root,name):
         raise RuntimeError("CAMINHO_LOCAL_NAO_SEGURO: "+name)
     return p.read_bytes()
 
+
+# Verified pre-V2 ancestors: reconcile the three structural modules as a
+# coherent set, rather than replacing the installed code with an old overlay.
+STRUCTURAL_BASES={
+    "scripts/bi_structural_intake.py":"0fe4b69f5533a264bbe5bd832f515ba1cfe776e3",
+    "scripts/bi_knowledge_domains.py":"6b9a5589585d1fac3c3c23738cea2feba7cc2c81",
+    "scripts/bi_domain_pipeline.py":"5d20ec7447a5d065a97023b7554bfd1370a95123",
+}
+STRUCTURAL_MARKERS={
+    "scripts/bi_structural_intake.py":("derived,report=enrich_csv(derived,report)","MODEL_VERSION"),
+    "scripts/bi_knowledge_domains.py":("correct_fields(source,","structural_proposal("),
+    "scripts/bi_domain_pipeline.py":("structural.current(source)","structural.refine_dimensional(","structural.grain("),
+}
+
+def reconcile_structural(name,local,ancestor,remote):
+    # Already current or precisely known previous version.
+    if local==remote:return remote
+    if local==ancestor:return remote
+    with tempfile.TemporaryDirectory(prefix="bi-structural-reconcile-") as d:
+        files=[Path(d)/n for n in ("local","ancestor","remote")]
+        for p,b in zip(files,(local,ancestor,remote)):p.write_bytes(b)
+        proc=subprocess.run(["git","merge-file","-p",*[str(p) for p in files]],
+                            stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+        if proc.returncode!=0:
+            raise RuntimeError("CONFLITO_ESTRUTURAL_REQUER_REVISAO: "+name)
+        return proc.stdout
+
+def reconcile_structural_modules(dest,sha,changed):
+    reconciled=[]
+    for n,base_ref in STRUCTURAL_BASES.items():
+        p=dest/n
+        local=p.read_bytes()
+        remote=git(dest,"show",sha+":"+n)
+        ancestor=git(dest,"show",base_ref+":"+n)
+        # Avoid merging current customizations a second time if the required
+        # V2 hooks already exist; full integration tests remain mandatory.
+        if all(m in local.decode("utf-8") for m in STRUCTURAL_MARKERS[n]):
+            continue
+        merged=reconcile_structural(n,local,ancestor,remote)
+        scan(n,merged)
+        if not all(m in merged.decode("utf-8") for m in STRUCTURAL_MARKERS[n]):
+            raise RuntimeError("ESTRUTURA_V2_NAO_CONCILIADA: "+n)
+        p.write_bytes(merged)
+        if n not in changed:changed.append(n)
+        reconciled.append(n)
+        print("ESTRUTURA_V2_CONCILIADA | "+n,flush=True)
+    return reconciled
+
 def ensure_free(port):
     with socket.socket() as s:
         s.settimeout(1)
@@ -253,6 +301,14 @@ def self_test():
         try:assert_no_lfs(origin,bad)
         except RuntimeError as exc:assert "REQUER_GIT_LFS" in str(exc)
         else:raise AssertionError("LFS guard")
+    old=b"alpha=1\n\nbeta=1\n"
+    local=b"alpha=2\n\nbeta=1\n"
+    remote=b"alpha=1\n\nbeta=2\n"
+    assert reconcile_structural("fixture.py",local,old,remote)==b"alpha=2\n\nbeta=2\n"
+    assert reconcile_structural("fixture.py",old,old,remote)==remote
+    try:reconcile_structural("fixture.py",b"alpha=3\n",b"alpha=1\n",b"alpha=2\n")
+    except RuntimeError as exc:assert "CONFLITO_ESTRUTURAL" in str(exc)
+    else:raise AssertionError("structural conflict guard")
     print("SELF_TEST_CONSOLIDACAO=OK")
 
 def main():
@@ -286,6 +342,7 @@ def main():
         target.write_bytes(raw);changed.append(n)
     for n in sorted(base-local):
         if allowed(n):retained.append(n)
+    structural_reconciled=reconcile_structural_modules(dest,sha,changed)
     # Reject direct operational-root references in the core serving modules;
     # the new app may never point at the old Codespace's storage.
     for n in ("scripts/serve_bi_factory_api.py","scripts/bi_factory_projects.py","scripts/bi_factory_analytics_adapter.py","scripts/bi_factory_catalog.py","scripts/bi_knowledge_library.py","scripts/bi_knowledge_memory.py","scripts/bi_intelligence_application.py","prototypes/editor-visual/server.py","app/components/information_product_registry.py"):
@@ -336,6 +393,7 @@ def main():
     changed.append(".gitignore")
     manifest={"source_commit":sha,"local_runtime_files":sorted(changed),
               "local_new_sources":sorted(new),"remote_runtime_retained":retained,
+              "structural_reconciled":structural_reconciled,
               "archived_obsolete_paths":removed,"source_sha256":{n:hashlib.sha256((dest/n).read_bytes()).hexdigest() for n in changed},"runtime_ports":{"api":8505,"ui":8506,"test_api":8515,"test_ui":8516},
               "data":"not copied; clean test project","ai":"Qwen3 4B; experimental V6/V7; no automatic approval"}
     p=dest/"docs/CONSOLIDACAO_MANIFESTO.json";p.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n");changed.append("docs/CONSOLIDACAO_MANIFESTO.json")
