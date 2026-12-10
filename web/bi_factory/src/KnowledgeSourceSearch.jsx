@@ -61,7 +61,10 @@ export default function KnowledgeSourceSearch({project,onDocumentsChanged}){
  const [libraryVersion,setLibraryVersion]=useState(0);
  useEffect(()=>{if(libraryVersion>0)onDocumentsChanged?.()},[libraryVersion,onDocumentsChanged]);
  const [lastDownload,setLastDownload]=useState(null);
- const [uploadFile,setUploadFile]=useState(null);
+ const [uploadFiles,setUploadFiles]=useState([]);
+ const [uploadInputVersion,setUploadInputVersion]=useState(0);
+ const [indexUploads,setIndexUploads]=useState(true);
+ const [uploadResults,setUploadResults]=useState([]);
  const [uploadTitle,setUploadTitle]=useState("");
  const [uploadSource,setUploadSource]=useState("");
  const [uploadReference,setUploadReference]=useState("");
@@ -70,6 +73,7 @@ export default function KnowledgeSourceSearch({project,onDocumentsChanged}){
  useEffect(()=>{
   setTopic(project?.theme||"");setScope(project?.scope||"Brasil");
   setResult(null);setSelected([]);setLastDownload(null);
+  setUploadFiles([]);setUploadResults([]);setUploadTitle("");setUploadSource("");setUploadReference("");setUploadDescription("");setUploadInputVersion(v=>v+1);
  },[id]);
  useEffect(()=>{
   if(!id)return;
@@ -118,21 +122,51 @@ export default function KnowledgeSourceSearch({project,onDocumentsChanged}){
   }
  });
  const uploadOwn=()=>run(async()=>{
-  if(!uploadFile)throw Error("Selecione o documento.");
-  if(uploadFile.size>12*1024*1024)throw Error("O limite por documento é de 12 MB.");
-  const bytes=new Uint8Array(await uploadFile.arrayBuffer());
-  let raw="";
-  for(let i=0;i<bytes.length;i+=8192)
-   raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  await api(base+"/documents",{
-   project_id:id,filename:uploadFile.name,base64:btoa(raw),
-   title:uploadTitle||uploadFile.name,source:uploadSource,
-   reference:uploadReference,description:uploadDescription
-  });
-  setUploadFile(null);setUploadTitle("");setUploadSource("");
-  setUploadReference("");setUploadDescription("");
-  setLibraryVersion(v=>v+1);
-  setNotice("Arquivo próprio adicionado. Consulte a aba Biblioteca de PDFs.");
+  if(!uploadFiles.length)throw Error("Selecione pelo menos um documento.");
+  if(uploadFiles.length>10)throw Error("Selecione até 10 arquivos por vez.");
+  const results=[],failed=[];
+  setUploadResults([]);
+  for(const file of uploadFiles){
+   let item;
+   try{
+    if(!/\.(pdf|docx|txt)$/i.test(file.name))throw Error("Formato não suportado.");
+    if(!file.size||file.size>12*1024*1024)throw Error("Arquivo vazio ou maior que 12 MB.");
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    let raw="";
+    for(let i=0;i<bytes.length;i+=8192)
+     raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    item=await api(base+"/documents",{
+     project_id:id,filename:file.name,base64:btoa(raw),
+     title:uploadFiles.length===1?(uploadTitle.trim()||file.name):file.name,
+     source:uploadSource,reference:uploadReference,description:uploadDescription
+    });
+   }catch(e){
+    failed.push(file);
+    results.push({name:file.name,ok:false,message:"Não enviado: "+e.message});
+    setUploadResults([...results]);
+    continue;
+   }
+   let message="Recebido. PDF aguardando indexação.";
+   if(!/\.pdf$/i.test(file.name)){
+    message="Recebido para guarda. A indexação de conhecimento atual aceita somente PDF.";
+   }else if(indexUploads){
+    try{
+     const read=await api(base+"/read-documents",{project_id:id,document_ids:[item.id]});
+     const entry=read.read?.[0];
+     message=entry?.stats?.pages_with_text>0
+      ?"PDF indexado: "+entry.stats.pages_with_text+" página(s) com texto"+(entry.stats.truncated?" (leitura parcial).":".")
+      :"PDF recebido, sem texto selecionável. Requer OCR.";
+    }catch(e){
+     message="PDF recebido; indexação pendente: "+e.message;
+    }
+   }
+   results.push({name:file.name,ok:true,message});
+   setUploadResults([...results]);
+  }
+  setUploadFiles(failed);setUploadInputVersion(v=>v+1);
+  if(!failed.length){setUploadTitle("");setUploadSource("");setUploadReference("");setUploadDescription("");}
+  if(results.some(r=>r.ok))setLibraryVersion(v=>v+1);
+  setNotice(results.filter(r=>r.ok).length+" de "+results.length+" arquivo(s) recebido(s). Confira a situação de cada documento abaixo.");
  });
  const addSelected=()=>run(async()=>{
   const saved=await api(base+"/approve",{
@@ -159,6 +193,40 @@ export default function KnowledgeSourceSearch({project,onDocumentsChanged}){
    A pesquisa prioriza leis, portarias e resoluções. Depois, selecione os documentos que deseja incorporar à biblioteca.</p>
   {error&&<p role="alert" style={{color:"#a32a2a"}}>{error}</p>}
   {notice&&<p role="status">{notice}</p>}
+  <section aria-label="Adicionar documentos próprios" style={{border:"1px solid #b8d6e2",borderRadius:10,padding:16,display:"grid",gap:10}}>
+   <h3 style={{margin:0}}>Adicionar documentos próprios</h3>
+   <p className="hint" style={{margin:0}}>Envie arquivos de conhecimento que você já possui, como manuais e normas do RREO, RGF ou CAPAG. Não é necessário pesquisar na internet.</p>
+   <label>Selecionar documentos (até 10 por vez, 12 MB por arquivo)
+    <input key={uploadInputVersion} type="file" multiple accept=".pdf,.docx,.txt" disabled={busy}
+     onChange={e=>{
+      const files=Array.from(e.target.files||[]);
+      setUploadFiles(files);setUploadTitle(files.length===1?files[0].name:"");setUploadResults([]);
+     }}/>
+   </label>
+   {uploadFiles.length>0&&<ul style={{margin:0,paddingLeft:20}}>{uploadFiles.map((file,i)=><li key={i}>{file.name}</li>)}</ul>}
+   <label style={{display:"flex",alignItems:"center",gap:8}}>
+    <input type="checkbox" checked={indexUploads} disabled={busy} onChange={e=>setIndexUploads(e.target.checked)}/>
+    Indexar o texto dos PDFs enviados para consultar e criar conceitos
+   </label>
+   <p className="hint" style={{margin:0}}>PDFs com texto são pesquisáveis após indexação. DOCX e TXT podem ser recebidos para guarda; a leitura de conhecimento desta versão é de PDFs. PDFs digitalizados exigem OCR.</p>
+   <details>
+    <summary>Informações complementares (opcionais)</summary>
+    <div className="catalogForm" style={{display:"grid",gap:9,padding:12}}>
+     {uploadFiles.length===1&&<label>Título<input value={uploadTitle} disabled={busy} onChange={e=>setUploadTitle(e.target.value)}/></label>}
+     <label>Órgão emissor<input value={uploadSource} disabled={busy} onChange={e=>setUploadSource(e.target.value)}/></label>
+     <label>Referência ou assunto (ex.: RREO, RGF)<input value={uploadReference} disabled={busy} onChange={e=>setUploadReference(e.target.value)}/></label>
+     <label>Descrição<textarea value={uploadDescription} disabled={busy} onChange={e=>setUploadDescription(e.target.value)}/></label>
+    </div>
+   </details>
+   <div className="actions">
+    <button type="button" disabled={busy||!uploadFiles.length||uploadFiles.length>10} onClick={uploadOwn}>
+     {busy?"Processando…":"Adicionar documentos ao conhecimento"}
+    </button>
+   </div>
+   {uploadFiles.length>10&&<p role="alert">Selecione no máximo 10 arquivos.</p>}
+   {uploadResults.length>0&&<div role="status">{uploadResults.map((r,i)=><p key={i} style={{margin:"4px 0",color:r.ok?"inherit":"#a32a2a"}}><strong>{r.name}</strong> — {r.message}</p>)}</div>}
+  </section>
+  <h3 style={{margin:"8px 0 0"}}>Pesquisar em fontes oficiais</h3>
   <div className="catalogForm" style={{display:"grid",gap:12}}>
    <label>Tema ou número da norma
     <input value={topic} list="conhecimento-temas" onChange={e=>{
@@ -247,31 +315,6 @@ export default function KnowledgeSourceSearch({project,onDocumentsChanged}){
     {lastDownload.downloaded} novo(s) PDF(s); {lastDownload.restored||0} restaurado(s); {lastDownload.existing} já existente(s).
     Confira os arquivos na aba Biblioteca de PDFs.</p>}
   </>}
-  <details>
-   <summary>Adicionar documento próprio (opcional)</summary>
-   <div className="catalogForm" style={{display:"grid",gap:9,padding:12}}>
-    <label>Arquivo PDF, DOCX ou TXT
-     <input type="file" accept=".pdf,.docx,.txt" disabled={busy}
-      onChange={e=>{
-       const chosen=e.target.files?.[0]||null;
-       setUploadFile(chosen);setUploadTitle(chosen?.name||"");
-      }}/>
-    </label>
-    <label>Título<input value={uploadTitle} disabled={busy}
-     onChange={e=>setUploadTitle(e.target.value)}/></label>
-    <label>Órgão emissor<input value={uploadSource} disabled={busy}
-     onChange={e=>setUploadSource(e.target.value)}/></label>
-    <label>Referência<input value={uploadReference} disabled={busy}
-     onChange={e=>setUploadReference(e.target.value)}/></label>
-    <label>Descrição<textarea value={uploadDescription} disabled={busy}
-     onChange={e=>setUploadDescription(e.target.value)}/></label>
-    <div className="actions">
-     <button type="button" disabled={busy||!uploadFile} onClick={uploadOwn}>
-      Adicionar documento ao projeto
-     </button>
-    </div>
-   </div>
-  </details>
   {previous.length>0&&<details>
    <summary>Histórico — {previous.length} assunto(s) pesquisado(s) (opcional)</summary>
    <div style={{display:"grid",gap:6,padding:12}}>
