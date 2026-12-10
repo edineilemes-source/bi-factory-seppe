@@ -78,3 +78,9 @@ jobs:
           done
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefix web/bi_factory
       - run: npm run build --prefix web/bi_factory
+
+      - name: Browser regression — visible knowledge document upload
+        run: |
+          python -m pip install playwright==1.58.0
+          python -m playwright install --with-deps chromium
+          python -m pytest -q tests/e2e/test_knowledge_upload_visible.py
