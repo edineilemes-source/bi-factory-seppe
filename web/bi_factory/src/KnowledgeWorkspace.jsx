@@ -6,8 +6,8 @@ import "./knowledge-workspace.css";
 import {KnowledgeCompilerPanel} from "./KnowledgeCompilerPanel.jsx";
 
 const AREAS=[
- {id:"buscar",num:"1",heading:"Pesquisar documentos",
-  detail:"Localizar leis, portarias, manuais e PDFs em fontes oficiais."},
+ {id:"buscar",num:"1",heading:"Pesquisar e adicionar documentos",
+  detail:"Enviar arquivos próprios ou localizar normas em fontes oficiais."},
  {id:"biblioteca",num:"2",heading:"Biblioteca de PDFs",
   detail:"Abrir, organizar, baixar e indexar os documentos guardados."},
  {id:"perguntar",num:"3",heading:"Conversar com o conhecimento",
@@ -56,7 +56,7 @@ export default function KnowledgeWorkspace({project}){
   <section id={prefix+"-panel-buscar"} role="tabpanel"
    aria-labelledby={prefix+"-tab-buscar"} hidden={active!=="buscar"}
    className="knowledgeWorkPane">
-   <KnowledgeSourceSearch project={project} onDocumentsChanged={refresh}/>
+   <KnowledgeSourceSearch key={project.id} project={project} onDocumentsChanged={refresh}/>
   </section>
   <section id={prefix+"-panel-biblioteca"} role="tabpanel"
    aria-labelledby={prefix+"-tab-biblioteca"} hidden={active!=="biblioteca"}
@@ -66,7 +66,7 @@ export default function KnowledgeWorkspace({project}){
     <p>Aqui ficam os PDFs incorporados ao projeto. Você pode abrir os originais,
      indexar novos textos e consultar a situação da memória documental.</p>
     <button type="button" className="knowledgeQuietButton" onClick={()=>select("buscar")}>
-     Pesquisar mais documentos
+     Pesquisar ou adicionar documentos
     </button>
    </div>
    <KnowledgeLibraryOverview project={project} revision={revision}
