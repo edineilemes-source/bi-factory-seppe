@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import time
 from urllib.request import urlopen
+from urllib.parse import unquote
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -33,18 +34,30 @@ def test_visible_upload_and_pdf_indexing():
             try:
                 page=browser.new_page()
                 calls=[]
+                docs=[]
                 def api(route):
                     request=route.request
                     endpoint=request.url.rsplit("/",1)[-1]
-                    data=request.post_data_json if request.method=="POST" else None
+                    binary=request.headers.get("content-type")=="application/octet-stream"
+                    data=json.loads(unquote(request.headers["x-document-metadata"])) if binary else request.post_data_json if request.method=="POST" else None
                     calls.append((endpoint,data))
                     if endpoint=="start":response={"status":"queued"}
                     elif endpoint=="knowledge":response={"items":[]}
+                    elif endpoint=="library":response={"documents":docs}
+                    elif request.method=="DELETE":
+                        next(d for d in docs if d["id"]==endpoint)["deleted_at"]="now"
+                        response={"ok":True}
+                    elif endpoint=="restore":
+                        next(d for d in docs if d["id"]==request.url.split("/")[-2]).pop("deleted_at",None)
+                        response={"ok":True}
+                    elif endpoint=="view":return route.fulfill(status=200,content_type="text/plain",body="synthetic preview")
                     elif endpoint=="documents":
                         assert data["project_id"]=="test-knowledge"
                         if data["filename"]=="rejected.pdf":
                             return route.fulfill(status=400,json={"error":"Arquivo inválido"})
+                        assert binary
                         response={"id":data["filename"],"filename":data["filename"]}
+                        docs.append({**response,"title":data["filename"],"type":"document","file_available":True,"sha256":"test","size_bytes":len(request.post_data_buffer)})
                     elif endpoint=="read-documents":
                         assert data["project_id"]=="test-knowledge"
                         response={"read":[{"stats":{"pages_with_text":2,"truncated":False}}]}
@@ -58,9 +71,13 @@ def test_visible_upload_and_pdf_indexing():
                 with page.expect_file_chooser() as chooser:
                     panel.get_by_role("button",name="Selecionar arquivos do computador").click()
                 chooser.value.set_files([
-                    {"name":"RREO.pdf","mimeType":"application/pdf","buffer":b"%PDF-test"},
+                    {"name":"RREO.pdf","mimeType":"application/pdf","buffer":b"%PDF-test"}])
+                with page.expect_file_chooser() as chooser:
+                    panel.get_by_role("button",name="Selecionar arquivos do computador").click()
+                chooser.value.set_files([
                     {"name":"RGF.pdf","mimeType":"application/pdf","buffer":b"%PDF-test2"},
                     {"name":"rejected.pdf","mimeType":"application/pdf","buffer":b"bad"}])
+                expect(panel.get_by_role("heading",name="Arquivos selecionados (3)")).to_be_visible()
                 panel.get_by_role("button",name="Adicionar documentos ao conhecimento").click()
                 expect(panel.get_by_text("RREO.pdf — Texto indexado: 2 página(s)/segmento(s).",exact=False)).to_be_visible()
                 expect(panel.get_by_text("RGF.pdf — Texto indexado: 2 página(s)/segmento(s).",exact=False)).to_be_visible()
@@ -75,6 +92,21 @@ def test_visible_upload_and_pdf_indexing():
                 panel.get_by_role("button",name="Adicionar documentos ao conhecimento").click()
                 expect(panel.get_by_text("rejected.pdf — Não enviado: Arquivo inválido",exact=False)).to_be_visible()
                 assert [x[1]["filename"] for x in calls if x[0]=="documents"]==["RREO.pdf","RGF.pdf","rejected.pdf","rejected.pdf"]
+                expect(panel.get_by_role("heading",name="Documentos do projeto (2)")).to_be_visible()
+                rows=panel.locator(".knowledgeLibraryRows article")
+                expect(rows).to_have_count(2)
+                rows.filter(has_text="RREO.pdf").get_by_role("button",name="Visualizar").click()
+                preview=panel.get_by_role("region",name="Visualização do documento")
+                expect(preview).to_be_visible()
+                preview.get_by_role("button",name="Excluir documento").click()
+                panel.get_by_role("button",name="Confirmar exclusão").click()
+                expect(rows).to_have_count(1)
+                expect(rows.filter(has_text="RGF.pdf")).to_be_visible()
+                panel.get_by_text("Lixeira (1)",exact=True).click()
+                panel.get_by_role("button",name="Restaurar").click()
+                expect(rows).to_have_count(2)
+                page.reload()
+                expect(page.locator(".knowledgeLibraryRows article")).to_have_count(2)
             finally:browser.close()
     finally:
         if server:
