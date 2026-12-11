@@ -2,20 +2,18 @@ import React,{useCallback,useId,useState} from "react";
 import KnowledgeChat from "./KnowledgeChat.jsx";
 import KnowledgeSourceSearch from "./KnowledgeSourceSearch.jsx";
 import KnowledgeLibraryOverview from "./KnowledgeLibraryOverview.jsx";
+import KnowledgeVisual from "./KnowledgeVisual.jsx";
 import "./knowledge-workspace.css";
 import {KnowledgeCompilerPanel} from "./KnowledgeCompilerPanel.jsx";
 
 const AREAS=[
- {id:"buscar",num:"1",heading:"Pesquisar e adicionar documentos",
-  detail:"Enviar arquivos próprios ou localizar normas em fontes oficiais."},
- {id:"biblioteca",num:"2",heading:"Biblioteca de PDFs",
-  detail:"Abrir, organizar, baixar e indexar os documentos guardados."},
- {id:"perguntar",num:"3",heading:"Conversar com o conhecimento",
-  detail:"Fazer perguntas aos PDFs, com fonte e página. IA quando configurada."},
- {id:"compilar",num:"4",heading:"Aquisição de conhecimento",detail:"Processar documentos, revisar conceitos e construir o dicionário semântico."}
+ {id:"buscar",num:"1",heading:"Entrada de conhecimento",detail:"Enviar documentos, regras, planilhas e imagens do projeto."},
+ {id:"biblioteca",num:"2",heading:"Biblioteca do projeto",detail:"Organizar originais, indexar e interpretar diagramas."},
+ {id:"compilar",num:"3",heading:"Aquisição de conhecimento",detail:"Extrair conceitos, entidades e relações; revisar o dicionário."},
+ {id:"perguntar",num:"4",heading:"Conversar com o conhecimento",detail:"Consultar a memória local, com fontes."}
 ];
 export default function KnowledgeWorkspace({project}){
- const [active,setActive]=useState("perguntar");
+ const [active,setActive]=useState("buscar");
  const [revision,setRevision]=useState(0);
  const prefix=useId().replace(/:/g,"");
  const refresh=useCallback(()=>setRevision(n=>n+1),[]);
@@ -29,8 +27,8 @@ export default function KnowledgeWorkspace({project}){
   <header className="knowledgeWorkspaceIntro">
    <p className="knowledgeKicker">BI FACTORY · CONHECIMENTO</p>
    <h1>Conhecimento do projeto</h1>
-   <p>Uma biblioteca para descobrir documentos oficiais, guardar PDFs e consultar
-    o que eles dizem. Escolha uma das áreas abaixo.</p>
+   <p>Repositório interno de conhecimento. Envie documentos e imagens, organize o acervo,
+    interprete conceitos e use as evidências na modelagem.</p>
   </header>
   <nav className="knowledgeWorkTabs" role="tablist" aria-label="Áreas de conhecimento">
    {AREAS.map(item=><button key={item.id} type="button"
@@ -56,21 +54,22 @@ export default function KnowledgeWorkspace({project}){
   <section id={prefix+"-panel-buscar"} role="tabpanel"
    aria-labelledby={prefix+"-tab-buscar"} hidden={active!=="buscar"}
    className="knowledgeWorkPane">
-   <KnowledgeSourceSearch key={project.id} project={project} onDocumentsChanged={refresh}/>
+   <KnowledgeSourceSearch key={project.id} project={project} onDocumentsChanged={refresh} onGoLibrary={()=>select("biblioteca")} onGoCompiler={()=>select("compilar")}/>
   </section>
   <section id={prefix+"-panel-biblioteca"} role="tabpanel"
    aria-labelledby={prefix+"-tab-biblioteca"} hidden={active!=="biblioteca"}
    className="knowledgeWorkPane">
    <div className="knowledgePaneIntro">
     <h2>Seus documentos armazenados</h2>
-    <p>Aqui ficam os PDFs incorporados ao projeto. Você pode abrir os originais,
+    <p>Aqui ficam os documentos e imagens incorporados ao projeto. Você pode abrir os originais,
      indexar novos textos e consultar a situação da memória documental.</p>
     <button type="button" className="knowledgeQuietButton" onClick={()=>select("buscar")}>
-     Pesquisar ou adicionar documentos
+     Adicionar documentos do computador
     </button>
    </div>
    <KnowledgeLibraryOverview project={project} revision={revision}
     onUpdated={refresh} onGoSearch={()=>select("buscar")}/>
+   {active==="biblioteca"&&<KnowledgeVisual key={project.id} projectId={project.id} revision={revision}/>}
   </section>
   <section id={prefix+"-panel-perguntar"} role="tabpanel"
    aria-labelledby={prefix+"-tab-perguntar"} hidden={active!=="perguntar"}
