@@ -137,9 +137,9 @@ def open_store(path):
     """)
     return db
 
-def compile_chunk(db, doc, page, offset, text, model, extract, engine="existing-index"):
+def compile_chunk(db, doc, page, offset, text, model, extract, engine="existing-index", *, reprocess=False):
     cid = digest(json.dumps([VERSION,doc["id"],doc["sha256"],page,offset,digest(text),model,engine]))
-    if db.execute("SELECT 1 FROM compiled_chunks WHERE id=?",(cid,)).fetchone():
+    if not reprocess and db.execute("SELECT 1 FROM compiled_chunks WHERE id=?",(cid,)).fetchone():
         return "skipped"
     items = validated(extract(text),text)
     with db:
