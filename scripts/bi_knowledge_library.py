@@ -57,7 +57,15 @@ def _records(project_id):
 def _find(project_id,document_id,include_deleted=False):
     path,items=_records(project_id)
     did=_uuid(document_id)
-    doc=next((d for d in items if d.get("id")==did and d.get("type") in ("document","official_reference")),None)
+    candidates=[d for d in items if d.get("type") in ("document","official_reference")]
+    doc=next((d for d in candidates if d.get("id")==document_id),None)
+    if doc is None:
+        matches=[]
+        for d in candidates:
+            try:
+                if _uuid(d.get("id"))==did:matches.append(d)
+            except ValueError:continue
+        if len(matches)==1:doc=matches[0]
     if doc is None or (doc.get("deleted_at") and not include_deleted):
         raise ValueError("Documento não encontrado no acervo do projeto")
     return path,items,doc
@@ -105,36 +113,70 @@ def list_library(project_id):
             "total":sum(1 for d in documents if not d.get("deleted_at")),
             "indexed":sum(1 for d in documents if d.get("read_at") and not d.get("deleted_at"))}
 
+def _file_matches(path,digest):
+    if not path.is_file() or path.is_symlink():return False
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()==digest
+
 def delete_document(project_id,document_id):
-    """Lixeira recuperável; a cópia física é movida só sem outros consumidores."""
+    """Reversible removal; repeat requests are safe, even after a lost response."""
     with _LOCK:
-        path,items,doc=_find(project_id,document_id)
-        original,trash=_files(project_id,doc) if doc.get("type")=="document" else (None,None)
+        path,items,doc=_find(project_id,document_id,True)
+        if doc.get("deleted_at"):
+            return {"ok":True,"document_id":doc["id"],"deleted_at":doc["deleted_at"],"recoverable":True,"already_deleted":True}
+        original=trash=None
+        if doc.get("type")=="document":
+            # Old metadata may lack an original. Remove that record from active
+            # knowledge without attempting to move any unverified path.
+            try:original,trash=_files(project_id,doc)
+            except ValueError:pass
+        moved=False
+        shared=original is not None and any(
+            x is not doc and x.get("type")=="document" and
+            x.get("sha256")==doc.get("sha256") and not x.get("deleted_at")
+            and Path(x.get("filename") or "document.pdf").suffix.lower()==Path(doc.get("filename") or "document.pdf").suffix.lower()
+            for x in items)
+        if original is not None and original.is_file() and not shared:
+            trash.parent.mkdir(parents=True,exist_ok=True)
+            if trash.exists():
+                # Interrupted legacy move / duplicate restoration: keep both
+                # verified copies rather than overwrite or destroy either.
+                if not (_file_matches(original,doc["sha256"]) and _file_matches(trash,doc["sha256"])):
+                    raise ValueError("Conflito de integridade na lixeira; nenhuma cópia foi sobrescrita")
+            else:
+                os.replace(original,trash)
+                moved=True
         doc["deleted_at"]=now()
         doc["status"]="Removido do acervo (recuperável)"
-        # Se mesmo hash é compartilhado por outro documento ativo, não mover.
-        active_shared=any(x is not doc and x.get("sha256")==doc.get("sha256")
-            and not x.get("deleted_at") for x in items)
-        if original is not None and original.is_file() and not active_shared:
-            trash.parent.mkdir(parents=True,exist_ok=True)
-            if trash.exists():raise ValueError("Lixeira já contém esse hash: intervenção necessária")
-            os.replace(original,trash)
-        projects._write(path,items)
-        return {"ok":True,"document_id":doc["id"],"deleted_at":doc["deleted_at"],
-                "recoverable":True}
+        try:projects._write(path,items)
+        except Exception:
+            if moved and not original.exists():os.replace(trash,original)
+            raise
+        return {"ok":True,"document_id":doc["id"],"deleted_at":doc["deleted_at"],"recoverable":True}
 
 def restore_document(project_id,document_id):
     with _LOCK:
         path,items,doc=_find(project_id,document_id,True)
-        if not doc.get("deleted_at"):return {"ok":True,"already_active":True}
-        original,trash=_files(project_id,doc) if doc.get("type")=="document" else (None,None)
+        if not doc.get("deleted_at"):return {"ok":True,"document_id":doc["id"],"already_active":True}
+        original=trash=None
+        if doc.get("type")=="document":
+            try:original,trash=_files(project_id,doc)
+            except ValueError:pass
+        moved=False
         if original is not None and not original.exists():
             if not trash.is_file():raise ValueError("Cópia de recuperação não encontrada")
+            if not _file_matches(trash,doc["sha256"]):raise ValueError("Integridade da cópia de recuperação divergente")
             original.parent.mkdir(parents=True,exist_ok=True)
             os.replace(trash,original)
+            moved=True
+        elif original is not None and not _file_matches(original,doc["sha256"]):
+            raise ValueError("Integridade do original divergente")
         doc.pop("deleted_at",None)
-        doc["status"]="Documento original armazenado — restaurado" if doc.get("type")=="document" else "Referência oficial restaurada"
-        projects._write(path,items)
+        doc["status"]="Documento original armazenado — restaurado" if doc.get("type")=="document" and original is not None else ("Referência oficial restaurada" if doc.get("type")=="official_reference" else "Registro restaurado")
+        try:projects._write(path,items)
+        except Exception:
+            if moved and not trash.exists():os.replace(original,trash)
+            raise
         return {"ok":True,"document_id":doc["id"],"restored":True}
 
 def extract_pdf(raw):
