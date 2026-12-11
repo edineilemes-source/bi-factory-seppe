@@ -129,6 +129,9 @@ class Handler(visual_editor_server.Handler):
     def _projects_dispatch(self, method):
         # BI_COMPILER_INTEGRATED_V1
         # BI_INTELLIGENCE_APPLICATION_V1
+        import bi_knowledge_visual
+        if bi_knowledge_visual.dispatch(self, method):
+            return True
         import bi_intelligence_application
         if bi_intelligence_application.dispatch(self, method):
             return True
@@ -203,11 +206,14 @@ class Handler(visual_editor_server.Handler):
                     if result is None or result.get("project_id") != parts[2]:
                         raise ValueError("Pesquisa não encontrada neste projeto")
                 elif len(parts) == 6 and parts[3] == "documents" and parts[5] in ("download","view"):
-                    data,document=knowledge_library.read_pdf_bytes(parts[2],parts[4])
+                    data,document=knowledge_library.read_document_bytes(parts[2],parts[4])
+                    from bi_knowledge_readers import extension
+                    ext=extension(document)
+                    mime={".pdf":"application/pdf",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".txt":"text/plain",".csv":"text/plain",".json":"application/json",".xml":"text/plain",".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}[ext]
                     self.send_response(200)
-                    self.send_header("Content-Type","application/pdf")
-                    disposition="inline" if parts[5]=="view" else "attachment"
-                    self.send_header("Content-Disposition",disposition+'; filename="documento-oficial.pdf"')
+                    self.send_header("Content-Type",mime)
+                    disposition="inline" if parts[5]=="view" and ext in (".pdf",".png",".jpg",".jpeg",".webp",".txt") else "attachment"
+                    self.send_header("Content-Disposition",disposition+'; filename="documento'+ext+'"')
                     self.send_header("X-Content-Type-Options","nosniff")
                     self.send_header("Content-Security-Policy","default-src 'none'; sandbox")
                     self.send_header("Cache-Control","private, no-store")
