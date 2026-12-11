@@ -76,7 +76,27 @@ def extract(raw,doc):
     ext=extension(doc)
     if ext==".pdf":
         from bi_knowledge_library import extract_pdf
-        return extract_pdf(raw)
+        pages,stats=extract_pdf(raw)
+        # Rasterize only a bounded number of missing pages, locally, if the
+        # OCR utilities are present. Preserve actual page numbers and text.
+        if shutil.which("pdftoppm") and shutil.which("tesseract"):
+            existing={p["page"] for p in pages}
+            missing=[n for n in range(1,stats["pages_processed"]+1) if n not in existing]
+            failures=0
+            if missing:
+                with tempfile.TemporaryDirectory(prefix="bi-pdf-ocr-") as folder:
+                    source=Path(folder)/"original.pdf";source.write_bytes(raw)
+                    for n in missing[:6]:
+                        target=Path(folder)/"page"
+                        try:
+                            subprocess.run(["pdftoppm","-f",str(n),"-l",str(n),"-r","150","-png","-singlefile",str(source),str(target)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=20,check=True)
+                            text=ocr(target.with_suffix(".png").read_bytes(),".png").strip()
+                            if text:pages.append({"page":n,"text":text[:MAX_TEXT]})
+                        except (ValueError,OSError,subprocess.SubprocessError):failures+=1
+                    pages.sort(key=lambda p:p["page"])
+                stats={**stats,"pages_with_text":len(pages),"truncated":stats["truncated"] or len(missing)>6 or failures>0,
+                       "engine":"PDF + OCR local nas páginas sem texto","ocr_attempted":min(6,len(missing)),"ocr_failed":failures}
+        return pages,stats
     if ext in IMAGES:return segments(ocr(raw,ext),"OCR local (transcrição sujeita a revisão)")
     if ext==".docx":
         with checked_zip(raw) as z:
