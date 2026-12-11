@@ -119,3 +119,79 @@ def test_visible_upload_and_pdf_indexing():
             try:server.wait(timeout=10)
             except subprocess.TimeoutExpired:server.kill()
         html.unlink(missing_ok=True);entry.unlink(missing_ok=True)
+
+
+def test_delete_through_real_vite_and_api():
+    """Real browser, Vite proxy, HTTP handler and isolated disk; no API stubs."""
+    import sys
+    import tempfile
+    import threading
+    from http.server import ThreadingHTTPServer
+    from unittest.mock import patch
+    sys.path.insert(0,str(ROOT/"scripts"))
+    import bi_factory_projects as projects
+    from serve_bi_factory_api import Handler
+    html=WEB/"knowledge-delete-real-test.html"
+    entry=WEB/"knowledge-delete-real-test.jsx"
+    assert not html.exists() and not entry.exists()
+    server=None
+    with tempfile.TemporaryDirectory(prefix="knowledge-delete-") as tmp:
+        with patch.object(projects,"DIR",Path(tmp)),patch.object(projects,"REGISTRY",Path(tmp)/"projects.json"):
+            project=projects.create({"name":"Acervo teste","theme":"Fiscal"})
+            import base64
+            from bi_knowledge_library import read_selected
+            first=projects.upload({"project_id":project["id"],"filename":"Excluir.txt","base64":base64.b64encode(b"RREO regra de teste").decode()})
+            second=projects.upload({"project_id":project["id"],"filename":"Preservar.txt","base64":base64.b64encode(b"RGF regra separada").decode()})
+            read_selected({"project_id":project["id"],"document_ids":[first["id"],second["id"]]})
+            api=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+            worker=threading.Thread(target=api.serve_forever,daemon=True);worker.start()
+            try:
+                html.write_text('<!doctype html><div id="root"></div><script type="module" src="/knowledge-delete-real-test.jsx"></script>')
+                entry.write_text('import React from "react"; import {createRoot} from "react-dom/client"; import KnowledgeLibraryOverview from "./src/KnowledgeLibraryOverview.jsx"; import "./src/knowledge-workspace.css"; createRoot(document.getElementById("root")).render(<KnowledgeLibraryOverview compact project={'+json.dumps(project)+'}/>);')
+                env={**os.environ,"BI_FACTORY_API_PORT":str(api.server_port),"BI_FACTORY_UI_PORT":"8510"}
+                server=subprocess.Popen([str(WEB/"node_modules/.bin/vite"),"--host","127.0.0.1","--port","8510","--strictPort"],cwd=WEB,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                url="http://127.0.0.1:8510/knowledge-delete-real-test.html"
+                for _ in range(80):
+                    assert server.poll() is None
+                    try:
+                        with urlopen(url,timeout=1):break
+                    except OSError:time.sleep(.25)
+                else:raise AssertionError("Vite indisponível")
+                with sync_playwright() as p:
+                    browser=p.chromium.launch(headless=True)
+                    try:
+                        page=browser.new_page(viewport={"width":1000,"height":500})
+                        page.goto(url)
+                        rows=page.locator(".knowledgeLibraryRows article")
+                        expect(rows).to_have_count(2)
+                        rows.filter(has_text="Excluir.txt").get_by_role("button",name="Excluir",exact=True).click()
+                        dialog=page.get_by_role("dialog",name="Confirmar exclusão")
+                        expect(dialog).to_be_visible()
+                        expect(dialog).to_be_in_viewport()
+                        dialog.get_by_role("button",name="Cancelar").click()
+                        expect(rows).to_have_count(2)
+                        rows.filter(has_text="Excluir.txt").get_by_role("button",name="Visualizar").click()
+                        page.get_by_role("button",name="Excluir documento",exact=True).click()
+                        expect(dialog).to_be_visible()
+                        with page.expect_response(lambda r:r.url.endswith("/delete") and r.request.method=="POST") as response:
+                            dialog.get_by_role("button",name="Confirmar exclusão").click()
+                        assert response.value.ok
+                        expect(rows).to_have_count(1)
+                        expect(rows.filter(has_text="Preservar.txt")).to_be_visible()
+                        page.reload()
+                        expect(rows).to_have_count(1)
+                        with urlopen("http://127.0.0.1:8510/api/projects/"+project["id"]+"/knowledge-memory") as r:
+                            assert json.load(r)["indexed_documents"]==1
+                        page.get_by_text("Lixeira (1)",exact=True).click()
+                        page.get_by_role("button",name="Restaurar").click()
+                        expect(rows).to_have_count(2)
+                        page.reload()
+                        expect(rows).to_have_count(2)
+                    finally:browser.close()
+            finally:
+                if server:
+                    server.terminate()
+                    try:server.wait(timeout=10)
+                    except subprocess.TimeoutExpired:server.kill()
+                api.shutdown();api.server_close();worker.join(timeout=5)
+                html.unlink(missing_ok=True);entry.unlink(missing_ok=True)
