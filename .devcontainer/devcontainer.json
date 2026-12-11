@@ -4,8 +4,8 @@
   "forwardPorts": [
     8505,
     8506,
-    8515,
-    8516
+    8509,
+    8510
   ],
   "portsAttributes": {
     "8505": {
@@ -16,11 +16,11 @@
       "label": "BI Factory principal",
       "onAutoForward": "notify"
     },
-    "8515": {
+    "8509": {
       "label": "API homologação",
       "onAutoForward": "silent"
     },
-    "8516": {
+    "8510": {
       "label": "BI Factory consolidado",
       "onAutoForward": "notify"
     }

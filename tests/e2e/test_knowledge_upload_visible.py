@@ -21,8 +21,8 @@ def test_visible_upload_and_pdf_indexing():
     entry.write_text('import React from "react"; import {createRoot} from "react-dom/client"; import KnowledgeSourceSearch from "./src/KnowledgeSourceSearch.jsx"; createRoot(document.getElementById("root")).render(<KnowledgeSourceSearch project={{id:"test-knowledge",theme:"RREO",scope:"Brasil"}}/>);')
     server=None
     try:
-        server=subprocess.Popen([str(WEB/"node_modules/.bin/vite"),"--host","127.0.0.1","--port","8516","--strictPort"],cwd=WEB,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
-        url="http://127.0.0.1:8516/knowledge-upload-test.html"
+        server=subprocess.Popen([str(WEB/"node_modules/.bin/vite"),"--host","127.0.0.1","--port","8510","--strictPort"],cwd=WEB,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+        url="http://127.0.0.1:8510/knowledge-upload-test.html"
         for _ in range(80):
             assert server.poll() is None
             try:

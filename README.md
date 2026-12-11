@@ -35,7 +35,7 @@ Instale o Ollama pela distribuição oficial do seu sistema e, com o serviço lo
 bash scripts/start_bi_factory.sh
 ```
 
-Abra a interface na porta **8506** (API 8505). Para uma segunda instalação em uma pasta separada, utilize `BI_FACTORY_API_PORT=8515 BI_FACTORY_UI_PORT=8516 bash scripts/start_bi_factory.sh`. A segunda instalação não deve compartilhar o diretório de dados com a primeira.
+Abra a interface na porta **8506** (API 8505). Para uma segunda instalação em uma pasta separada, utilize `BI_FACTORY_API_PORT=8509 BI_FACTORY_UI_PORT=8510 bash scripts/start_bi_factory.sh`. A segunda instalação não deve compartilhar o diretório de dados com a primeira. As portas 8512–8516 pertencem a outro projeto neste Codespaces. O atualizador de homologação `scripts/update_preview_8516.py` mantém o nome histórico por compatibilidade, mas usa exclusivamente 8509/8510.
 
 ## Conhecimento interno
 
