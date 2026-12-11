@@ -23,8 +23,8 @@ ROOT=Path("/workspaces/bi-factory-seppe")
 REF="refs/bi-consolidation/source"
 MAIN_EXPECTED="8fc93d9e41213605feeb63b9e1736bb21ffcc72b"
 BRANCH="feat/consolidacao-main-20261208"
-API_PORT=8515
-UI_PORT=8516
+API_PORT=8509
+UI_PORT=8510
 MAX_FILE=4_000_000
 # Exact runtime paths / families, no arbitrary files or operational records.
 SPECIAL={"requirements.txt","requirements-knowledge.txt","requirements-backup.txt",
@@ -257,7 +257,7 @@ def launch(root,env,python):
         pid=projects[0]["id"]
         for p in ("/knowledge-memory","/library","/domains/list","/intelligence-local"):
             wait_http(UI_PORT,"/api/projects/"+pid+p,ui)
-        print("PORTAS_VERIFICADAS | API=8515 | UI=8516 | BASE_ISOLADA",flush=True)
+        print("PORTAS_VERIFICADAS | API=8509 | UI=8510 | BASE_ISOLADA",flush=True)
         return api,ui
     except BaseException:
         for p in (ui,api):
@@ -394,7 +394,7 @@ def main():
     manifest={"source_commit":sha,"local_runtime_files":sorted(changed),
               "local_new_sources":sorted(new),"remote_runtime_retained":retained,
               "structural_reconciled":structural_reconciled,
-              "archived_obsolete_paths":removed,"source_sha256":{n:hashlib.sha256((dest/n).read_bytes()).hexdigest() for n in changed},"runtime_ports":{"api":8505,"ui":8506,"test_api":8515,"test_ui":8516},
+              "archived_obsolete_paths":removed,"source_sha256":{n:hashlib.sha256((dest/n).read_bytes()).hexdigest() for n in changed},"runtime_ports":{"api":8505,"ui":8506,"test_api":8509,"test_ui":8510},
               "data":"not copied; clean test project","ai":"Qwen3 4B; experimental V6/V7; no automatic approval"}
     p=dest/"docs/CONSOLIDACAO_MANIFESTO.json";p.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n");changed.append("docs/CONSOLIDACAO_MANIFESTO.json")
     env=private_env(dest);(dest/".local-home").mkdir(exist_ok=True)
@@ -422,7 +422,7 @@ def main():
     # synthetic-only UI or a proxy to the old API.
     api,ui=launch(dest,env,python)
     try:
-        note="\n\n### Consolidação da versão principal\n- Código operacional local capturado sobre commit "+sha+"; regressão offline e build aprovados; API/UI isoladas 8515/8516 verificadas por HTTP. Sem dados de produção ou credenciais no Git. Inteligência experimental, validação semântica e de navegador ainda necessárias. Manifesto: docs/CONSOLIDACAO_MANIFESTO.json.\n"
+        note="\n\n### Consolidação da versão principal\n- Código operacional local capturado sobre commit "+sha+"; regressão offline e build aprovados; API/UI isoladas 8509/8510 verificadas por HTTP. Sem dados de produção ou credenciais no Git. Inteligência experimental, validação semântica e de navegador ainda necessárias. Manifesto: docs/CONSOLIDACAO_MANIFESTO.json.\n"
         for n in ("docs/ESTADO_ATUAL.md","docs/DIARIO_TECNICO.md"):
             with (dest/n).open("a",encoding="utf-8") as f:f.write(note)
         run(dest,["git","add","--","docs/ESTADO_ATUAL.md","docs/DIARIO_TECNICO.md"])
@@ -438,7 +438,7 @@ def main():
         actual=git(ROOT,"ls-remote","origin","refs/heads/main").decode().split()[0]
         if actual!=commit:raise RuntimeError("MAIN_NAO_CONFIRMADA")
         print("MAIN_CONSOLIDADA="+commit,flush=True)
-        print("HOMOLOGACAO_READY | PORTA=8516 | API=8515 | DADOS_ISOLADOS | ORIGINAL_8506_PRESERVADA",flush=True)
+        print("HOMOLOGACAO_READY | PORTA=8510 | API=8509 | DADOS_ISOLADOS | ORIGINAL_8506_PRESERVADA",flush=True)
     except BaseException:
         # Keep candidate files and logs for diagnosis; do not stop original.
         print("CANDIDATO_LOCAL_PRESERVADO="+str(dest),flush=True)
