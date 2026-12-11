@@ -1,0 +1,73 @@
+"""Regression of local repository, literal text extraction and reviewed visual proposals."""
+import base64
+import io
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
+import bi_factory_projects as projects
+import bi_knowledge_library as library
+import bi_knowledge_memory as memory
+import bi_knowledge_visual as visual
+import bi_knowledge_readers as readers
+from PIL import Image,ImageDraw,ImageFont
+
+class TestLocalKnowledge(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.orig=projects.DIR,projects.REGISTRY
+        projects.DIR=Path(self.tmp.name)
+        projects.REGISTRY=projects.DIR/"projects.json"
+        self.pid=projects.create({"name":"Local","theme":"RREO"})["id"]
+        self.other=projects.create({"name":"Outro","theme":"Outro"})["id"]
+    def tearDown(self):
+        projects.DIR,projects.REGISTRY=self.orig
+        self.tmp.cleanup()
+    def upload(self,name,raw):
+        return projects.upload({"project_id":self.pid,"filename":name,"base64":base64.b64encode(raw).decode(),"document_kind":"manual"})
+    def png(self):
+        img=Image.new("RGB",(1200,300),"white")
+        draw=ImageDraw.Draw(img)
+        font=ImageFont.truetype("DejaVuSans.ttf",64)
+        draw.text((60,60),"RREO Relatorio Fiscal",font=font,fill="black")
+        b=io.BytesIO();img.save(b,format="PNG");return b.getvalue()
+    def test_formats_and_memory_scope(self):
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w") as z:z.writestr("word/document.xml",'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>RREO execução orçamentária</w:t></w:r></w:p></w:body></w:document>')
+        fixtures=[("manual.txt",b"RREO e RGF"),("regra.docx",b.getvalue()),("regra.csv",b"campo,regra\nRREO,RGF"),("regra.json",b'{"relatorio":"RREO"}'),("regra.xml",b"<regra>RREO</regra>")]
+        ids=[]
+        for name,raw in fixtures:
+            doc=self.upload(name,raw);ids.append(doc["id"])
+            self.assertEqual(library.read_document_bytes(self.pid,doc["id"])[0],raw)
+            self.assertEqual(library.read_selected({"project_id":self.pid,"document_ids":[doc["id"]]})["read"][0]["status"],"Indexado")
+        self.assertEqual(memory.memory_status(self.pid)["indexed_documents"],len(fixtures))
+        self.assertTrue(library.query_concepts(self.pid,"RREO")["matches"])
+        self.assertFalse(library.query_concepts(self.other,"RREO")["matches"])
+        library.delete_document(self.pid,ids[0])
+        self.assertEqual(memory.memory_status(self.pid)["indexed_documents"],len(fixtures)-1)
+        library.restore_document(self.pid,ids[0])
+        self.assertEqual(memory.memory_status(self.pid)["indexed_documents"],len(fixtures))
+        with self.assertRaises(ValueError):self.upload("bad.xml",b'<!DOCTYPE a [<!ENTITY bad SYSTEM "file:///etc/passwd">]><a>&bad;</a>')
+    def test_visual_review_and_original_revocation(self):
+        doc=self.upload("modelo.png",self.png())
+        graph={"kind":"der","nodes":[{"id":"a","label":"Cliente","type":"entidade","details":""},{"id":"b","label":"Pedido","type":"entidade","details":""}],"edges":[{"from":"a","to":"b","label":"possui","cardinality":"unknown"}],"uncertainties":["cardinalidade não legível"]}
+        row=visual.analyze(self.pid,{"document_id":doc["id"]},lambda raw,ext:(graph,{"name":"fixture","digest":"synthetic"}))
+        self.assertEqual(row["status"],"candidate")
+        self.assertFalse(visual.approved_for(self.pid,{doc["id"]}))
+        with self.assertRaises(ValueError):visual.review(self.other,{"id":row["id"],"decision":"approved","confirmed":True})
+        visual.review(self.pid,{"id":row["id"],"decision":"approved","confirmed":True})
+        self.assertEqual(len(visual.approved_for(self.pid,{doc["id"]})),1)
+        self.assertFalse(visual.approved_for(self.pid,set()))
+        library.delete_document(self.pid,doc["id"])
+        self.assertFalse(visual.approved_for(self.pid,{doc["id"]}))
+        with self.assertRaises(ValueError):visual.validate({**graph,"edges":[{"from":"a","to":"missing","label":"","cardinality":""}]})
+    @unittest.skipUnless(shutil.which("tesseract"),"OCR local não instalado")
+    def test_real_ocr(self):
+        doc=self.upload("relatorio.png",self.png())
+        row=library.read_selected({"project_id":self.pid,"document_ids":[doc["id"]]})["read"][0]
+        self.assertGreater(row["stats"]["pages_with_text"],0)
+        self.assertTrue(library.query_concepts(self.pid,"RREO")["matches"])
