@@ -6,7 +6,7 @@ Aplicação integrada para construir produtos de informação, desde o conhecime
 
 | Área | Implementação |
 |---|---|
-| Projetos e conhecimento | `web/bi_factory`, `scripts/bi_factory_projects.py`, pesquisa oficial, biblioteca, memória e compiladores `bi_knowledge_*` |
+| Projetos e conhecimento | `web/bi_factory`, `scripts/bi_factory_projects.py`, repositório interno de documentos e imagens, biblioteca, memória e compiladores `bi_knowledge_*` |
 | Inteligência local | Ollama Qwen3 4B, diálogo e memória persistente, V6/V7 para propostas de entidades, atributos, medidas e vínculos |
 | Entrada de dados | `core/ingestion`, `core/profiling`, `bi_data_intake`, `bi_structural_intake` |
 | Modelagem | `core/semantic`, `core/grain`, `core/dimensional`, `core/star`, `core/ddl`, `core/etl`, `bi_structural_model`, `bi_domain_*`, executor tabular determinístico |
@@ -36,6 +36,18 @@ bash scripts/start_bi_factory.sh
 ```
 
 Abra a interface na porta **8506** (API 8505). Para uma segunda instalação em uma pasta separada, utilize `BI_FACTORY_API_PORT=8515 BI_FACTORY_UI_PORT=8516 bash scripts/start_bi_factory.sh`. A segunda instalação não deve compartilhar o diretório de dados com a primeira.
+
+## Conhecimento interno
+
+A área Conhecimento começa com seleção de arquivos próprios: PDF, DOCX, TXT, CSV, JSON, XML, XLSX, PNG, JPEG e WEBP (10 arquivos por lote, 12 MB por arquivo). Guarde legislação, regras, documentação e diagramas. As planilhas extensas seguem pela Entrada de dados. A aquisição rápida usa o índice textual; selecione interpretação local para aprofundar com IA. Vincule as fontes ao domínio antes da modelagem.
+
+OCR local e interpretação visual são opcionais e distintos. Em Debian bookworm ou Ubuntu, prepare os recursos com:
+
+```bash
+bash scripts/prepare_local_vision.sh --vision
+```
+
+O Tesseract usa português/inglês; o Poppler renderiza até seis páginas de PDF sem texto por leitura. O modelo visual `qwen2.5vl:3b` (Apache-2.0, cerca de 3,2 GB) é baixado explicitamente e usado via Ollama local. Na Biblioteca, selecione a imagem, interprete e revise a proposta. As interpretações visuais revisadas aparecem separadamente na modelagem do domínio vinculado. Não são relações ou cardinalidades comprovadas automaticamente. A validação da inferência real depende de hardware e do modelo local instalado.
 
 ## Dados, segurança e transporte
 
