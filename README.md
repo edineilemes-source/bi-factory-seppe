@@ -39,7 +39,7 @@ Abra a interface na porta **8506** (API 8505). Para uma segunda instalação em 
 
 ## Conhecimento interno
 
-A área Conhecimento começa com seleção de arquivos próprios: PDF, DOCX, TXT, CSV, JSON, XML, XLSX, PNG, JPEG e WEBP (10 arquivos por lote, 12 MB por arquivo). Guarde legislação, regras, documentação e diagramas. As planilhas extensas seguem pela Entrada de dados. A aquisição rápida usa o índice textual; selecione interpretação local para aprofundar com IA. Vincule as fontes ao domínio antes da modelagem.
+A área Conhecimento começa com seleção de arquivos próprios: PDF, DOCX, TXT, CSV, JSON, XML, XLSX, PNG, JPEG e WEBP (10 arquivos por lote, 100 MiB por arquivo via envio binário; validações específicas de formato e limites de leitura continuam aplicáveis). Guarde legislação, regras, documentação e diagramas. As planilhas extensas seguem pela Entrada de dados. A aquisição rápida usa o índice textual; selecione interpretação local para aprofundar com IA. Vincule as fontes ao domínio antes da modelagem.
 
 OCR local e interpretação visual são opcionais e distintos. Em Debian bookworm ou Ubuntu, prepare os recursos com:
 
