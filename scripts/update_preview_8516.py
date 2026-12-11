@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update the existing independent 8516 installation from canonical main."""
+"""Update the existing independent BI Factory preview (legacy script filename) from canonical main."""
 import json
 import os
 from pathlib import Path
@@ -13,7 +13,9 @@ from urllib.request import build_opener,ProxyHandler
 
 ROOT=Path("/workspaces/bi-factory-seppe")
 BASE="454cf0ce8899fc0108658351e7918fca623af845"
-PORTS=(8515,8516)
+API_PORT=8509
+UI_PORT=8510
+PORTS=(API_PORT,UI_PORT)
 
 def git(root,*args):
     return subprocess.check_output(["git",*args],cwd=root,text=True).strip()
@@ -42,8 +44,8 @@ def check_process(root,pid,port):
     except FileNotFoundError:return False
     if cwd not in (root,root/"web/bi_factory"):raise RuntimeError("Processo de outra instalação na porta "+str(port))
     if str(port).encode() not in cmd:raise RuntimeError("Processo sem porta explícita "+str(port))
-    if port==8515 and not any(b"serve_bi_factory_api.py" in c for c in cmd):raise RuntimeError("API não reconhecida")
-    if port==8516 and not any(b"vite" in c for c in cmd):raise RuntimeError("UI não reconhecida")
+    if port==API_PORT and not any(b"serve_bi_factory_api.py" in c for c in cmd):raise RuntimeError("API não reconhecida")
+    if port==UI_PORT and not any(b"vite" in c for c in cmd):raise RuntimeError("UI não reconhecida")
     return True
 def stop_preview(root):
     found=[(p,pid) for p in PORTS for pid in owners(p)]
@@ -57,23 +59,23 @@ def stop_preview(root):
         time.sleep(.25)
     raise RuntimeError("Serviço não encerrou normalmente; não forçar encerramento.")
 def start(root):
-    env=dict(os.environ,BI_FACTORY_API_PORT="8515",BI_FACTORY_UI_PORT="8516",BI_FACTORY_PYTHON=str(root/".venv/bin/python"),BI_KNOWLEDGE_OLLAMA_MODEL="qwen3:4b")
+    env=dict(os.environ,BI_FACTORY_API_PORT=str(API_PORT),BI_FACTORY_UI_PORT=str(UI_PORT),BI_FACTORY_PYTHON=str(root/".venv/bin/python"),BI_KNOWLEDGE_OLLAMA_MODEL="qwen3:4b")
     logs=root/".local-logs";logs.mkdir(exist_ok=True)
-    with (logs/"start-8516.log").open("ab") as f:
+    with (logs/"start-8510.log").open("ab") as f:
         proc=subprocess.Popen(["bash","scripts/start_bi_factory.sh"],cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
     opener=build_opener(ProxyHandler({}))
     for _ in range(60):
         if proc.poll() is not None:break
         try:
-            with opener.open("http://127.0.0.1:8516/api/projects",timeout=2) as r:
+            with opener.open(f"http://127.0.0.1:{UI_PORT}/api/projects",timeout=2) as r:
                 pid=json.load(r)["projects"][0]["id"]
-            with opener.open("http://127.0.0.1:8516/api/projects/"+pid+"/visual-knowledge/list",timeout=2) as r:
+            with opener.open(f"http://127.0.0.1:{UI_PORT}/api/projects/"+pid+"/visual-knowledge/list",timeout=2) as r:
                 assert json.load(r)["model"]=="qwen2.5vl:3b"
-            print("HOMOLOGACAO_8516_ATIVA | MAIN="+git(root,"rev-parse","HEAD"),flush=True)
+            print(f"HOMOLOGACAO_{UI_PORT}_ATIVA | API={API_PORT} | MAIN="+git(root,"rev-parse","HEAD"),flush=True)
             if git(root,"status","--porcelain","--untracked-files=no"):print("AVISO: checkout contém alterações locais preservadas; não é uma cópia de código integralmente limpa.",flush=True)
             return
         except (OSError,ValueError,KeyError,AssertionError):time.sleep(1)
-    raise RuntimeError("Falha na inicialização; consulte "+str(logs/"start-8516.log"))
+    raise RuntimeError("Falha na inicialização; consulte "+str(logs/"start-8510.log"))
 def names(root,*args):
     raw=subprocess.check_output(["git",*args,"-z"],cwd=root)
     return {os.fsdecode(x) for x in raw.split(b"\0") if x}
