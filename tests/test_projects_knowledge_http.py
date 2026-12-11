@@ -130,5 +130,37 @@ class ProjectsApiTests(unittest.TestCase):
         self.assertEqual(cm.exception.code,413)
 
 
+    def test_confirmed_delete_real_persistence_and_retry(self):
+        _,a=self.call("/api/projects",{"name":"Acervo exclusão","theme":"Fiscal"})
+        _,b=self.call("/api/projects",{"name":"Outro acervo","theme":"Fiscal"})
+        base="/api/projects/"+a["id"]
+        def upload(name,content):
+            return self.call(base+"/documents",{"project_id":a["id"],"filename":name,"base64":base64.b64encode(content).decode()})[1]
+        first=upload("Excluir.txt",b"RREO Regra de teste")
+        second=upload("Preservar.txt",b"RGF Regra independente")
+        self.call(base+"/read-documents",{"project_id":a["id"],"document_ids":[first["id"],second["id"]]})
+        endpoint=base+"/documents/"+first["id"]+"/delete"
+        for payload in ({"project_id":a["id"]},{"project_id":b["id"],"confirmed":True}):
+            with self.assertRaises(HTTPError):self.call(endpoint,payload)
+        with self.assertRaises(HTTPError):
+            self.call("/api/projects/"+b["id"]+"/documents/"+first["id"]+"/delete",{"project_id":b["id"],"confirmed":True})
+        for _ in range(2):
+            _,result=self.call(endpoint,{"project_id":a["id"],"confirmed":True})
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["document_id"],first["id"])
+        _,lib=self.call(base+"/library")
+        self.assertEqual(lib["total"],1)
+        self.assertEqual([d["id"] for d in lib["documents"] if not d.get("deleted_at")],[second["id"]])
+        _,memory=self.call(base+"/knowledge-memory")
+        self.assertEqual(memory["indexed_documents"],1)
+        _,domains=self.call(base+"/domains/list")
+        self.assertEqual([d["id"] for d in domains["documents"]],[second["id"]])
+        self.assertFalse((projects.DIR/a["id"]/"originals"/(first["sha256"]+".txt")).exists())
+        self.assertTrue((projects.DIR/a["id"]/"trash"/(first["sha256"]+".txt")).is_file())
+        self.call(base+"/documents/"+first["id"]+"/restore",{"project_id":a["id"]})
+        _,lib=self.call(base+"/library")
+        self.assertEqual(lib["total"],2)
+
+
 if __name__=="__main__":
     unittest.main()
