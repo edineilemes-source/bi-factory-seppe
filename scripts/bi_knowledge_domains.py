@@ -172,6 +172,8 @@ def model(pid,data):
         result["legacy_pipeline"]=snap["pipeline"]
     else:raise ValueError("Origem inválida.")
     p,_,path=context(pid)
+    from bi_knowledge_visual import approved_for
+    result["reviewed_visual_sources"]=approved_for(pid,set(domain(reg,did)["documents"]))
     result.update({"id":uuid4().hex,"project_id":pid,"domain_id":did,"analysis_id":aid,"origin":origin})
     with p.LOCK:
         p._write(path.parent/"domain-model-drafts"/(result["id"]+".json"),result)
