@@ -1,9 +1,10 @@
-"""Ensure 8516 updates never erase local edits or ignored data."""
+"""Ensure BI Factory preview updates never erase local edits or ignored data."""
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch,call
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 import update_preview_8516 as preview
 
@@ -55,3 +56,18 @@ class TestPreviewUpdate(unittest.TestCase):
         self.git("add","a.py")
         self.write("a.py","old\n")
         with self.assertRaises(RuntimeError):preview.preflight_changes(self.root,self.target)
+
+    def test_reserved_ports_only(self):
+        self.assertEqual(preview.PORTS,(8509,8510))
+        with patch.object(preview,"owners",return_value=set()) as owners, patch.object(preview.os,"kill") as kill:
+            preview.stop_preview(self.root)
+            self.assertEqual(owners.call_args_list,[call(8509),call(8510),call(8509),call(8510)])
+            kill.assert_not_called()
+
+    def test_foreign_process_never_stopped(self):
+        def owners(port):
+            self.assertIn(port,(8509,8510))
+            return {1234} if port==8509 else set()
+        with patch.object(preview,"owners",side_effect=owners), patch.object(preview,"check_process",side_effect=RuntimeError("Processo de outra instalação")), patch.object(preview.os,"kill") as kill:
+            with self.assertRaisesRegex(RuntimeError,"outra instalação"):preview.stop_preview(self.root)
+            kill.assert_not_called()
