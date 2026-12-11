@@ -37,10 +37,10 @@ export function DomainManager({projectId,onChanged}){
    <button disabled={busy||!name.trim()} onClick={()=>act("create",{name})}>Criar domínio</button></div>
   <label>Domínio para organizar <select value={selected} onChange={e=>{
    setSelected(e.target.value);setDocs(registry.domains.find(x=>x.id===e.target.value)?.documents||[]);
-  }}><option value="">Selecione</option>{registry.domains.map(x=><option key={x.id} value={x.id}>{x.name} · {x.documents.filter(id=>registry.documents.some(doc=>doc.id===id)).length} PDF(s)</option>)}</select></label>
+  }}><option value="">Selecione</option>{registry.domains.map(x=><option key={x.id} value={x.id}>{x.name} · {x.documents.filter(id=>registry.documents.some(doc=>doc.id===id)).length} documento(s)</option>)}</select></label>
   {d&&<>
    <strong>Documentos existentes neste projeto</strong>
-   {registry.documents.length?registry.documents.map(doc=><label key={doc.id} style={line}><input type="checkbox" checked={docs.includes(doc.id)} onChange={e=>setDocs(old=>e.target.checked?[...old,doc.id]:old.filter(x=>x!==doc.id))}/>{doc.title}</label>):<p>Nenhum PDF disponível.</p>}
+   {registry.documents.length?registry.documents.map(doc=><label key={doc.id} style={line}><input type="checkbox" checked={docs.includes(doc.id)} onChange={e=>setDocs(old=>e.target.checked?[...old,doc.id]:old.filter(x=>x!==doc.id))}/>{doc.title}</label>):<p>Nenhum documento disponível.</p>}
    <button disabled={busy} onClick={()=>act("documents",{domain_id:d.id,documents:docs.filter(id=>registry.documents.some(doc=>doc.id===id))})}>Salvar vínculos</button>
   </>}
  </section>;
@@ -69,6 +69,7 @@ export function DomainModel({projectId,registry,analysisId}){
    <strong>{draft.items?"Elementos conceituais candidatos":"Proposta de modelo — revisão obrigatória"}</strong>
    {draft.graph&&<ConceptualGraph graph={draft.graph}/>}
    {(draft.graph||draft.indicator_requirements)&&<IndicatorRequirements items={draft.graph?.indicator_requirements||draft.indicator_requirements}/>}
+   {!!draft.reviewed_visual_sources?.length&&<details open><summary>Diagramas revisados vinculados ao domínio ({draft.reviewed_visual_sources.length})</summary>{draft.reviewed_visual_sources.map(v=><section key={v.id}><h4>{v.title} · {v.graph.kind}</h4><p>Interpretação visual revisada; não é esquema físico aprovado.</p>{v.graph.nodes.map(n=><p key={n.id}>{n.label} — {n.type}: {n.details}</p>)}{v.graph.edges.map((e,i)=><p key={i}>{v.graph.nodes.find(n=>n.id===e.from)?.label} → {v.graph.nodes.find(n=>n.id===e.to)?.label}: {e.label} ({e.cardinality})</p>)}</section>)}</details>}
    {draft.items&&<details><summary>Inventário documental — {draft.items.length} elementos candidatos</summary>
    {(!draft.items.length?<p>Nenhuma evidência classificada no domínio. Vincule documentos em Conhecimento.</p>:draft.items.map((item,i)=><details key={i}><summary>{item.name} · {item.kind}</summary>{item.relationship&&<p>{item.relationship.source} → {item.relationship.predicate} → {item.relationship.target}</p>}{item.evidence.map(e=><p key={e.id}>{e.documento} · p. {e.pagina}: {e.trecho}</p>)}</details>))}
    </details>}
