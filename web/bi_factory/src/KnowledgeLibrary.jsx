@@ -56,7 +56,7 @@ export default function KnowledgeLibrary({
  const infoText="Ler e indexar é uma etapa posterior ao download. O número no botão indica PDFs selecionados para leitura, não arquivos baixados. A leitura extrai trechos verificáveis (página, documento e URL). "+
   "Não é treinamento permanente de um modelo de IA; a Modelagem consulta esse índice do projeto.";
  return <section className="card" style={{padding:20,marginTop:16,display:"grid",gap:13}}>
-  <h2 style={{margin:0}}>PDFs baixados no projeto ({pdfs.length})</h2>
+  <h2 style={{margin:0}}>Documentos no projeto ({pdfs.length})</h2>
   {error&&<p role="alert" style={{color:"#b22"}}>{error}</p>}
   {notice&&<p role="status">{notice}</p>}
   <p className="hint" style={{margin:0}}>Os arquivos listados aqui já foram armazenados no projeto. Clique em <strong>Abrir PDF</strong> para visualizá-los ou em <strong>Baixar PDF</strong> para salvar uma cópia no seu computador. Há {references.length} referência(s) sem PDF local e {removed.length} item(ns) na lixeira.</p>
@@ -67,12 +67,12 @@ export default function KnowledgeLibrary({
     <div className="actions">
      <a href={api+"/documents/"+encodeURIComponent(doc.id)+"/view"} target="_blank"
       rel="noopener noreferrer">Abrir PDF</a>
-     <a href={api+"/documents/"+encodeURIComponent(doc.id)+"/download"}>Baixar PDF para meu computador</a>
+     <a href={api+"/documents/"+encodeURIComponent(doc.id)+"/download"}>Baixar original para meu computador</a>
     </div>
    </div>)}
   </div>}
   {pdfs.length===0&&<div style={{display:"grid",gap:9}}>
-   <p style={{margin:0}}>Nenhum PDF ativo. Os documentos retirados continuam recuperáveis na lixeira.
+   <p style={{margin:0}}>Nenhum documento ativo. Os documentos retirados continuam recuperáveis na lixeira.
     Você pode refazer a pesquisa e incorporar os PDFs escolhidos novamente.</p>
    {onResearchAgain&&<div className="actions">
     <button type="button" disabled={busy||!researchEnabled} onClick={onResearchAgain}>
@@ -100,7 +100,7 @@ export default function KnowledgeLibrary({
        " PDF(s) com texto, "+result.indexed_pages+" página(s) indexadas."+
        (result.failed.length?" Falhas: "+result.failed.map(x=>x.title+": "+x.error).join("; "):"")+
        (result.remaining?" Restam "+result.remaining+" arquivo(s); execute novamente.":""));
-     })}>{busy?"Lendo PDFs…":memory?.pending_documents?"Ler PDFs e incorporar conhecimento":"Memória documental atualizada"}</button>
+     })}>{busy?"Lendo PDFs…":memory?.pending_documents?"Ler documentos e incorporar conhecimento":"Memória documental atualizada"}</button>
    </div>
    {lastMemory?.newly_processed?.some(x=>x.truncated||x.status==="Requer OCR")&&
     <p className="hint">Alguns arquivos não têm texto selecionável ou excedem o limite de páginas
@@ -115,7 +115,7 @@ export default function KnowledgeLibrary({
   <div className="actions">
    <button type="button" disabled={busy} onClick={()=>execute(async()=>{})}>Atualizar biblioteca</button>
    <button type="button" disabled={busy||!pdfs.length}
-    onClick={()=>setSelected(pdfs.slice(0,6).map(x=>x.id))}>Selecionar até 6 PDFs</button>
+    onClick={()=>setSelected(pdfs.slice(0,6).map(x=>x.id))}>Selecionar até 6 documentos</button>
    <button type="button" disabled={busy||!selected.length}
     onClick={()=>setSelected([])}>Limpar seleção</button>
    <button disabled={busy||!selected.length} onClick={()=>execute(async()=>{
@@ -138,9 +138,9 @@ export default function KnowledgeLibrary({
        <strong>{doc.title}</strong>
       </label>
      </div>
-     <div className="hint">{doc.type==="document"&&doc.file_available?"PDF armazenado": "Somente referência — sem PDF armazenado"} · {[doc.source,doc.category,doc.validity_note,describeSize(doc.size_bytes),doc.read_status].filter(Boolean).join(" · ")}</div>
+     <div className="hint">{doc.type==="document"&&doc.file_available?"Arquivo armazenado": "Somente referência — sem Arquivo armazenado"} · {[doc.source,doc.category,doc.validity_note,describeSize(doc.size_bytes),doc.read_status].filter(Boolean).join(" · ")}</div>
      {doc.subject&&<div className="hint">Assunto da pesquisa: {doc.subject}</div>}
-     {doc.type==="document"&&<div className="hint">{doc.file_available?"PDF original disponível no repositório do projeto":"PDF indisponível neste ambiente — confira o original no órgão; leitura desabilitada"}</div>}
+     {doc.type==="document"&&<div className="hint">{doc.file_available?"Arquivo original disponível no repositório do projeto":"Arquivo indisponível neste ambiente — confira o original no órgão; leitura desabilitada"}</div>}
      <div className="actions">
       {doc.type==="document"&&doc.sha256&&doc.file_available&&<>
        <a href={api+"/documents/"+encodeURIComponent(doc.id)+"/view"} target="_blank"
