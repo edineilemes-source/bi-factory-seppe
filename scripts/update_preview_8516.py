@@ -70,20 +70,49 @@ def start(root):
             with opener.open("http://127.0.0.1:8516/api/projects/"+pid+"/visual-knowledge/list",timeout=2) as r:
                 assert json.load(r)["model"]=="qwen2.5vl:3b"
             print("HOMOLOGACAO_8516_ATIVA | MAIN="+git(root,"rev-parse","HEAD"),flush=True)
+            if git(root,"status","--porcelain","--untracked-files=no"):print("AVISO: checkout contém alterações locais preservadas; não é uma cópia de código integralmente limpa.",flush=True)
             return
         except (OSError,ValueError,KeyError,AssertionError):time.sleep(1)
     raise RuntimeError("Falha na inicialização; consulte "+str(logs/"start-8516.log"))
+def names(root,*args):
+    raw=subprocess.check_output(["git",*args,"-z"],cwd=root)
+    return {os.fsdecode(x) for x in raw.split(b"\0") if x}
+
+def preflight_changes(root,target):
+    """Keep non-conflicting local edits; refuse actual overlap before stopping."""
+    changed=names(root,"diff","--name-only","--no-renames","HEAD",target)
+    local=names(root,"diff","--name-only","--no-renames","HEAD")
+    # Include staged-only edits even if the working file matches HEAD.
+    local.update(names(root,"diff","--cached","--name-only","--no-renames"))
+    local.update(names(root,"diff","--name-only","--no-renames"))
+    if git(root,"ls-files","--unmerged"):raise RuntimeError("Índice Git contém conflitos não resolvidos.")
+    untracked=names(root,"ls-files","--others","--exclude-standard")
+    def overlap(a,b):
+        return a==b or a.startswith(b+"/") or b.startswith(a+"/")
+    conflicts=sorted(a for a in local|untracked if any(overlap(a,b) for b in changed))
+    # Git can otherwise overwrite ignored files when a release tracks them.
+    for n in names(root,"diff","--name-only","--diff-filter=A","--no-renames","HEAD",target):
+        p=root/n
+        if p.exists() or p.is_symlink():
+            if n not in conflicts:conflicts.append(n)
+    if local:
+        print("ALTERACOES_LOCAIS_PRESERVADAS="+json.dumps(sorted(local),ensure_ascii=False),flush=True)
+    if conflicts:
+        print("CONFLITOS_COM_MAIN="+json.dumps(sorted(conflicts),ensure_ascii=False),flush=True)
+        raise RuntimeError("Alterações locais coincidem com a atualização; preservar e conciliar esses arquivos.")
+    return sorted(changed),local
+
 def main():
     root=find_preview()
-    if git(root,"status","--porcelain","--untracked-files=no"):raise RuntimeError("Código de homologação tem alterações locais; não sobrescrever.")
     target=git(ROOT,"rev-parse","refs/remotes/origin/main")
     git(ROOT,"show",target+":scripts/bi_knowledge_visual.py")
     if subprocess.run(["git","merge-base","--is-ancestor","HEAD",target],cwd=root).returncode:
         raise RuntimeError("Atualização não é fast-forward.")
     # Only install/rebuild dependencies when the canonical manifests changed.
-    changed=git(root,"diff","--name-only","HEAD",target).splitlines()
+    changed,local=preflight_changes(root,target)
     stop_preview(root)
-    run(root,["git","merge","--ff-only",target])
+    run(root,["git","merge","--ff-only","--no-overwrite-ignore",target])
+    if local:print("ATUALIZACAO_COM_ALTERACOES_LOCAIS_PRESERVADAS",flush=True)
     python=str(root/".venv/bin/python")
     if any(x.startswith("requirements") for x in changed):
         run(root,[python,"-m","pip","install","-r","requirements.txt","-r","requirements-knowledge.txt","-r","requirements-backup.txt"],900)
