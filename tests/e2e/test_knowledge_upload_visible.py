@@ -38,7 +38,8 @@ def test_visible_upload_and_pdf_indexing():
                     endpoint=request.url.rsplit("/",1)[-1]
                     data=request.post_data_json if request.method=="POST" else None
                     calls.append((endpoint,data))
-                    if endpoint=="knowledge":response={"items":[]}
+                    if endpoint=="start":response={"status":"queued"}
+                    elif endpoint=="knowledge":response={"items":[]}
                     elif endpoint=="documents":
                         assert data["project_id"]=="test-knowledge"
                         if data["filename"]=="rejected.pdf":
@@ -51,21 +52,25 @@ def test_visible_upload_and_pdf_indexing():
                     route.fulfill(status=200,json=response)
                 page.route("**/api/projects/test-knowledge/**",api)
                 page.goto(url)
-                panel=page.get_by_role("region",name="Adicionar documentos próprios")
+                panel=page.get_by_role("region",name="Entrada de conhecimento")
                 expect(panel).to_be_visible()
                 expect(panel.get_by_role("button",name="Adicionar documentos ao conhecimento")).to_be_disabled()
-                panel.locator('input[type="file"]').set_input_files([
+                with page.expect_file_chooser() as chooser:
+                    panel.get_by_role("button",name="Selecionar arquivos do computador").click()
+                chooser.value.set_files([
                     {"name":"RREO.pdf","mimeType":"application/pdf","buffer":b"%PDF-test"},
                     {"name":"RGF.pdf","mimeType":"application/pdf","buffer":b"%PDF-test2"},
                     {"name":"rejected.pdf","mimeType":"application/pdf","buffer":b"bad"}])
                 panel.get_by_role("button",name="Adicionar documentos ao conhecimento").click()
-                expect(panel.get_by_text("RREO.pdf — PDF indexado: 2 página(s) com texto.",exact=False)).to_be_visible()
-                expect(panel.get_by_text("RGF.pdf — PDF indexado: 2 página(s) com texto.",exact=False)).to_be_visible()
+                expect(panel.get_by_text("RREO.pdf — Texto indexado: 2 página(s)/segmento(s).",exact=False)).to_be_visible()
+                expect(panel.get_by_text("RGF.pdf — Texto indexado: 2 página(s)/segmento(s).",exact=False)).to_be_visible()
                 expect(panel.get_by_text("rejected.pdf — Não enviado: Arquivo inválido",exact=False)).to_be_visible()
                 assert [x[0] for x in calls].count("documents")==3
                 assert [x[1]["document_ids"] for x in calls if x[0]=="read-documents"]==[["RREO.pdf"],["RGF.pdf"]]
                 assert not any(x[0]=="discover" for x in calls)
-                expect(page.get_by_role("button",name="Pesquisar documentos",exact=True)).to_be_visible()
+                expect(page.get_by_role("button",name="Pesquisar documentos",exact=True)).to_have_count(0)
+                expect(page.get_by_text("Aquisição de conhecimento iniciada.",exact=False)).to_be_visible()
+                assert any(x[0]=="start" for x in calls)
                 # Retrying does not re-upload successful files.
                 panel.get_by_role("button",name="Adicionar documentos ao conhecimento").click()
                 expect(panel.get_by_text("rejected.pdf — Não enviado: Arquivo inválido",exact=False)).to_be_visible()
