@@ -147,7 +147,7 @@ def test_delete_through_real_vite_and_api():
             worker=threading.Thread(target=api.serve_forever,daemon=True);worker.start()
             try:
                 html.write_text('<!doctype html><div id="root"></div><script type="module" src="/knowledge-delete-real-test.jsx"></script>')
-                entry.write_text('import React from "react"; import {createRoot} from "react-dom/client"; import KnowledgeLibraryOverview from "./src/KnowledgeLibraryOverview.jsx"; import "./src/knowledge-workspace.css"; createRoot(document.getElementById("root")).render(<KnowledgeLibraryOverview compact project={'+json.dumps(project)+'}/>);')
+                entry.write_text('import React from "react"; import {createRoot} from "react-dom/client"; import KnowledgeSourceSearch from "./src/KnowledgeSourceSearch.jsx"; import "./src/knowledge-workspace.css"; createRoot(document.getElementById("root")).render(<KnowledgeSourceSearch project={'+json.dumps(project)+'}/>);')
                 env={**os.environ,"BI_FACTORY_API_PORT":str(api.server_port),"BI_FACTORY_UI_PORT":"8510"}
                 server=subprocess.Popen([str(WEB/"node_modules/.bin/vite"),"--host","127.0.0.1","--port","8510","--strictPort"],cwd=WEB,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
                 url="http://127.0.0.1:8510/knowledge-delete-real-test.html"
@@ -187,6 +187,29 @@ def test_delete_through_real_vite_and_api():
                         expect(rows).to_have_count(2)
                         page.reload()
                         expect(rows).to_have_count(2)
+                        # Simulate a forwarding limit lower than the operator's
+                        # 25.92 MiB file, with every valid request passed through
+                        # the real Vite proxy to the real Python server.
+                        sizes=[]
+                        def body_limit(route):
+                            request=route.request
+                            size=len(request.post_data_buffer or b"")
+                            if request.method=="POST":sizes.append(size)
+                            if size>2*1024*1024:return route.fulfill(status=413,body="Request too large")
+                            route.continue_()
+                        page.route("**/api/projects/"+project["id"]+"/**",body_limit)
+                        page.get_by_label("Após o envio").select_option("store")
+                        payload=b"%PDF-1.4\n"+b"x"*(26*1024*1024)
+                        with page.expect_file_chooser() as chooser:
+                            page.get_by_role("button",name="Selecionar arquivos do computador").click()
+                        chooser.value.set_files({"name":"MDF grande.pdf","mimeType":"application/pdf","buffer":payload})
+                        page.get_by_role("button",name="Adicionar documentos ao conhecimento").click()
+                        expect(rows).to_have_count(3,timeout=60000)
+                        expect(page.get_by_text("MDF grande.pdf — Arquivo recebido.",exact=False)).to_be_visible(timeout=60000)
+                        assert len([n for n in sizes if n==1024*1024])==26
+                        assert max(sizes)<=1024*1024
+                        page.reload()
+                        expect(rows).to_have_count(3)
                     finally:browser.close()
             finally:
                 if server:
