@@ -2,7 +2,7 @@ import React,{useEffect,useState,useCallback} from "react";
 import {DomainManager} from "./DomainWorkspace.jsx";
 
 const labels={concept:"Conceitos",entity:"Entidades",relationship:"Relacionamentos",fact_to_review:"Fatos a revisar",fact:"Fatos",dimension:"Dimensões",measure:"Medidas",indicator:"Indicadores",rule:"Regras",document_reference:"Referências",incomplete_review:"Termos incompletos"};
-const statuses={idle:"Aguardando início",queued:"Na fila",running:"Processando",paused:"Pausado / lote encerrado",completed:"Execução encerrada",completed_with_pending:"Execução encerrada com pendências",failed:"Interrompido por falha"};
+const statuses={idle:"Nenhuma execução nesta sessão do servidor",queued:"Na fila",running:"Processando",paused:"Pausado / lote encerrado",completed:"Execução encerrada",completed_with_pending:"Execução encerrada com pendências",failed:"Interrompido por falha"};
 const baseFor=id=>"/api/projects/"+encodeURIComponent(id)+"/compiler/";
 async function api(id,path,body){
  const r=await fetch(baseFor(id)+path,{cache:"no-store",...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project_id:id,...body})}:{})});
@@ -24,6 +24,9 @@ export function KnowledgeCompilerPanel({projectId}){
  useEffect(()=>{let alive=true;if(projectId)api(projectId,"catalog").then(c=>{if(alive)setGroups(c.groups||[])}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[projectId,status?.records,status?.approved,status?.groups,status?.job?.status]);
  const action=async(path,body)=>{setBusy(true);setError("");try{await api(projectId,path,body);await refresh();if(path==="review"){const c=await api(projectId,"catalog");setGroups(c.groups||[])}}catch(e){setError(e.message)}finally{setBusy(false)}};
  const [area,setArea]=useState("processar");
+ const job=status?.job;
+ const origins={manual:"Comando manual",upload:"Escolhido durante o envio",automatic:"Processamento automático"};
+ const allScanned=!!status?.scan_total&&status.scanned===status.scan_total;
  const running=["running","queued"].includes(status?.job?.status);
  const filtered=groups.filter(g=>(!filter||g.categoria_sugerida===filter)&&(!search||g.nomes.join(" ").toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR"))));
  return <section className="knowledgeAcquisition">
@@ -36,18 +39,21 @@ export function KnowledgeCompilerPanel({projectId}){
   <div className="knowledgeMetrics">
    {[["Documentos ativos",status?.documents],["Documentos indexados",status?.indexed],["Registros candidatos",status?.records],["Grupos",status?.groups],["Aprovados",status?.approved]].map(([n,v])=><div key={n} style={{padding:12,background:"#f4f8fb",borderRadius:8}}><strong style={{fontSize:23}}>{v??"—"}</strong><div style={hint}>{n}</div></div>)}
   </div>
-  <p className="knowledgeJobStatus" role="status"><b>{statuses[status?.job?.status]||"Consultando…"}</b> {status?.job?.phase&&" · "+(labels[status.job.phase]||status.job.phase)} {status?.job?.page?" · página "+status.job.page:""} {status?.job?.processed!=null?" · "+status.job.processed+" tentativas neste lote":""} {status?.job?.failed?" · "+status.job.failed+" falhas":""}</p>
+  <p className="knowledgeJobStatus" role="status"><b>{statuses[status?.job?.status]||"Consultando…"}</b> {status?.job?.phase&&" · "+(labels[status.job.phase]||status.job.phase)} {status?.job?.page?" · página "+status.job.page:""} {job?.mode!=="quick"&&job?.status!=="idle"&&job?.processed!=null?" · "+job.processed+" tentativas IA neste lote":""} {job?.origin&&" · "+(origins[job.origin]||job.origin)} {job?.started_at&&" · "+new Date(job.started_at*1000).toLocaleString("pt-BR")} {status?.job?.failed?" · "+status.job.failed+" falhas":""}</p>
   {status?.job?.error&&<p role="alert">Motivo: {status.job.error}</p>}
-  <label>Varredura lexical (não é interpretação por IA): {status?.scanned??0} / {status?.scan_total??0} trechos <progress value={status?.scanned??0} max={Math.max(1,status?.scan_total??1)} style={{width:"100%"}}/></label>
+  <p className="hint">Os indicadores abaixo mostram a cobertura acumulada do acervo, inclusive execuções anteriores. Não significam que um novo processamento foi iniciado ao abrir esta página.</p>
+  <label>Varredura lexical acumulada (não é interpretação por IA): {status?.scanned??0} / {status?.scan_total??0} trechos <progress value={status?.scanned??0} max={Math.max(1,status?.scan_total??1)} style={{width:"100%"}}/></label>
+  {job?.reprocess&&<label>Nova varredura: {job.scanned??0} / {job.scan_total??status?.scan_total??0} trechos <progress value={job.scanned??0} max={Math.max(1,job.scan_total??status?.scan_total??1)}/></label>}
   <label>Interpretação geral por IA: {status?.done??0} / {status?.planned??0} trechos <progress value={status?.done??0} max={Math.max(1,status?.planned??1)} style={{width:"100%"}}/></label>
   <div style={toolbar}>
    <label>Modo <select value={mode} onChange={e=>setMode(e.target.value)} disabled={running}><option value="quick">Aquisição rápida — varredura lexical</option><option value="focused">Aprofundar com IA — prioridade modelagem</option><option value="general">Aprofundar com IA — acervo geral</option></select></label>
    <label>Lote <select value={limit} onChange={e=>setLimit(Number(e.target.value))} disabled={running||mode==="quick"}><option value={5}>5 trechos IA</option><option value={20}>20 trechos</option><option value={100}>100 trechos</option><option value={0}>Todos os pendentes elegíveis</option></select></label>
-   <button disabled={busy||running||!status?.documents} onClick={()=>action("start",{mode,limit:mode==="quick"?0:limit})}>{mode==="quick"?"Mapear acervo rapidamente":"Interpretar com IA"}</button>
+   <button disabled={busy||running||!status?.documents} onClick={()=>action("start",{mode,limit:mode==="quick"?0:limit})}>{mode==="quick"?(allScanned?"Verificar pendências":"Mapear trechos pendentes"):"Interpretar com IA"}</button>
+   {mode==="quick"&&<button type="button" disabled={busy||running||!status?.documents} onClick={()=>action("start",{mode:"quick",limit:0,reprocess:true})}>Refazer varredura completa</button>}
    <button disabled={!running||busy} onClick={()=>action("pause",{})}>Pausar após trecho atual</button>
    <label><input type="checkbox" checked={status?.auto===true} disabled={busy||!status} onChange={e=>action("settings",{auto:e.target.checked})}/> Processar automaticamente novos documentos</label>
   </div>
-  <p style={hint}>A opção automática faz a varredura lexical após inclusão/indexação. A interpretação IA é opcional e incremental, uma fila por trecho. Resultados lexicais são hipóteses por vocabulário, não compreensão de fórmulas, vigência ou relações. Checkpoints persistem após interrupções. {status?.source}</p>
+  <p style={hint}>A opção automática faz a varredura lexical após inclusão/indexação. A interpretação IA é opcional e incremental, uma fila por trecho. Resultados lexicais são hipóteses por vocabulário, não compreensão de fórmulas, vigência ou relações. Checkpoints persistem após interrupções. Refazer a varredura relê todos os trechos indexados sem apagar aprovações, rejeições ou duplicar candidatos idênticos. A IA mantém sua fila incremental independente. {status?.source}</p>
   </section>
   <section className="knowledgePanel" hidden={area!=="resultados"}>
   <h3>Dicionário semântico</h3>

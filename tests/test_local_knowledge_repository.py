@@ -97,3 +97,31 @@ class TestLocalKnowledge(unittest.TestCase):
         self.assertTrue(original.is_file())
         self.assertFalse(trash.exists())
         self.assertEqual(library.list_library(self.pid)["total"],1)
+
+    def test_lexical_rescan_preserves_reviews_and_reexecutes(self):
+        import bi_knowledge_fast_scan as fast
+        import bi_knowledge_compiler as compiler
+        doc=self.upload("fiscal.txt",b"Receita Corrente Liquida. A Receita Corrente L\xc3\xadquida do Munic\xc3\xadpio e CAPAG. A despesa empenhada foi registrada.")
+        library.read_selected({"project_id":self.pid,"document_ids":[doc["id"]]})
+        root,docs,index=compiler.project_sources(self.pid)
+        queue=fast.jobs(docs,index)
+        db=compiler.open_store(root/"test-lexical.sqlite3")
+        try:
+            active={doc["id"]:doc["sha256"]}
+            fast.scan(db,queue,lambda:False,lambda *_:None)
+            records=compiler.catalog(db,active)
+            self.assertGreaterEqual(len(records),2)
+            compiler.review(db,active,records[0]["id"],"approved")
+            compiler.review(db,active,records[1]["id"],"rejected")
+            before=compiler.catalog(db,active)
+            with patch.object(fast,"extract",wraps=fast.extract) as extract:
+                fast.scan(db,queue,lambda:False,lambda *_:None)
+                self.assertEqual(extract.call_count,0)
+                progress=[]
+                self.assertEqual(fast.scan(db,queue,lambda:False,lambda n,z:progress.append((n,z)),reprocess=True),(len(queue),len(queue)))
+                self.assertEqual(extract.call_count,len(queue))
+                self.assertEqual(progress[0],(0,len(queue)))
+                self.assertEqual(progress[-1],(len(queue),len(queue)))
+            self.assertEqual(compiler.catalog(db,active),before)
+            self.assertEqual(fast.counts(db,queue),(len(queue),len(queue)))
+        finally:db.close()

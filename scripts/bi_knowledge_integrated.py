@@ -70,7 +70,7 @@ def auto_loop():
                 pid=sorted(AUTO_QUEUE)[0]
                 AUTO_QUEUE.remove(pid)
                 try:
-                    if auto_enabled(pid):start(pid,{"mode":"quick","limit":0})
+                    if auto_enabled(pid):start(pid,{"mode":"quick","limit":0},origin="automatic")
                 except Exception:
                     update(pid,status="failed",error="AQUISICAO_AUTOMATICA_NAO_INICIADA")
         time.sleep(2)
@@ -121,7 +121,7 @@ def decision(pid,data):
         return {"ok":True}
     finally:db.close()
 
-def run_worker(pid,mode,limit):
+def run_worker(pid,mode,limit,reprocess=False):
     # A aplicação, não o navegador, executa os lotes. Checkpoints persistem no SQLite.
     lockpath=ROOT/".git/knowledge-compiler-v1/install.lock"
     if not lockpath.parent.is_dir():
@@ -146,7 +146,7 @@ def run_worker(pid,mode,limit):
             db=db_for(root)
             update(pid,phase="scan")
             scanned,scan_total=fast.scan(db,fast.jobs(docs,index),CANCEL.is_set,
-                lambda n,z:update(pid,scanned=n,scan_total=z))
+                lambda n,z:update(pid,scanned=n,scan_total=z),reprocess=reprocess)
             if CANCEL.is_set():
                 update(pid,status="paused",phase="");return
             if mode=="quick":
@@ -194,20 +194,25 @@ def run_worker(pid,mode,limit):
     finally:
         if db is not None:db.close()
 
-def start(pid,data):
+def start(pid,data,*,origin=None):
     global WORKER
     sources(pid)
     mode=data.get("mode","quick")
     limit=data.get("limit",20)
+    reprocess=data.get("reprocess",False)
+    if type(reprocess) is not bool or (reprocess and mode!="quick"):raise ValueError("Reprocessamento integral disponível somente para varredura lexical.")
+    origin=origin or ("upload" if data.get("origin")=="upload" else "manual")
     if mode not in ("quick","general","focused","all") or type(limit) is not int or not 0<=limit<=100:
         raise ValueError("Modo ou limite inválido.")
     with LOCK:
         if WORKER is not None and WORKER.is_alive():
-            if JOBS.get(pid,{}).get("status") in ("running","queued"):return state(pid)
+            if JOBS.get(pid,{}).get("status") in ("running","queued"):
+                if reprocess:raise ValueError("Já existe processamento ativo. Pause ou aguarde antes de refazer.")
+                return state(pid)
             raise ValueError("Outro projeto está compilando. Aguarde ou pause a execução.")
         CANCEL.clear()
-        JOBS[pid]={"status":"queued","phase":"","processed":0,"failed":0,"mode":mode,"limit":limit}
-        WORKER=threading.Thread(target=run_worker,args=(pid,mode,limit),daemon=True,name="bi-knowledge-compiler")
+        JOBS[pid]={"status":"queued","phase":"","processed":0,"failed":0,"mode":mode,"limit":limit,"origin":origin,"reprocess":reprocess,"started_at":time.time()}
+        WORKER=threading.Thread(target=run_worker,args=(pid,mode,limit,reprocess),daemon=True,name="bi-knowledge-compiler")
         WORKER.start()
         return state(pid)
 

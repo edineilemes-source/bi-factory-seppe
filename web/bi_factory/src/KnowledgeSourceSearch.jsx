@@ -52,7 +52,7 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
  const [progress,setProgress]=useState(null);
  const [localRevision,setLocalRevision]=useState(0);
  const [files,setFiles]=useState([]),[kind,setKind]=useState("outro"),[reference,setReference]=useState(""),[source,setSource]=useState("");
- const [busy,setBusy]=useState(false),[results,setResults]=useState([]),[notice,setNotice]=useState(""),[mode,setMode]=useState("quick");
+ const [busy,setBusy]=useState(false),[results,setResults]=useState([]),[notice,setNotice]=useState(""),[mode,setMode]=useState("index");
  const choose=e=>{const incoming=Array.from(e.target.files||[]);setFiles(old=>{const all=new Map(old.map(f=>[fileKey(f),f]));incoming.forEach(f=>{if(!all.has(fileKey(f)))all.set(fileKey(f),f)});return Array.from(all.values())});setNotice("");e.target.value=""};
  async function upload(){
   if(busy||!files.length||files.length>10)return;
@@ -89,7 +89,7 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
    let msg=rows.filter(r=>r.ok).length+" de "+rows.length+" arquivo(s) recebido(s).";
    if(indexed&&["quick","focused"].includes(mode)){
     try{
-     await api(base+"/compiler/start",{project_id:id,mode,limit:mode==="quick"?0:5});
+     await api(base+"/compiler/start",{project_id:id,mode,origin:"upload",limit:mode==="quick"?0:5});
      msg+=" Aquisição de conhecimento iniciada. Confira o progresso na aba Aquisição.";
     }catch(e){msg+=" Textos preservados. Aquisição: "+e.message}
    }
@@ -109,11 +109,12 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
   <label>Assunto ou referência (opcional)<input disabled={busy} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Ex.: RREO, RGF, regras do projeto"/></label>
   <label>Origem ou órgão (opcional)<input disabled={busy} value={source} onChange={e=>setSource(e.target.value)}/></label>
   <label>Após o envio <select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}>
-    <option value="quick">Ler, indexar e mapear conceitos rapidamente</option>
+    <option value="quick">Ler, indexar e iniciar varredura lexical agora</option>
     <option value="focused">Ler, indexar e interpretar com IA local (lote de 5 trechos)</option>
-    <option value="index">Somente ler e indexar</option>
+    <option value="index">Somente ler e indexar (sem iniciar aquisição manual)</option>
     <option value="store">Somente guardar os originais</option>
   </select></label>
+  <p className="hint">Por padrão, o envio apenas indexa. A aquisição inicia somente por comando explícito ou se o processamento automático do projeto estiver habilitado.</p>
   <p className="hint">OCR local transcreve imagens quando disponível; a interpretação de diagramas ocorre na Biblioteca. Conceitos e relações exigem revisão. A IA local pode demorar.</p>
   <button type="button" disabled={busy||!files.length||files.length>10} onClick={upload}>{busy?"Processando arquivos…":"Adicionar documentos ao conhecimento"}</button>
   {busy&&progress&&<div role="status"><p>{progress.name} — {progress.percent===100?"Recepção concluída; verificando ou indexando…":"Enviando: "+progress.percent+"%"}</p><progress value={progress.percent} max={100} style={{width:"100%"}}/></div>}
