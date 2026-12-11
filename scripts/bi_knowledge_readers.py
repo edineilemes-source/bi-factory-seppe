@@ -111,9 +111,9 @@ def extract(raw,doc):
         with CalamineWorkbook.from_filelike(io.BytesIO(raw)) as wb:
             for name in wb.sheet_names[:30]:
                 sh=wb.get_sheet_by_name(name)
-                if sh.height*sh.width>200_000:raise ValueError("Planilha extensa: utilize Entrada de dados.")
+                if sh.total_height*sh.total_width>200_000:raise ValueError("Planilha extensa: utilize Entrada de dados.")
                 lines.append("Planilha: "+name)
-                lines.extend(" | ".join(str(v) for v in row) for row in sh.to_python())
+                lines.extend(" | ".join(str(v) for v in row) for row in sh.iter_rows())
         return segments("\n".join(lines),"XLSX: células, não inferência de fórmulas")
     text=raw.decode("utf-8-sig")
     if ext==".json":text=json.dumps(json.loads(text),ensure_ascii=False,indent=2)
