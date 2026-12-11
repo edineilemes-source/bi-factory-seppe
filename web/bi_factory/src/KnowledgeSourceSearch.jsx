@@ -11,9 +11,45 @@ async function api(url,body){
  if(!response.ok)throw Error(data.error||"Erro HTTP "+response.status);
  return data;
 }
+async function sendDocument(base,file,metadata,onProgress){
+ const endpoint=base+"/document-upload";
+ // Keep each request below the forwarding proxy's possible body-size limit.
+ if(file.size<=1024*1024){
+  const response=await fetch(base+"/documents",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-Document-Metadata":encodeURIComponent(JSON.stringify(metadata))},body:file});
+  const data=await response.json().catch(()=>({}));
+  if(response.ok)return data;
+  if(response.status!==413)throw Error(data.error||"Erro HTTP "+response.status);
+ }
+ const info=await api(endpoint+"/start",{...metadata,size_bytes:file.size});
+ const session=endpoint+"/"+encodeURIComponent(info.session_id);
+ try{
+  if(info.chunk_size!==1024*1024||!info.session_id)throw Error("Sessão de envio inválida.");
+  if(!globalThis.crypto?.subtle)throw Error("Abra a aplicação por HTTPS para enviar arquivos grandes.");
+  for(let offset=0;offset<file.size;offset+=info.chunk_size){
+   const block=await file.slice(offset,offset+info.chunk_size).arrayBuffer();
+   const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",block)),b=>b.toString(16).padStart(2,"0")).join("");
+   let received=false;
+   for(let attempt=0;attempt<3&&!received;attempt++){
+    try{
+     const response=await fetch(session+"/chunk",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-Upload-Offset":String(offset),"X-Chunk-SHA256":digest},body:block});
+     const data=await response.json().catch(()=>({}));
+     if(!response.ok){const error=Error(data.error||"Erro HTTP "+response.status+" no bloco");error.retryable=response.status>=500;throw error}
+     if(data.received!==offset+block.byteLength)throw Error("Servidor não confirmou o bloco.");
+     received=true;
+    }catch(e){if(attempt===2||e.retryable===false||!(e instanceof TypeError||e.retryable))throw e}
+   }
+   onProgress(Math.round((offset+block.byteLength)/file.size*100));
+  }
+  return await api(session+"/finish",{project_id:metadata.project_id});
+ }catch(e){
+  try{await api(session+"/cancel",{project_id:metadata.project_id})}catch{}
+  throw e;
+ }
+}
 export default function KnowledgeSourceSearch({project,revision=0,onDocumentsChanged,onGoLibrary,onGoCompiler}){
  const id=project?.id,base="/api/projects/"+encodeURIComponent(id||"");
  const picker=useRef(null);
+ const [progress,setProgress]=useState(null);
  const [localRevision,setLocalRevision]=useState(0);
  const [files,setFiles]=useState([]),[kind,setKind]=useState("outro"),[reference,setReference]=useState(""),[source,setSource]=useState("");
  const [busy,setBusy]=useState(false),[results,setResults]=useState([]),[notice,setNotice]=useState(""),[mode,setMode]=useState("quick");
@@ -29,14 +65,15 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
     try{
      if(!ACCEPT.split(",").some(x=>file.name.toLowerCase().endsWith(x)))throw Error("Formato não suportado.");
      if(!file.size||file.size>MAX_BYTES)throw Error("Arquivo vazio ou maior que 100 MB.");
-     const response=await fetch(base+"/documents",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-Document-Metadata":encodeURIComponent(JSON.stringify({project_id:id,filename:file.name,title:file.name,document_kind:kind,reference,source}))},body:file});
-     item=await response.json().catch(()=>({}));
-     if(!response.ok)throw Error(item.error||"Erro HTTP "+response.status);
+     setProgress({name:file.name,percent:0});
+     item=await sendDocument(base,file,{project_id:id,filename:file.name,title:file.name,document_kind:kind,reference,source},percent=>setProgress({name:file.name,percent}));
      if(!item.id)throw Error("Resposta de envio inválida.");
      setLocalRevision(n=>n+1);
     }catch(e){failed.push(file);rows.push({key:fileKey(file),name:file.name,ok:false,message:"Não enviado: "+e.message});report();continue}
-    let message="Arquivo recebido.";
-    if(mode!=="store"){
+    setProgress({name:file.name,percent:100});
+    let message=item.upload_status==="already_present"?"Já consta no acervo — sem duplicação.":item.upload_status==="restored"?"Documento restaurado da lixeira.":"Arquivo recebido.";
+    const prior=message;
+    if(mode!=="store"&&!item.read_at){
      try{
       const data=await api(base+"/read-documents",{project_id:id,document_ids:[item.id]});
       const stats=data.read?.[0]?.stats;
@@ -44,6 +81,7 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
       else message="Recebido, mas sem texto extraível. Revise o documento ou OCR.";
      }catch(e){message="Recebido; leitura pendente: "+e.message}
     }
+    if(item.upload_status&&message!==prior)message=prior+" "+message;
     rows.push({key:fileKey(file),name:file.name,ok:true,message});report();setLocalRevision(n=>n+1);
    }
    setFiles(failed);
@@ -56,7 +94,7 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
     }catch(e){msg+=" Textos preservados. Aquisição: "+e.message}
    }
    setNotice(msg);
-  }finally{setBusy(false)}
+  }finally{setBusy(false);setProgress(null)}
  }
  return <section className="knowledgeIntake" aria-label="Entrada de conhecimento">
   <section className="knowledgePanel knowledgeUploadForm">
@@ -78,6 +116,7 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
   </select></label>
   <p className="hint">OCR local transcreve imagens quando disponível; a interpretação de diagramas ocorre na Biblioteca. Conceitos e relações exigem revisão. A IA local pode demorar.</p>
   <button type="button" disabled={busy||!files.length||files.length>10} onClick={upload}>{busy?"Processando arquivos…":"Adicionar documentos ao conhecimento"}</button>
+  {busy&&progress&&<div role="status"><p>{progress.name} — {progress.percent===100?"Recepção concluída; verificando ou indexando…":"Enviando: "+progress.percent+"%"}</p><progress value={progress.percent} max={100} style={{width:"100%"}}/></div>}
   {files.length>10&&<p role="alert">Selecione até 10 arquivos por vez.</p>}
   {results.length>0&&<details open><summary>Resultado dos envios</summary><div role="status">{results.map((r,i)=><p key={i} style={{color:r.ok?"inherit":"#a32a2a"}}><strong>{r.name}</strong> — {r.message}</p>)}</div></details>}
   {notice&&<p role="status">{notice}</p>}

@@ -129,6 +129,9 @@ class Handler(visual_editor_server.Handler):
     def _projects_dispatch(self, method):
         # BI_COMPILER_INTEGRATED_V1
         # BI_INTELLIGENCE_APPLICATION_V1
+        import bi_knowledge_upload
+        if bi_knowledge_upload.dispatch(self, method):
+            return True
         import bi_knowledge_visual
         if bi_knowledge_visual.dispatch(self, method):
             return True
@@ -195,7 +198,7 @@ class Handler(visual_editor_server.Handler):
                 projects.get(parts[2])
                 raw=self.rfile.read(size)
                 if len(raw)!=size:raise ValueError("Envio incompleto")
-                result=projects.upload_bytes(data,raw)
+                result=projects.upload_bytes(data,raw,reuse=True)
             elif method == "GET":
                 if len(parts) == 2:
                     result = {"projects": projects.projects()}

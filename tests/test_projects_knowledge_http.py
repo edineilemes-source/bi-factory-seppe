@@ -162,5 +162,52 @@ class ProjectsApiTests(unittest.TestCase):
         self.assertEqual(lib["total"],2)
 
 
+    def test_chunked_upload_26_mib_integrity_and_reuse(self):
+        _,a=self.call("/api/projects",{"name":"Acervo fracionado","theme":"Fiscal"})
+        _,b=self.call("/api/projects",{"name":"Outro projeto","theme":"Fiscal"})
+        base="/api/projects/"+a["id"]
+        endpoint=base+"/document-upload"
+        raw=b"%PDF-1.4\n"+b"x"*(26*1024*1024)
+        metadata={"project_id":a["id"],"filename":"MDF grande.pdf","size_bytes":len(raw)}
+        def start():
+            return self.call(endpoint+"/start",metadata)[1]
+        info=start()
+        sid=info["session_id"]
+        chunk=info["chunk_size"]
+        self.assertEqual(chunk,1024*1024)
+        def send(offset,block,digest=None,origin=endpoint):
+            req=Request(self.origin+origin+"/"+sid+"/chunk",data=block,headers={"Content-Type":"application/octet-stream","X-Upload-Offset":str(offset),"X-Chunk-SHA256":digest or hashlib.sha256(block).hexdigest()},method="POST")
+            with urlopen(req,timeout=20) as r:return json.load(r)
+        with self.assertRaises(HTTPError):self.call(endpoint+"/"+sid+"/finish",{"project_id":a["id"]})
+        with self.assertRaises(HTTPError):send(0,raw[:chunk],"0"*64)
+        with self.assertRaises(HTTPError):send(chunk,raw[chunk:2*chunk])
+        with self.assertRaises(HTTPError):send(0,raw[:chunk],origin="/api/projects/"+b["id"]+"/document-upload")
+        for offset in range(0,len(raw),chunk):
+            block=raw[offset:offset+chunk]
+            self.assertEqual(send(offset,block)["received"],offset+len(block))
+            if offset==0:self.assertEqual(send(offset,block)["received"],chunk)
+        _,doc=self.call(endpoint+"/"+sid+"/finish",{"project_id":a["id"]})
+        self.assertEqual(doc["sha256"],hashlib.sha256(raw).hexdigest())
+        self.assertEqual(doc["size_bytes"],len(raw))
+        with urlopen(self.origin+base+"/documents/"+doc["id"]+"/download",timeout=20) as r:self.assertEqual(r.read(),raw)
+        self.assertFalse((projects.DIR/a["id"]/"upload-staging"/sid).exists())
+        # A small identical binary document reuses its exact ID; if deleted,
+        # a deliberate re-upload restores it instead of rejecting the user.
+        meta={"project_id":a["id"],"filename":"RREO.txt"}
+        def binary():
+            req=Request(self.origin+base+"/documents",data=b"RREO texto",headers={"Content-Type":"application/octet-stream","X-Document-Metadata":quote(json.dumps(meta))},method="POST")
+            with urlopen(req,timeout=20) as r:return json.load(r)
+        first=binary()
+        duplicate=binary()
+        self.assertEqual(duplicate["id"],first["id"])
+        self.assertEqual(duplicate["upload_status"],"already_present")
+        self.call(base+"/documents/"+first["id"]+"/delete",{"project_id":a["id"],"confirmed":True})
+        restored=binary()
+        self.assertEqual(restored["id"],first["id"])
+        self.assertEqual(restored["upload_status"],"restored")
+        _,lib=self.call(base+"/library")
+        self.assertEqual(lib["total"],2)
+
+
 if __name__=="__main__":
     unittest.main()

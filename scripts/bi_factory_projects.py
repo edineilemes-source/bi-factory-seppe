@@ -183,7 +183,7 @@ def upload(payload):
     if len(data)>MAX_LEGACY_SOURCE:raise ValueError("Envio JSON limitado a 12 MB; use o envio binário.")
     return upload_bytes(payload,data)
 
-def upload_bytes(payload,data):
+def upload_bytes(payload,data,*,reuse=False):
     if not isinstance(payload,dict):raise ValueError("Dados inválidos")
     project_id = _validate_id(payload.get("project_id"))
     get(project_id)
@@ -218,23 +218,42 @@ def upload_bytes(payload,data):
     with LOCK:
         path = _sources_path(project_id)
         rows = _read(path, [])
-        if any(x.get("sha256") == digest for x in rows):
-            raise ValueError("Esse documento já foi enviado para este projeto")
+        duplicates=[x for x in rows if x.get("type")=="document" and x.get("sha256")==digest]
+        if duplicates:
+            if not reuse:raise ValueError("Esse documento já foi enviado para este projeto")
+            from bi_knowledge_library import _files,_file_matches,restore_document
+            # Prefer an active record and preserve its title, ID and index.
+            existing=next((x for x in duplicates if not x.get("deleted_at")),duplicates[0])
+            original,trash=_files(project_id,existing)
+            if existing.get("deleted_at"):
+                # An explicit new upload is permission to recover the same
+                # document, never to duplicate it or change its metadata.
+                if not original.exists() and not trash.exists():
+                    original.parent.mkdir(parents=True,exist_ok=True)
+                    _store_original(original,data)
+                restore_document(project_id,existing["id"])
+                recovered=next(x for x in _read(path,[]) if x["id"]==existing["id"])
+                return {**recovered,"upload_status":"restored"}
+            if not original.exists():
+                original.parent.mkdir(parents=True,exist_ok=True)
+                _store_original(original,data)
+            if not _file_matches(original,digest):raise ValueError("Integridade do original existente divergente")
+            return {**existing,"upload_status":"already_present"}
         target_dir = DIR / project_id / "originals"
         target_dir.mkdir(parents=True, exist_ok=True)
         destination = target_dir / (digest + ext)
         if not destination.exists():
-            fd, tmp = tempfile.mkstemp(prefix=".source-", dir=target_dir)
-            try:
-                with os.fdopen(fd, "wb") as output:
-                    output.write(data)
-                    output.flush()
-                    os.fsync(output.fileno())
-                os.chmod(tmp, 0o600)
-                os.replace(tmp, destination)
-            finally:
-                if os.path.exists(tmp):
-                    os.unlink(tmp)
+            _store_original(destination,data)
         rows.append(item)
         _write(path, rows)
     return item
+
+def _store_original(destination,data):
+    fd,tmp=tempfile.mkstemp(prefix=".source-",dir=destination.parent)
+    try:
+        with os.fdopen(fd,"wb") as output:
+            output.write(data);output.flush();os.fsync(output.fileno())
+        os.chmod(tmp,0o600)
+        os.replace(tmp,destination)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
