@@ -54,7 +54,7 @@ export default function KnowledgeWorkspace({project}){
   <section id={prefix+"-panel-buscar"} role="tabpanel"
    aria-labelledby={prefix+"-tab-buscar"} hidden={active!=="buscar"}
    className="knowledgeWorkPane">
-   <KnowledgeSourceSearch key={project.id} project={project} onDocumentsChanged={refresh} onGoLibrary={()=>select("biblioteca")} onGoCompiler={()=>select("compilar")}/>
+   <KnowledgeSourceSearch key={project.id} project={project} revision={revision} onDocumentsChanged={refresh} onGoLibrary={()=>select("biblioteca")} onGoCompiler={()=>select("compilar")}/>
   </section>
   <section id={prefix+"-panel-biblioteca"} role="tabpanel"
    aria-labelledby={prefix+"-tab-biblioteca"} hidden={active!=="biblioteca"}

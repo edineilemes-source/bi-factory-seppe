@@ -9,6 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from urllib.parse import quote
+import hashlib
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"scripts"))
@@ -85,6 +87,47 @@ class ProjectsApiTests(unittest.TestCase):
             self.assertEqual(cm.exception.code,400)
         _,result=self.call("/api/projects/"+project["id"]+"/knowledge")
         self.assertEqual(result["items"],[])
+
+
+    def test_binary_upload_above_old_limit_and_delete_restore(self):
+        _,a=self.call("/api/projects",{"name":"Acervo local","theme":"Fiscal"})
+        _,b=self.call("/api/projects",{"name":"Outro","theme":"Outro"})
+        path="/api/projects/"+a["id"]
+        raw=b"%PDF-1.4\n"+b"test "*((13*1024*1024)//5)
+        metadata={"project_id":a["id"],"filename":"Relatório grande.pdf","document_kind":"relatorio"}
+        req=Request(self.origin+path+"/documents",data=raw,headers={"Content-Type":"application/octet-stream","X-Document-Metadata":quote(json.dumps(metadata))},method="POST")
+        with urlopen(req,timeout=20) as res:
+            self.assertEqual(res.status,201)
+            doc=json.load(res)
+        self.assertGreater(doc["size_bytes"],12*1024*1024)
+        self.assertEqual(doc["sha256"],hashlib.sha256(raw).hexdigest())
+        url=path+"/documents/"+doc["id"]
+        with urlopen(self.origin+url+"/download",timeout=20) as res:
+            self.assertEqual(res.read(),raw)
+        _,other=self.call("/api/projects/"+b["id"]+"/library")
+        self.assertFalse(other["documents"])
+        self.call(url,method="DELETE")
+        _,lib=self.call(path+"/library")
+        self.assertTrue(lib["documents"][0]["deleted_at"])
+        with self.assertRaises(HTTPError):urlopen(self.origin+url+"/download",timeout=5)
+        self.call(url+"/restore",{"project_id":a["id"]})
+        _,lib=self.call(path+"/library")
+        self.assertTrue(lib["documents"][0]["file_available"])
+        with urlopen(self.origin+url+"/download",timeout=20) as res:
+            self.assertEqual(hashlib.sha256(res.read()).hexdigest(),doc["sha256"])
+
+    def test_binary_limit_and_project_scope(self):
+        _,a=self.call("/api/projects",{"name":"Acervo","theme":"Fiscal"})
+        path="/api/projects/"+a["id"]+"/documents"
+        meta={"project_id":"wrong-project","filename":"a.txt"}
+        req=Request(self.origin+path,data=b"abc",headers={"Content-Type":"application/octet-stream","X-Document-Metadata":quote(json.dumps(meta))},method="POST")
+        with self.assertRaises(HTTPError) as cm:urlopen(req,timeout=5)
+        self.assertEqual(cm.exception.code,400)
+        meta["project_id"]=a["id"]
+        # Exercise the HTTP limit without allocating or sending 100 MiB.
+        req=Request(self.origin+path,data=b"abc",headers={"Content-Type":"application/octet-stream","X-Document-Metadata":quote(json.dumps(meta)),"Content-Length":str(projects.MAX_SOURCE+1)},method="POST")
+        with self.assertRaises(HTTPError) as cm:urlopen(req,timeout=5)
+        self.assertEqual(cm.exception.code,413)
 
 
 if __name__=="__main__":

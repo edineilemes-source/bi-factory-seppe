@@ -29,19 +29,19 @@ export function DomainManager({projectId,onChanged}){
   setNotice(path==="create"?"Domínio cadastrado.":"Vínculos documentais salvos.");
   await refresh();onChanged?.(result);
  }catch(e){setFailure(e.message)}finally{setBusy(false)}};
- return <section style={panel}>
+ return <section className="knowledgePanel knowledgeDomainManager">
   <h3>Domínios de conhecimento</h3>
-  <p>Organize o acervo por assunto. Um PDF pode ser vinculado a vários domínios sem ser importado novamente.</p>
+  <p>Organize o acervo por assunto. Um documento pode ser vinculado a vários domínios sem ser importado novamente.</p>
   {(error||failure)&&<p role="alert">{error||failure}</p>}{notice&&<p role="status">{notice}</p>}
-  <div style={line}><label>Novo domínio <input value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: CAPAG, Folha de pagamento"/></label>
+  <div className="knowledgeDomainCreate"><label className="knowledgeField">Novo domínio <input value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: CAPAG, Folha de pagamento"/></label>
    <button disabled={busy||!name.trim()} onClick={()=>act("create",{name})}>Criar domínio</button></div>
-  <label>Domínio para organizar <select value={selected} onChange={e=>{
+  <label className="knowledgeField">Domínio para organizar <select value={selected} onChange={e=>{
    setSelected(e.target.value);setDocs(registry.domains.find(x=>x.id===e.target.value)?.documents||[]);
   }}><option value="">Selecione</option>{registry.domains.map(x=><option key={x.id} value={x.id}>{x.name} · {x.documents.filter(id=>registry.documents.some(doc=>doc.id===id)).length} documento(s)</option>)}</select></label>
   {d&&<>
-   <strong>Documentos existentes neste projeto</strong>
-   {registry.documents.length?registry.documents.map(doc=><label key={doc.id} style={line}><input type="checkbox" checked={docs.includes(doc.id)} onChange={e=>setDocs(old=>e.target.checked?[...old,doc.id]:old.filter(x=>x!==doc.id))}/>{doc.title}</label>):<p>Nenhum documento disponível.</p>}
-   <button disabled={busy} onClick={()=>act("documents",{domain_id:d.id,documents:docs.filter(id=>registry.documents.some(doc=>doc.id===id))})}>Salvar vínculos</button>
+   <div className="knowledgeDomainHeader"><strong>Documentos existentes neste projeto</strong><span>{docs.filter(id=>registry.documents.some(doc=>doc.id===id)).length} selecionados</span></div><div className="knowledgeDomainDocuments">
+   {registry.documents.length?registry.documents.map(doc=><label key={doc.id} className="knowledgeDomainDoc"><input type="checkbox" checked={docs.includes(doc.id)} onChange={e=>setDocs(old=>e.target.checked?[...old,doc.id]:old.filter(x=>x!==doc.id))}/>{doc.title}</label>):<p>Nenhum documento disponível.</p>}</div>
+   <button type="button" className="knowledgePrimaryButton" disabled={busy} onClick={()=>act("documents",{domain_id:d.id,documents:docs.filter(id=>registry.documents.some(doc=>doc.id===id))})}>Salvar vínculos</button>
   </>}
  </section>;
 }

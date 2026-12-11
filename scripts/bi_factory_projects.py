@@ -35,7 +35,8 @@ LEGACY = {
     "created_at": None,
 }
 from bi_knowledge_readers import FORMATS as VALID_SOURCE, KINDS
-MAX_SOURCE = 12 * 1024 * 1024
+MAX_SOURCE = 100 * 1024 * 1024
+MAX_LEGACY_SOURCE = 12 * 1024 * 1024
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{2,90}$")
 _ALLOWED_FIELDS = {"name", "theme", "description", "scope", "goal", "audience", "organization"}
 
@@ -172,8 +173,18 @@ def research(payload):
     return item
 
 def upload(payload):
-    if not isinstance(payload, dict):
-        raise ValueError("Dados inválidos")
+    """Compatibility JSON endpoint; larger originals use the binary route."""
+    if not isinstance(payload, dict):raise ValueError("Dados inválidos")
+    encoded=payload.get("base64")
+    if not isinstance(encoded,str) or len(encoded)>4*MAX_LEGACY_SOURCE//3+16:
+        raise ValueError("Envio JSON limitado a 12 MB; use o envio binário.")
+    try:data=base64.b64decode(encoded,validate=True)
+    except (ValueError,binascii.Error) as err:raise ValueError("Arquivo inválido") from err
+    if len(data)>MAX_LEGACY_SOURCE:raise ValueError("Envio JSON limitado a 12 MB; use o envio binário.")
+    return upload_bytes(payload,data)
+
+def upload_bytes(payload,data):
+    if not isinstance(payload,dict):raise ValueError("Dados inválidos")
     project_id = _validate_id(payload.get("project_id"))
     get(project_id)
     name = payload.get("filename")
@@ -181,15 +192,8 @@ def upload(payload):
         "/" in name or "\\" in name or name in {".", ".."} or
         Path(name).suffix.lower() not in VALID_SOURCE):
         raise ValueError("Documento inválido ou formato não suportado")
-    encoded = payload.get("base64")
-    if not isinstance(encoded, str) or len(encoded) > 4 * MAX_SOURCE // 3 + 16:
-        raise ValueError("Documento maior que 12 MB")
-    try:
-        data = base64.b64decode(encoded, validate=True)
-    except (ValueError, binascii.Error) as err:
-        raise ValueError("Arquivo inválido") from err
     if not data or len(data) > MAX_SOURCE:
-        raise ValueError("Documento vazio ou excede 12 MB")
+        raise ValueError("Documento vazio ou excede 100 MB")
     ext = Path(name).suffix.lower()
     if ext == ".pdf" and not data.startswith(b"%PDF-"):
         raise ValueError("Conteúdo não corresponde a PDF")

@@ -104,3 +104,46 @@
 .knowledgeLibraryAdvanced>.card{margin-top:15px!important}
 .knowledgeNotice{color:#2a7b63;background:#f0faf7;padding:10px 12px;border-radius:8px;font-size:13px}
 @media(max-width:530px){.knowledgeLibraryOverview{padding:12px}.knowledgeLibrarySummary{grid-template-columns:1fr 1fr 1fr;gap:5px}.knowledgeLibrarySummary>div{padding:9px}.knowledgeLibrarySummary strong{font-size:20px}.knowledgeLibrarySummary span{font-size:11px}.knowledgeLibraryRows article{padding:11px}}
+
+/* Knowledge: shared controls, document queue and separated acquisition stages. */
+.knowledgeWorkspace .knowledgeWorkTabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.knowledgeIntake,.knowledgeAcquisition{display:grid;gap:16px;min-width:0}
+.knowledgePanel{background:#fff;border:1px solid #dce6ef;border-radius:12px;padding:20px;display:grid;gap:14px;min-width:0;color:#213246}
+.knowledgePanel[hidden]{display:none!important}
+.knowledgePanel h2,.knowledgePanel h3,.knowledgePanel p{margin:0;overflow-wrap:anywhere}
+.knowledgePanel p{line-height:1.55}
+.knowledgeUploadForm>label:not(:has(input[type="checkbox"])),.knowledgeField{display:grid;gap:6px;font-size:13px;font-weight:650;color:#415a71;min-width:0}
+.knowledgeWorkspace .knowledgePanel input:not([type="checkbox"]):not([type="file"]),.knowledgeWorkspace .knowledgePanel select,.knowledgeWorkspace .knowledgeField input{border:1px solid #c8d7e2;border-radius:8px;padding:10px 12px;min-width:0;max-width:100%;font:inherit;color:#213246;background:#fff;box-sizing:border-box}
+.knowledgeWorkspace .knowledgePanel button:not(.knowledgeQuietButton):not(.knowledgeDangerButton),.knowledgePrimaryButton{font:inherit;font-size:13px;font-weight:700;line-height:1.35;padding:10px 14px;border:1px solid #216884;border-radius:8px;background:#216884;color:#fff;cursor:pointer}
+.knowledgeWorkspace button:disabled{opacity:.5;cursor:not-allowed}
+.knowledgeWorkspace button:focus-visible,.knowledgeWorkspace input:focus-visible,.knowledgeWorkspace select:focus-visible{outline:2px solid #317f9c;outline-offset:2px}
+.knowledgeWorkspace .knowledgeUploadForm>button:first-of-type{background:#f3f9fc;color:#216884;border:2px dashed #92b6c7}
+.knowledgeQueue{display:grid;gap:7px;padding:12px;background:#f7fafc;border:1px solid #dce6ef;border-radius:9px}
+.knowledgeQueue h3{font-size:14px}
+.knowledgeQueueRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e3ebf0}
+.knowledgeQueueRow:last-child{border:0}
+.knowledgeQueueRow span{min-width:0;overflow-wrap:anywhere}
+.knowledgeQueueRow small{display:block;color:#697b89;font-size:12px;margin-top:4px}
+.knowledgeDocMain{flex:1;min-width:0;overflow-wrap:anywhere}
+.knowledgeDangerButton{border:1px solid #e4b6b2;background:#fff;color:#a12b2b;border-radius:8px;padding:9px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.knowledgeDangerButton:hover{background:#fff3f2}
+.knowledgePdfLinks{align-items:center;gap:8px}
+.knowledgePdfLinks .knowledgeQuietButton{text-decoration:none;display:inline-block}
+.knowledgeConfirm{display:grid;gap:10px;border:1px solid #e4b6b2;background:#fffaf9;border-radius:9px;padding:15px}
+.knowledgeConfirm p{margin:0;font-size:13px;line-height:1.5}
+.knowledgeSubnav{display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid #e2eaf0}
+.knowledgeWorkspace .knowledgeSubnav button:not(.isActive){background:#fff;color:#216884;border-color:#c8d7e2}
+.knowledgeWorkspace .knowledgeSubnav button.isActive{background:#216884;color:#fff}
+.knowledgeMetrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.knowledgeMetrics>div{min-width:0;overflow-wrap:anywhere}
+.knowledgeJobStatus{background:#f5f9fc;border:1px solid #e2eaf0;border-radius:8px;padding:12px}
+.knowledgeAcquisition progress{height:12px;width:100%;accent-color:#217b97}
+.knowledgeAcquisition details>summary{font-weight:650;color:#316a86}
+.knowledgeDomainCreate{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.knowledgeDomainCreate label{flex:1 1 240px}
+.knowledgeDomainHeader{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.knowledgeDomainDocuments{display:grid;gap:6px;max-height:360px;overflow:auto;padding:10px;border:1px solid #dce6ef;border-radius:8px}
+.knowledgeDomainDoc{display:flex;align-items:flex-start;gap:10px;padding:8px;font-size:13px;overflow-wrap:anywhere}
+.knowledgeDomainDoc input{flex:none;accent-color:#216884}
+@media(max-width:900px){.knowledgeWorkspace .knowledgeWorkTabs{grid-template-columns:repeat(2,minmax(0,1fr))}.knowledgeMetrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:530px){.knowledgeWorkspace .knowledgeWorkTabs{grid-template-columns:1fr}.knowledgeMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.knowledgePanel{padding:12px}.knowledgeSubnav{flex-direction:column}}

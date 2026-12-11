@@ -23,17 +23,20 @@ export function KnowledgeCompilerPanel({projectId}){
  useEffect(()=>{if(!projectId)return;refresh();const t=setInterval(refresh,5000);return()=>clearInterval(t)},[projectId,refresh]);
  useEffect(()=>{let alive=true;if(projectId)api(projectId,"catalog").then(c=>{if(alive)setGroups(c.groups||[])}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[projectId,status?.records,status?.approved,status?.groups,status?.job?.status]);
  const action=async(path,body)=>{setBusy(true);setError("");try{await api(projectId,path,body);await refresh();if(path==="review"){const c=await api(projectId,"catalog");setGroups(c.groups||[])}}catch(e){setError(e.message)}finally{setBusy(false)}};
+ const [area,setArea]=useState("processar");
  const running=["running","queued"].includes(status?.job?.status);
  const filtered=groups.filter(g=>(!filter||g.categoria_sugerida===filter)&&(!search||g.nomes.join(" ").toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR"))));
- return <section style={panel}>
-  <h2>Motor de aquisição de conhecimento</h2>
-  <DomainManager projectId={projectId}/>
-  <p>Primeiro localize rapidamente termos nas páginas indexadas, sem usar o Ollama. Depois, se necessário, aprofunde a interpretação com a IA local. Os resultados ficam no acervo.</p>
+ return <section className="knowledgeAcquisition">
+  <header className="knowledgePanel"><h2>Aquisição de conhecimento</h2><p className="hint">Organize os assuntos, processe o acervo e revise os resultados em etapas separadas.</p>
+  <nav className="knowledgeSubnav" aria-label="Etapas de aquisição">{[["dominios","1. Domínios"],["processar","2. Processamento"],["resultados","3. Resultados"]].map(([id,title])=><button key={id} type="button" aria-pressed={area===id} className={area===id?"isActive":""} onClick={()=>setArea(id)}>{title}</button>)}</nav></header>
+  {area==="dominios"&&<DomainManager projectId={projectId}/>}
+  <section className="knowledgePanel" hidden={area!=="processar"}>
+  <h3>Processamento do acervo</h3><p className="hint">A varredura lexical é rápida; a interpretação por IA é local e incremental. O processamento considera o acervo ativo do projeto.</p>
   {error&&<p role="alert" style={{color:"#a32a2a"}}>{error}</p>}
-  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(125px,1fr))",gap:8}}>
-   {[["Documentos ativos",status?.documents],["Documentos indexados",status?.indexed],["Registros",status?.records],["Grupos",status?.groups],["Aprovados",status?.approved]].map(([n,v])=><div key={n} style={{padding:12,background:"#f4f8fb",borderRadius:8}}><strong style={{fontSize:23}}>{v??"—"}</strong><div style={hint}>{n}</div></div>)}
+  <div className="knowledgeMetrics">
+   {[["Documentos ativos",status?.documents],["Documentos indexados",status?.indexed],["Registros candidatos",status?.records],["Grupos",status?.groups],["Aprovados",status?.approved]].map(([n,v])=><div key={n} style={{padding:12,background:"#f4f8fb",borderRadius:8}}><strong style={{fontSize:23}}>{v??"—"}</strong><div style={hint}>{n}</div></div>)}
   </div>
-  <p role="status"><b>{statuses[status?.job?.status]||"Consultando…"}</b> {status?.job?.phase&&" · "+(labels[status.job.phase]||status.job.phase)} {status?.job?.page?" · página "+status.job.page:""} {status?.job?.processed!=null?" · "+status.job.processed+" tentativas neste lote":""} {status?.job?.failed?" · "+status.job.failed+" falhas":""}</p>
+  <p className="knowledgeJobStatus" role="status"><b>{statuses[status?.job?.status]||"Consultando…"}</b> {status?.job?.phase&&" · "+(labels[status.job.phase]||status.job.phase)} {status?.job?.page?" · página "+status.job.page:""} {status?.job?.processed!=null?" · "+status.job.processed+" tentativas neste lote":""} {status?.job?.failed?" · "+status.job.failed+" falhas":""}</p>
   {status?.job?.error&&<p role="alert">Motivo: {status.job.error}</p>}
   <label>Varredura lexical (não é interpretação por IA): {status?.scanned??0} / {status?.scan_total??0} trechos <progress value={status?.scanned??0} max={Math.max(1,status?.scan_total??1)} style={{width:"100%"}}/></label>
   <label>Interpretação geral por IA: {status?.done??0} / {status?.planned??0} trechos <progress value={status?.done??0} max={Math.max(1,status?.planned??1)} style={{width:"100%"}}/></label>
@@ -45,8 +48,9 @@ export function KnowledgeCompilerPanel({projectId}){
    <label><input type="checkbox" checked={status?.auto===true} disabled={busy||!status} onChange={e=>action("settings",{auto:e.target.checked})}/> Processar automaticamente novos documentos</label>
   </div>
   <p style={hint}>A opção automática faz a varredura lexical após inclusão/indexação. A interpretação IA é opcional e incremental, uma fila por trecho. Resultados lexicais são hipóteses por vocabulário, não compreensão de fórmulas, vigência ou relações. Checkpoints persistem após interrupções. {status?.source}</p>
-  <hr/>
-  <h2>Dicionário semântico</h2>
+  </section>
+  <section className="knowledgePanel" hidden={area!=="resultados"}>
+  <h3>Dicionário semântico</h3>
   <div style={toolbar}><label>Categoria <select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}><option value="">Todas</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v} ({status?.categories?.[k]||0})</option>)}</select></label>
   <label>Pesquisar <input value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}} placeholder="CAPAG, empenho…"/></label></div>
   <p style={hint}>{filtered.length} grupos · candidatos exigem revisão, inclusive classificação e vigência.</p>
@@ -65,6 +69,7 @@ export function KnowledgeCompilerPanel({projectId}){
    </article>)}
   </details>)}
   <div style={toolbar}><button disabled={!page} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page+1}</span><button disabled={(page+1)*20>=filtered.length} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>
+  </section>
  </section>;
 }
 export function KnowledgeModelProposal({projectId,fields=[],analysisId}){

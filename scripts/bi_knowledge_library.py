@@ -22,7 +22,7 @@ from uuid import UUID
 import bi_factory_projects as projects
 
 _LOCK=projects.LOCK
-SIZE_LIMIT=25*1024*1024
+SIZE_LIMIT=projects.MAX_SOURCE
 MAX_PAGES=240
 MAX_TEXT_PER_PAGE=7000
 MAX_DOCS_PER_BATCH=6
@@ -76,7 +76,7 @@ def read_document_bytes(project_id,doc_id):
     if doc.get("type")!="document":raise ValueError("Esta referência é uma página oficial, não um PDF")
     original,_=_files(project_id,doc)
     if not original.is_file():raise ValueError("Arquivo original não localizado no repositório")
-    if original.stat().st_size>SIZE_LIMIT:raise ValueError("PDF acima de 25 MB")
+    if original.stat().st_size>SIZE_LIMIT:raise ValueError("Arquivo acima de 100 MB")
     raw=original.read_bytes()
     if hashlib.sha256(raw).hexdigest()!=doc["sha256"]:
         raise ValueError("Integridade SHA-256 divergente — arquivo não será usado")
