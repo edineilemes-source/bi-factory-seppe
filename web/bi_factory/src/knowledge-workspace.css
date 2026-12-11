@@ -147,3 +147,8 @@
 .knowledgeDomainDoc input{flex:none;accent-color:#216884}
 @media(max-width:900px){.knowledgeWorkspace .knowledgeWorkTabs{grid-template-columns:repeat(2,minmax(0,1fr))}.knowledgeMetrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:530px){.knowledgeWorkspace .knowledgeWorkTabs{grid-template-columns:1fr}.knowledgeMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.knowledgePanel{padding:12px}.knowledgeSubnav{flex-direction:column}}
+
+.knowledgeDeleteDialog{width:min(480px,calc(100% - 32px));max-height:85vh;overflow:auto;box-sizing:border-box;margin:auto;padding:22px;color:#213246;box-shadow:0 12px 40px #20334633;z-index:1000}
+.knowledgeDeleteDialog:not([open]){display:none}
+.knowledgeDeleteDialog::backdrop{background:#15253666}
+.knowledgeDeleteDialog .knowledgeError{padding:0}
