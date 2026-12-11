@@ -181,7 +181,22 @@ class Handler(visual_editor_server.Handler):
             return False
         try:
             parts = path.strip("/").split("/")
-            if method == "GET":
+            if method=="POST" and len(parts)==4 and parts[3]=="documents" and self.headers.get("Content-Type","").split(";")[0].strip().lower()=="application/octet-stream":
+                from urllib.parse import unquote
+                size=int(self.headers.get("Content-Length") or 0)
+                if not 0<size<=projects.MAX_SOURCE:
+                    self.close_connection=True
+                    self._analytics_send({"error":"Arquivo vazio ou acima de 100 MB"},413)
+                    return True
+                metadata=self.headers.get("X-Document-Metadata","")
+                if not metadata or len(metadata)>12000:raise ValueError("Metadados de documento inválidos")
+                data=json.loads(unquote(metadata,errors="strict"))
+                if not isinstance(data,dict) or data.get("project_id")!=parts[2]:raise ValueError("Projeto inconsistente")
+                projects.get(parts[2])
+                raw=self.rfile.read(size)
+                if len(raw)!=size:raise ValueError("Envio incompleto")
+                result=projects.upload_bytes(data,raw)
+            elif method == "GET":
                 if len(parts) == 2:
                     result = {"projects": projects.projects()}
                 elif len(parts) == 3:
