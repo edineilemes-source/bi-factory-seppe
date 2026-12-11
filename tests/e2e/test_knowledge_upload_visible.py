@@ -89,8 +89,9 @@ def test_visible_upload_and_pdf_indexing():
                 assert [x[1]["document_ids"] for x in calls if x[0]=="read-documents"]==[["RREO.pdf"],["RGF.pdf"]]
                 assert not any(x[0]=="discover" for x in calls)
                 expect(page.get_by_role("button",name="Pesquisar documentos",exact=True)).to_have_count(0)
-                expect(page.get_by_text("Aquisição de conhecimento iniciada.",exact=False)).to_be_visible()
-                assert any(x[0]=="start" for x in calls)
+                expect(page.get_by_label("Após o envio")).to_have_value("index")
+                expect(page.get_by_text("2 de 3 arquivo(s) recebido(s).",exact=True)).to_be_visible()
+                assert not any(x[0]=="start" for x in calls)
                 # Retrying does not re-upload successful files.
                 panel.get_by_role("button",name="Adicionar documentos ao conhecimento").click()
                 expect(panel.get_by_text("rejected.pdf — Não enviado: Arquivo inválido",exact=False)).to_be_visible()
