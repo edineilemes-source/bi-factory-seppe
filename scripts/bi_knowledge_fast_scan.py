@@ -44,14 +44,15 @@ def counts(db,queue):
     done={r[0] for r in db.execute("SELECT id FROM compiled_chunks WHERE engine=?",(ENGINE,))}
     return len(ids&done),len(ids)
 
-def scan(db,queue,cancel,notify):
+def scan(db,queue,cancel,notify,*,reprocess=False):
     done={r[0] for r in db.execute("SELECT id FROM compiled_chunks WHERE engine=?",(ENGINE,))}
+    if reprocess:done=set()
     total=len(queue);processed=sum(j[0] in done for j in queue)
     notify(processed,total)
     for cid,doc,page,offset,text in queue:
         if cancel():break
         if cid in done:continue
-        compile_chunk(db,doc,page,offset,text,MODEL,extract,ENGINE)
+        compile_chunk(db,doc,page,offset,text,MODEL,extract,ENGINE,reprocess=reprocess)
         processed+=1
         if processed%25==0:notify(processed,total)
     notify(processed,total)
