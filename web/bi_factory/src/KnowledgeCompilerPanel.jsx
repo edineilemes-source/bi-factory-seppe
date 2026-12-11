@@ -31,7 +31,7 @@ export function KnowledgeCompilerPanel({projectId}){
   <p>Primeiro localize rapidamente termos nas páginas indexadas, sem usar o Ollama. Depois, se necessário, aprofunde a interpretação com a IA local. Os resultados ficam no acervo.</p>
   {error&&<p role="alert" style={{color:"#a32a2a"}}>{error}</p>}
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(125px,1fr))",gap:8}}>
-   {[["PDFs ativos",status?.documents],["PDFs indexados",status?.indexed],["Registros",status?.records],["Grupos",status?.groups],["Aprovados",status?.approved]].map(([n,v])=><div key={n} style={{padding:12,background:"#f4f8fb",borderRadius:8}}><strong style={{fontSize:23}}>{v??"—"}</strong><div style={hint}>{n}</div></div>)}
+   {[["Documentos ativos",status?.documents],["Documentos indexados",status?.indexed],["Registros",status?.records],["Grupos",status?.groups],["Aprovados",status?.approved]].map(([n,v])=><div key={n} style={{padding:12,background:"#f4f8fb",borderRadius:8}}><strong style={{fontSize:23}}>{v??"—"}</strong><div style={hint}>{n}</div></div>)}
   </div>
   <p role="status"><b>{statuses[status?.job?.status]||"Consultando…"}</b> {status?.job?.phase&&" · "+(labels[status.job.phase]||status.job.phase)} {status?.job?.page?" · página "+status.job.page:""} {status?.job?.processed!=null?" · "+status.job.processed+" tentativas neste lote":""} {status?.job?.failed?" · "+status.job.failed+" falhas":""}</p>
   {status?.job?.error&&<p role="alert">Motivo: {status.job.error}</p>}
@@ -42,7 +42,7 @@ export function KnowledgeCompilerPanel({projectId}){
    <label>Lote <select value={limit} onChange={e=>setLimit(Number(e.target.value))} disabled={running||mode==="quick"}><option value={5}>5 trechos IA</option><option value={20}>20 trechos</option><option value={100}>100 trechos</option><option value={0}>Todos os pendentes elegíveis</option></select></label>
    <button disabled={busy||running||!status?.documents} onClick={()=>action("start",{mode,limit:mode==="quick"?0:limit})}>{mode==="quick"?"Mapear acervo rapidamente":"Interpretar com IA"}</button>
    <button disabled={!running||busy} onClick={()=>action("pause",{})}>Pausar após trecho atual</button>
-   <label><input type="checkbox" checked={status?.auto===true} disabled={busy||!status} onChange={e=>action("settings",{auto:e.target.checked})}/> Processar automaticamente novos PDFs</label>
+   <label><input type="checkbox" checked={status?.auto===true} disabled={busy||!status} onChange={e=>action("settings",{auto:e.target.checked})}/> Processar automaticamente novos documentos</label>
   </div>
   <p style={hint}>A opção automática faz a varredura lexical após inclusão/indexação. A interpretação IA é opcional e incremental, uma fila por trecho. Resultados lexicais são hipóteses por vocabulário, não compreensão de fórmulas, vigência ou relações. Checkpoints persistem após interrupções. {status?.source}</p>
   <hr/>
@@ -55,9 +55,9 @@ export function KnowledgeCompilerPanel({projectId}){
    {g.nomes.length>1&&<p style={hint}>Variações: {g.nomes.join(" · ")}</p>}
    {g.relacao&&<p>{g.relacao.source} — {g.relacao.predicate} — {g.relacao.target}</p>}
    {g.evidencias.map(e=><article key={e.id} style={{padding:12,borderTop:"1px solid #e0e9ef"}}>
-    <b>{e.documento} · página {e.pagina}</b><p style={{whiteSpace:"pre-wrap"}}>{e.trecho}</p>
+    <b>{e.documento} · página/segmento {e.pagina}</b><p style={{whiteSpace:"pre-wrap"}}>{e.trecho}</p>
     <p style={hint}>Origem: {e.motor==="lexical-scan-v1"?"Varredura lexical (não IA)":"Extração IA"} · Classificação original: {labels[e.classificacao_original]||e.classificacao_original} · {e.status_original}</p>
-    <a href={"/api/projects/"+encodeURIComponent(projectId)+"/documents/"+encodeURIComponent(e.document_id)+"/view"} target="_blank" rel="noreferrer">Conferir PDF</a>
+    <a href={"/api/projects/"+encodeURIComponent(projectId)+"/documents/"+encodeURIComponent(e.document_id)+"/view"} target="_blank" rel="noreferrer">Conferir original</a>
     <div style={toolbar}>
      <button disabled={busy||e.status_original==="approved"} onClick={()=>{if(window.confirm("Aprovar o registro original após verificar a evidência?"))action("review",{id:e.id,decision:"approved",confirmed:true})}}>Aprovar registro original</button>
      <button disabled={busy} onClick={()=>{if(window.confirm("Rejeitar este registro?"))action("review",{id:e.id,decision:"rejected",confirmed:true})}}>Rejeitar</button>
