@@ -154,7 +154,11 @@ export default function KnowledgeLibrary({
        if(!window.confirm("Remover '"+doc.title+"' do acervo e do índice de conhecimento? "+
         "O arquivo será guardado na lixeira para recuperação."))return;
        execute(async()=>{
-        await libraryApi(api+"/documents/"+encodeURIComponent(doc.id),null,"DELETE");
+        const result=await libraryApi(api+"/documents/"+encodeURIComponent(doc.id)+"/delete",{project_id:id,confirmed:true});
+        if(result.ok!==true||result.document_id!==doc.id)throw Error("O servidor não confirmou a exclusão.");
+        const check=await libraryApi(api+"/library");
+        if(!check.documents?.some(x=>x.id===doc.id&&x.deleted_at))throw Error("A exclusão não foi confirmada no acervo.");
+        setDocuments(check.documents);
         onDocumentDeleted?.(doc.id);
         setSelected(old=>old.filter(x=>x!==doc.id));
         setMatches(null);

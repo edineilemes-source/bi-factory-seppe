@@ -71,3 +71,29 @@ class TestLocalKnowledge(unittest.TestCase):
         row=library.read_selected({"project_id":self.pid,"document_ids":[doc["id"]]})["read"][0]
         self.assertGreater(row["stats"]["pages_with_text"],0)
         self.assertTrue(library.query_concepts(self.pid,"RREO")["matches"])
+
+    def test_legacy_id_and_duplicate_trash_are_removable(self):
+        from uuid import UUID
+        doc=self.upload("antigo.txt",b"RREO antigo")
+        path=projects._sources_path(self.pid)
+        rows=projects._read(path,[])
+        legacy=UUID(doc["id"]).hex
+        rows[0]["id"]=legacy
+        projects._write(path,rows)
+        original,trash=library._files(self.pid,rows[0])
+        trash.parent.mkdir(parents=True,exist_ok=True)
+        trash.write_bytes(original.read_bytes())
+        result=library.delete_document(self.pid,legacy)
+        self.assertEqual(result["document_id"],legacy)
+        self.assertEqual(library.list_library(self.pid)["total"],0)
+        self.assertEqual(original.read_bytes(),trash.read_bytes())
+        library.restore_document(self.pid,legacy)
+        self.assertEqual(library.read_document_bytes(self.pid,legacy)[0],b"RREO antigo")
+    def test_delete_metadata_failure_rolls_back_move(self):
+        doc=self.upload("falha.txt",b"RGF rollback")
+        original,trash=library._files(self.pid,doc)
+        with patch.object(projects,"_write",side_effect=OSError("synthetic write failure")):
+            with self.assertRaises(OSError):library.delete_document(self.pid,doc["id"])
+        self.assertTrue(original.is_file())
+        self.assertFalse(trash.exists())
+        self.assertEqual(library.list_library(self.pid)["total"],1)
