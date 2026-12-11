@@ -71,14 +71,14 @@ def memory_status(project_id):
         else:
             complete.append(doc)
     return {
-        "project_id": project_id, "pdfs_available": len(docs),
+        "project_id": project_id, "pdfs_available": len(docs), "documents_available": len(docs),
         "indexed_documents": len(complete), "pending_documents": len(pending),
         "without_text": len(empty),
         "indexed_pages": sum(indexed[x["id"]]["stats"].get("pages_with_text", 0)
                              for x in complete),
         "status": "ready" if complete else "empty",
         "note": ("Memória documental local do projeto. A Modelagem recupera "
-                 "trechos dos PDFs com fonte e página; não é treinamento de IA."),
+                 "trechos dos documentos com fonte e página/segmento; não é treinamento de IA."),
     }
 
 
@@ -251,7 +251,7 @@ def ask_question(payload):
                 "answer":None,"answer_type":"not_indexed",
                 "evidence":[],"suggestion":suggestion,
                 "indexed_documents":0,"ai_enabled":False,
-                "message":"Ainda não há PDFs com texto indexado. Use 'Ler PDFs e incorporar conhecimento'.",
+                "message":"Ainda não há documentos com texto indexado. Use 'Ler documentos e incorporar conhecimento'.",
                 "review_required":True}
     collected=[]
     seen=set()
@@ -274,7 +274,7 @@ def ask_question(payload):
                 "answer":None,"answer_type":"not_found","evidence":[],
                 "suggestion":suggestion,
                 "indexed_documents":status["indexed_documents"],"ai_enabled":False,
-                "message":"Não encontrei trechos suficientes sobre este assunto nos PDFs indexados.",
+                "message":"Não encontrei trechos suficientes sobre este assunto nos documentos indexados.",
                 "review_required":True}
     # A biblioteca já implementa interpretação opcional por Ollama local.
     # O termo focal é usado para impedir que conectivos da pergunta poluam o RAG.
@@ -369,7 +369,7 @@ def _bi_quick_documentary_ask(payload):
                 "answer":None,"answer_type":"not_indexed",
                 "evidence":[],"suggestion":suggestion,
                 "indexed_documents":0,"ai_enabled":False,
-                "message":"Ainda não há PDFs com texto indexado. Use 'Ler PDFs e incorporar conhecimento'.",
+                "message":"Ainda não há documentos com texto indexado. Use 'Ler documentos e incorporar conhecimento'.",
                 "review_required":True}
     collected=[]
     seen=set()
@@ -392,7 +392,7 @@ def _bi_quick_documentary_ask(payload):
                 "answer":None,"answer_type":"not_found","evidence":[],
                 "suggestion":suggestion,
                 "indexed_documents":status["indexed_documents"],"ai_enabled":False,
-                "message":"Não encontrei trechos suficientes sobre este assunto nos PDFs indexados.",
+                "message":"Não encontrei trechos suficientes sobre este assunto nos documentos indexados.",
                 "review_required":True}
     # A biblioteca já implementa interpretação opcional por Ollama local.
     # O termo focal é usado para impedir que conectivos da pergunta poluam o RAG.

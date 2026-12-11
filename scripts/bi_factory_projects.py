@@ -34,7 +34,7 @@ LEGACY = {
     "legacy": True,
     "created_at": None,
 }
-VALID_SOURCE = {".pdf", ".docx", ".txt"}
+from bi_knowledge_readers import FORMATS as VALID_SOURCE, KINDS
 MAX_SOURCE = 12 * 1024 * 1024
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{2,90}$")
 _ALLOWED_FIELDS = {"name", "theme", "description", "scope", "goal", "audience", "organization"}
@@ -180,7 +180,7 @@ def upload(payload):
     if (not isinstance(name, str) or not 1 <= len(name) <= 180 or
         "/" in name or "\\" in name or name in {".", ".."} or
         Path(name).suffix.lower() not in VALID_SOURCE):
-        raise ValueError("Documento inválido; utilize PDF, DOCX ou TXT")
+        raise ValueError("Documento inválido ou formato não suportado")
     encoded = payload.get("base64")
     if not isinstance(encoded, str) or len(encoded) > 4 * MAX_SOURCE // 3 + 16:
         raise ValueError("Documento maior que 12 MB")
@@ -195,9 +195,14 @@ def upload(payload):
         raise ValueError("Conteúdo não corresponde a PDF")
     if ext == ".docx" and not data.startswith(b"PK"):
         raise ValueError("Conteúdo não corresponde a DOCX")
+    from bi_knowledge_readers import validate
+    try:validate(data,ext)
+    except Exception as exc:raise ValueError("Conteúdo do arquivo inválido: "+type(exc).__name__) from exc
+    kind=payload.get("document_kind","outro")
+    if not isinstance(kind,str) or kind not in KINDS:raise ValueError("Tipo de documento inválido")
     digest = hashlib.sha256(data).hexdigest()
     item = {
-        "id": str(uuid4()), "type": "document", "filename": name,
+        "id": str(uuid4()), "type": "document", "filename": name, "document_kind":kind,
         "title": _clean(payload.get("title") or name, "título", True),
         "description": _clean(payload.get("description") or "", "descrição"),
         "source": _clean(payload.get("source") or "", "órgão ou fonte"),

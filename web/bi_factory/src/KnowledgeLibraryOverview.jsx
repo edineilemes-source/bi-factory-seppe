@@ -40,8 +40,8 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
    });
    setCounter(n=>n+1);
    onUpdated?.();
-   setNotice("Leitura concluída: "+data.indexed_documents+" PDF(s) indexados, "+
-    data.indexed_pages+" páginas pesquisáveis."+
+   setNotice("Leitura concluída: "+data.indexed_documents+" arquivo(s) indexados, "+
+    data.indexed_pages+" páginas/segmentos pesquisáveis."+
     (data.remaining?" Restam "+data.remaining+" arquivos para indexar.":""));
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
@@ -49,9 +49,9 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
   {error&&<p className="knowledgeError" role="alert">{error}</p>}
   {notice&&<p className="knowledgeNotice" role="status">{notice}</p>}
   <div className="knowledgeLibrarySummary">
-   <div><strong>{pdfs.length}</strong><span>PDFs guardados</span></div>
-   <div><strong>{memory?.indexed_documents??"—"}</strong><span>PDFs indexados</span></div>
-   <div><strong>{memory?.indexed_pages??"—"}</strong><span>Páginas consultáveis</span></div>
+   <div><strong>{pdfs.length}</strong><span>Arquivos guardados</span></div>
+   <div><strong>{memory?.indexed_documents??"—"}</strong><span>Arquivos indexados</span></div>
+   <div><strong>{memory?.indexed_pages??"—"}</strong><span>Páginas/segmentos consultáveis</span></div>
   </div>
   <div className="knowledgeLibraryToolbar">
    <div>
@@ -59,12 +59,12 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
     <p>Arquivos baixados ou enviados que serão consultados na área de perguntas.</p>
    </div>
    <button type="button" className="knowledgeQuietButton" onClick={onGoSearch}>
-    Buscar ou adicionar PDF
+    Adicionar documentos
    </button>
   </div>
   {pdfs.length>0?<div className="knowledgeLibraryRows">
    {pdfs.map(doc=><article key={doc.id}>
-    <span className="knowledgePdfIcon" aria-hidden="true">PDF</span>
+    <span className="knowledgePdfIcon" aria-hidden="true">{(doc.filename||"PDF").split(".").pop().toUpperCase().slice(0,4)}</span>
     <div>
      <strong>{doc.title}</strong>
      <p>{[doc.source,size(doc.size_bytes)].filter(Boolean).join(" · ")}</p>
@@ -77,13 +77,13 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
     </div>
    </article>)}
   </div>:<div className="knowledgeNoPdfs">
-   Nenhum PDF disponível no projeto. Clique em Buscar ou adicionar PDF para começar.
+   Nenhum arquivo disponível. Adicione documentos ao projeto.
   </div>}
   {!!memory?.pending_documents&&<div className="knowledgeIndexPrompt">
    <div><strong>{memory.pending_documents} documento(s) aguardando leitura</strong>
     <p>Indexe os arquivos para que suas páginas apareçam nas respostas documentais.</p></div>
    <button type="button" disabled={busy} onClick={indexPending}>
-    {busy?"Lendo PDFs…":"Indexar PDFs pendentes"}</button>
+    {busy?"Lendo documentos…":"Indexar documentos pendentes"}</button>
   </div>}
   {!!memory?.indexed_documents&&<p className="knowledgeLibraryReady">
    Os textos indexados já podem ser consultados na aba Conversar com o conhecimento.
@@ -93,7 +93,7 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
    <summary>Gerenciar biblioteca e configurações avançadas</summary>
    <p>Leitura detalhada, dicionário semântico, conceitos para Modelagem, exclusão,
     recuperação da lixeira e referências sem PDF.</p>
-   <p className="knowledgeLibraryExtra">Referências sem PDF: {references.length} · Itens na lixeira: {deleted.length}</p>
+   <p className="knowledgeLibraryExtra">Referências sem arquivo: {references.length} · Itens na lixeira: {deleted.length}</p>
    {advanced&&<KnowledgeLibrary project={project} revision={revision+counter}
     onDocumentDeleted={()=>{setCounter(n=>n+1);onUpdated?.()}}/>}
   </details>
