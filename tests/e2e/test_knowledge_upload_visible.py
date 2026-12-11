@@ -44,12 +44,15 @@ def test_visible_upload_and_pdf_indexing():
                     if endpoint=="start":response={"status":"queued"}
                     elif endpoint=="knowledge":response={"items":[]}
                     elif endpoint=="library":response={"documents":docs}
-                    elif request.method=="DELETE":
-                        next(d for d in docs if d["id"]==endpoint)["deleted_at"]="now"
-                        response={"ok":True}
+                    elif endpoint=="delete":
+                        assert request.method=="POST" and data["confirmed"] is True
+                        did=request.url.split("/")[-2]
+                        next(d for d in docs if d["id"]==did)["deleted_at"]="now"
+                        response={"ok":True,"document_id":did}
                     elif endpoint=="restore":
-                        next(d for d in docs if d["id"]==request.url.split("/")[-2]).pop("deleted_at",None)
-                        response={"ok":True}
+                        did=request.url.split("/")[-2]
+                        next(d for d in docs if d["id"]==did).pop("deleted_at",None)
+                        response={"ok":True,"document_id":did}
                     elif endpoint=="view":return route.fulfill(status=200,content_type="text/plain",body="synthetic preview")
                     elif endpoint=="documents":
                         assert data["project_id"]=="test-knowledge"
@@ -99,7 +102,9 @@ def test_visible_upload_and_pdf_indexing():
                 preview=panel.get_by_role("region",name="Visualização do documento")
                 expect(preview).to_be_visible()
                 preview.get_by_role("button",name="Excluir documento").click()
-                panel.get_by_role("button",name="Confirmar exclusão").click()
+                dialog=panel.get_by_role("dialog",name="Confirmar exclusão")
+                expect(dialog).to_be_visible()
+                dialog.get_by_role("button",name="Confirmar exclusão").click()
                 expect(rows).to_have_count(1)
                 expect(rows.filter(has_text="RGF.pdf")).to_be_visible()
                 panel.get_by_text("Lixeira (1)",exact=True).click()
