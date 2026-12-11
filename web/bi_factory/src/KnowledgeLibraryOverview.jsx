@@ -1,10 +1,10 @@
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import KnowledgeLibrary from "./KnowledgeLibrary.jsx";
 
 const get=async(url,opts)=>{
  const response=await fetch(url,{cache:"no-store",...opts});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw Error(data.error||"Não foi possível acessar o acervo");
+ if(!response.ok)throw Error(data.error||"Erro HTTP "+response.status+" ao acessar o acervo");
  return data;
 };
 const size=n=>n?(n/1024/1024).toLocaleString("pt-BR",{maximumFractionDigits:2})+" MB":"Tamanho não informado";
@@ -19,6 +19,8 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
  const [advanced,setAdvanced]=useState(false);
  const [query,setQuery]=useState("");
  const [confirmDelete,setConfirmDelete]=useState(null);
+ const confirmation=useRef(null);
+ useEffect(()=>{if(confirmDelete&&confirmation.current&&!confirmation.current.open)confirmation.current.showModal()},[confirmDelete]);
  const [preview,setPreview]=useState(null);
  const [showTrash,setShowTrash]=useState(false);
  const [counter,setCounter]=useState(0);
@@ -39,8 +41,13 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
   setBusy(true);setError("");setNotice("");
   try{
    const endpoint=base+"/documents/"+encodeURIComponent(doc.id);
-   await get(endpoint+(restore?"/restore":""),restore?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project_id:project.id})}:{method:"DELETE"});
-   setDocuments(old=>old.map(x=>x.id===doc.id?{...x,deleted_at:restore?null:new Date().toISOString()}:x));
+   const result=await get(endpoint+(restore?"/restore":"/delete"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project_id:project.id,confirmed:true})});
+   if(result.ok!==true||result.document_id!==doc.id)throw Error("O servidor não confirmou a alteração. Atualize a aplicação.");
+   const library=await get(base+"/library");
+   if(!Array.isArray(library.documents))throw Error("Não foi possível verificar a lista do servidor.");
+   const row=library.documents.find(x=>x.id===doc.id);
+   if(!row||Boolean(row.deleted_at)===restore)throw Error("A alteração não foi confirmada no acervo. Tente novamente.");
+   setDocuments(library.documents);
    setPreview(null);setConfirmDelete(null);setCounter(n=>n+1);onUpdated?.();
    setNotice(restore?"Documento restaurado.":"Documento excluído do acervo ativo. Você pode recuperá-lo na lixeira.");
   }catch(e){setError(e.message)}finally{setBusy(false)}
@@ -82,7 +89,7 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
      <div className="knowledgePdfLinks">
       {doc.type==="document"&&doc.file_available&&<><button type="button" className="knowledgeQuietButton" onClick={()=>setPreview(doc)}>Visualizar</button><a className="knowledgeQuietButton" href={base+"/documents/"+encodeURIComponent(doc.id)+"/download"}>Baixar</a></>}
       {doc.type==="official_reference"&&doc.source_url&&<a href={doc.source_url} target="_blank" rel="noopener noreferrer">Abrir referência</a>}
-      <button type="button" className="knowledgeDangerButton" disabled={busy||blocked} onClick={()=>setConfirmDelete(doc)}>Excluir</button>
+      <button type="button" className="knowledgeDangerButton" disabled={busy||blocked} onClick={()=>{setError("");setConfirmDelete(doc)}}>Excluir</button>
      </div>
     </div>
    </article>)}
@@ -90,12 +97,12 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
   {preview&&<section className="knowledgePanel" aria-label="Visualização do documento">
    <div className="knowledgeLibraryToolbar"><h3>{preview.title}</h3><button type="button" className="knowledgeQuietButton" onClick={()=>setPreview(null)}>Fechar</button></div>
    {/\.(pdf|png|jpe?g|webp|txt)$/i.test(preview.filename||".pdf")?<iframe title={preview.title} src={base+"/documents/"+encodeURIComponent(preview.id)+"/view"} style={{width:"100%",height:480,border:"1px solid #dce6ef"}}/>:<p>Use o download para abrir esse formato no aplicativo correspondente.</p>}
-   <div className="knowledgePdfLinks"><a href={base+"/documents/"+encodeURIComponent(preview.id)+"/download"} className="knowledgeQuietButton">Baixar original</a><button type="button" className="knowledgeDangerButton" disabled={busy||blocked} onClick={()=>setConfirmDelete(preview)}>Excluir documento</button></div>
+   <div className="knowledgePdfLinks"><a href={base+"/documents/"+encodeURIComponent(preview.id)+"/download"} className="knowledgeQuietButton">Baixar original</a><button type="button" className="knowledgeDangerButton" disabled={busy||blocked} onClick={()=>{setError("");setConfirmDelete(preview)}}>Excluir documento</button></div>
   </section>}
-  {confirmDelete&&<section className="knowledgeConfirm" role="alertdialog" aria-label="Confirmar exclusão">
-   <strong>Excluir {confirmDelete.title}?</strong><p>O arquivo sairá do acervo ativo, da memória consultável e das fontes de modelagem. A cópia permanece recuperável na lixeira.</p>
-   <div className="knowledgePdfLinks"><button type="button" disabled={busy||blocked} className="knowledgeDangerButton" onClick={()=>mutate(confirmDelete)}>Confirmar exclusão</button><button type="button" className="knowledgeQuietButton" disabled={busy} onClick={()=>setConfirmDelete(null)}>Cancelar</button></div>
-  </section>}
+  {confirmDelete&&<dialog ref={confirmation} className="knowledgeConfirm knowledgeDeleteDialog" aria-label="Confirmar exclusão" onCancel={e=>{e.preventDefault();if(!busy)setConfirmDelete(null)}}>
+   <strong>Excluir {confirmDelete.title}?</strong>{error&&<p role="alert" className="knowledgeError">{error}</p>}<p>O arquivo sairá do acervo ativo, da memória consultável e das fontes de modelagem. A cópia permanece recuperável na lixeira.</p>
+   <div className="knowledgePdfLinks"><button type="button" disabled={busy||blocked} className="knowledgeDangerButton" onClick={()=>mutate(confirmDelete)}>{busy?"Excluindo…":"Confirmar exclusão"}</button><button type="button" className="knowledgeQuietButton" disabled={busy} onClick={()=>setConfirmDelete(null)}>Cancelar</button></div>
+  </dialog>}
   <details className="knowledgeLibraryAdvanced" open={showTrash} onToggle={e=>setShowTrash(e.currentTarget.open)}>
    <summary>Lixeira ({deleted.length})</summary>
    {deleted.map(doc=><div className="knowledgeQueueRow" key={doc.id}><span>{doc.title}</span><button type="button" className="knowledgeQuietButton" disabled={busy||blocked} onClick={()=>mutate(doc,true)}>Restaurar</button></div>)}
