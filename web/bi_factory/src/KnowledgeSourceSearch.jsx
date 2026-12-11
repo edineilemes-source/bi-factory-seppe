@@ -1,5 +1,8 @@
 import React,{useRef,useState} from "react";
+import KnowledgeLibraryOverview from "./KnowledgeLibraryOverview.jsx";
 
+const MAX_BYTES=100*1024*1024;
+const fileKey=f=>[f.name,f.size,f.lastModified].join("\u0000");
 const ACCEPT=".pdf,.docx,.txt,.csv,.json,.xml,.xlsx,.png,.jpg,.jpeg,.webp";
 const TYPES=[["outro","Outro documento"],["legislacao","Legislação"],["norma","Norma / regulamento"],["manual","Manual"],["regra","Regra de negócio"],["relatorio","Relatório"],["planilha","Planilha de referência"],["der","Modelo entidade-relacionamento"],["fluxograma","Fluxograma"],["mapa_processo","Mapa de processo"],["arquitetura","Arquitetura de sistemas"],["organograma","Organograma / hierarquia"],["infraestrutura","Infraestrutura / data center"]];
 async function api(url,body){
@@ -8,26 +11,27 @@ async function api(url,body){
  if(!response.ok)throw Error(data.error||"Erro HTTP "+response.status);
  return data;
 }
-export default function KnowledgeSourceSearch({project,onDocumentsChanged,onGoLibrary,onGoCompiler}){
+export default function KnowledgeSourceSearch({project,revision=0,onDocumentsChanged,onGoLibrary,onGoCompiler}){
  const id=project?.id,base="/api/projects/"+encodeURIComponent(id||"");
  const picker=useRef(null);
  const [files,setFiles]=useState([]),[kind,setKind]=useState("outro"),[reference,setReference]=useState(""),[source,setSource]=useState("");
  const [busy,setBusy]=useState(false),[results,setResults]=useState([]),[notice,setNotice]=useState(""),[mode,setMode]=useState("quick");
- const choose=e=>{setFiles(Array.from(e.target.files||[]));setResults([]);setNotice("");e.target.value=""};
+ const choose=e=>{const incoming=Array.from(e.target.files||[]);setFiles(old=>{const all=new Map(old.map(f=>[fileKey(f),f]));incoming.forEach(f=>{if(!all.has(fileKey(f)))all.set(fileKey(f),f)});return Array.from(all.values())});setNotice("");e.target.value=""};
  async function upload(){
   if(busy||!files.length||files.length>10)return;
-  setBusy(true);setResults([]);setNotice("");
+  setBusy(true);setNotice("");
   const failed=[],rows=[];let indexed=0;
+  const report=()=>setResults(old=>[...old.filter(r=>!rows.some(x=>x.key===r.key)),...rows]);
   try{
    for(const file of files){
     let item;
     try{
      if(!ACCEPT.split(",").some(x=>file.name.toLowerCase().endsWith(x)))throw Error("Formato não suportado.");
-     if(!file.size||file.size>12*1024*1024)throw Error("Arquivo vazio ou maior que 12 MB.");
-     const bytes=new Uint8Array(await file.arrayBuffer());let raw="";
-     for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
-     item=await api(base+"/documents",{project_id:id,filename:file.name,title:file.name,document_kind:kind,reference,source,base64:btoa(raw)});
-    }catch(e){failed.push(file);rows.push({name:file.name,ok:false,message:"Não enviado: "+e.message});setResults([...rows]);continue}
+     if(!file.size||file.size>MAX_BYTES)throw Error("Arquivo vazio ou maior que 100 MB.");
+     const response=await fetch(base+"/documents",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-Document-Metadata":encodeURIComponent(JSON.stringify({project_id:id,filename:file.name,title:file.name,document_kind:kind,reference,source}))},body:file});
+     item=await response.json().catch(()=>({}));
+     if(!response.ok)throw Error(item.error||"Erro HTTP "+response.status);
+    }catch(e){failed.push(file);rows.push({key:fileKey(file),name:file.name,ok:false,message:"Não enviado: "+e.message});report();continue}
     let message="Arquivo recebido.";
     if(mode!=="store"){
      try{
@@ -37,7 +41,7 @@ export default function KnowledgeSourceSearch({project,onDocumentsChanged,onGoLi
       else message="Recebido, mas sem texto extraível. Revise o documento ou OCR.";
      }catch(e){message="Recebido; leitura pendente: "+e.message}
     }
-    rows.push({name:file.name,ok:true,message});setResults([...rows]);
+    rows.push({key:fileKey(file),name:file.name,ok:true,message});report();
    }
    setFiles(failed);
    if(rows.some(r=>r.ok))onDocumentsChanged?.();
@@ -51,14 +55,15 @@ export default function KnowledgeSourceSearch({project,onDocumentsChanged,onGoLi
    setNotice(msg);
   }finally{setBusy(false)}
  }
- return <section className="card" aria-label="Entrada de conhecimento" style={{padding:20,display:"grid",gap:14}}>
+ return <section className="knowledgeIntake" aria-label="Entrada de conhecimento">
+  <section className="knowledgePanel knowledgeUploadForm">
   <div className="eyebrow">REPOSITÓRIO LOCAL · CONHECIMENTO</div>
   <h2 style={{margin:0}}>Adicionar documentos próprios</h2>
   <p>Envie legislação, manuais, regras, relatórios, planilhas de referência e imagens do projeto. Os originais ficam no acervo local. Nenhuma pesquisa externa é necessária.</p>
   <input ref={picker} type="file" multiple accept={ACCEPT} onChange={choose} disabled={busy} style={{position:"absolute",width:1,height:1,opacity:0}} tabIndex={-1} aria-label="Arquivos do computador"/>
   <button type="button" disabled={busy} onClick={()=>picker.current?.click()} style={{padding:20,border:"2px dashed #92b6c7",borderRadius:10}}>Selecionar arquivos do computador</button>
-  <p className="hint">PDF, DOCX, TXT, CSV, JSON, XML, XLSX e imagens PNG/JPEG/WEBP. Até 10 arquivos por envio, 12 MB por arquivo. Planilhas extensas devem entrar pela área Entrada de dados.</p>
-  {files.length>0&&<ul>{files.map((f,i)=><li key={i}>{f.name}</li>)}</ul>}
+  <p className="hint">PDF, DOCX, TXT, CSV, JSON, XML, XLSX e imagens PNG/JPEG/WEBP. Até 10 arquivos por lote, 100 MB por arquivo (limites de leitura e validação variam por formato). Planilhas extensas devem entrar pela área Entrada de dados.</p>
+  {files.length>0&&<div className="knowledgeQueue"><h3>Arquivos selecionados ({files.length})</h3>{files.map(f=><div key={fileKey(f)} className="knowledgeQueueRow"><span>{f.name}<small>{(f.size/1024/1024).toFixed(2)} MB</small></span><button type="button" className="knowledgeQuietButton" disabled={busy} aria-label={"Retirar "+f.name+" da fila"} onClick={()=>setFiles(old=>old.filter(x=>fileKey(x)!==fileKey(f)))}>Retirar</button></div>)}</div>}
   <label>Tipo de conhecimento <select disabled={busy} value={kind} onChange={e=>setKind(e.target.value)}>{TYPES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
   <label>Assunto ou referência (opcional)<input disabled={busy} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Ex.: RREO, RGF, regras do projeto"/></label>
   <label>Origem ou órgão (opcional)<input disabled={busy} value={source} onChange={e=>setSource(e.target.value)}/></label>
@@ -71,8 +76,10 @@ export default function KnowledgeSourceSearch({project,onDocumentsChanged,onGoLi
   <p className="hint">OCR local transcreve imagens quando disponível; a interpretação de diagramas ocorre na Biblioteca. Conceitos e relações exigem revisão. A IA local pode demorar.</p>
   <button type="button" disabled={busy||!files.length||files.length>10} onClick={upload}>{busy?"Processando arquivos…":"Adicionar documentos ao conhecimento"}</button>
   {files.length>10&&<p role="alert">Selecione até 10 arquivos por vez.</p>}
-  {results.length>0&&<div role="status">{results.map((r,i)=><p key={i} style={{color:r.ok?"inherit":"#a32a2a"}}><strong>{r.name}</strong> — {r.message}</p>)}</div>}
+  {results.length>0&&<details open><summary>Resultado dos envios</summary><div role="status">{results.map((r,i)=><p key={i} style={{color:r.ok?"inherit":"#a32a2a"}}><strong>{r.name}</strong> — {r.message}</p>)}</div></details>}
   {notice&&<p role="status">{notice}</p>}
   <div className="actions"><button type="button" disabled={busy} onClick={onGoLibrary}>Abrir biblioteca</button><button type="button" disabled={busy} onClick={onGoCompiler}>Aquisição de conhecimento</button></div>
+  </section>
+  <KnowledgeLibraryOverview project={project} revision={revision} onUpdated={onDocumentsChanged} compact blocked={busy}/>
  </section>;
 }
