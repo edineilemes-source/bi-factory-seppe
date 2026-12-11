@@ -66,19 +66,25 @@ def _files(project_id,doc):
     if not isinstance(sha,str) or not re.fullmatch(r"[0-9a-f]{64}",sha):
         raise ValueError("Documento sem hash SHA-256 válido")
     # Local original é calculado pelo hash, nunca por caminho fornecido pelo cliente.
-    ext=".pdf"
+    from bi_knowledge_readers import extension, FORMATS
+    ext=extension(doc)
+    if ext not in FORMATS:raise ValueError("Formato não suportado")
     root=projects.DIR/project_id
     return root/"originals"/(sha+ext),root/"trash"/(sha+ext)
-def read_pdf_bytes(project_id,doc_id):
+def read_document_bytes(project_id,doc_id):
     _,_,doc=_find(project_id,doc_id)
     if doc.get("type")!="document":raise ValueError("Esta referência é uma página oficial, não um PDF")
     original,_=_files(project_id,doc)
     if not original.is_file():raise ValueError("Arquivo original não localizado no repositório")
     if original.stat().st_size>SIZE_LIMIT:raise ValueError("PDF acima de 25 MB")
     raw=original.read_bytes()
-    if not raw.startswith(b"%PDF-"):raise ValueError("Arquivo não corresponde a um PDF")
     if hashlib.sha256(raw).hexdigest()!=doc["sha256"]:
         raise ValueError("Integridade SHA-256 divergente — arquivo não será usado")
+    return raw,doc
+
+def read_pdf_bytes(project_id,doc_id):
+    raw,doc=read_document_bytes(project_id,doc_id)
+    if not raw.startswith(b"%PDF-"):raise ValueError("Arquivo não corresponde a um PDF")
     return raw,doc
 
 def list_library(project_id):
@@ -127,7 +133,7 @@ def restore_document(project_id,document_id):
             original.parent.mkdir(parents=True,exist_ok=True)
             os.replace(trash,original)
         doc.pop("deleted_at",None)
-        doc["status"]="PDF original armazenado — restaurado" if doc.get("type")=="document" else "Referência oficial restaurada"
+        doc["status"]="Documento original armazenado — restaurado" if doc.get("type")=="document" else "Referência oficial restaurada"
         projects._write(path,items)
         return {"ok":True,"document_id":doc["id"],"restored":True}
 
@@ -184,12 +190,13 @@ def read_selected(payload,extractor=None):
     pid=payload.get("project_id")
     ids=payload.get("document_ids")
     if not isinstance(ids,list) or not 1<=len(ids)<=MAX_DOCS_PER_BATCH or len(set(map(str,ids)))!=len(ids):
-        raise ValueError("Selecione de 1 a 6 PDFs para ler por vez")
+        raise ValueError("Selecione de 1 a 6 documentos para ler por vez")
     projects.get(pid)
     prepared=[]
     for did in ids:
-        raw,doc=read_pdf_bytes(pid,did)
-        pages,stats=(extractor or extract_pdf)(raw)
+        raw,doc=read_document_bytes(pid,did)
+        from bi_knowledge_readers import extract
+        pages,stats=extractor(raw) if extractor else extract(raw,doc)
         if not isinstance(pages,list) or not isinstance(stats,dict):
             raise ValueError("Extrator retornou formato inválido")
         prepared.append((doc,{"document_id":doc["id"],"sha256":doc["sha256"],
@@ -197,7 +204,7 @@ def read_selected(payload,extractor=None):
                       "validity_note":doc.get("validity_note"),
                       "pages":pages,"stats":stats,
                       "concepts":snippets_for_concepts(pages,doc),
-                      "indexed_at":now(),"engine":"textual + evidências documentais",
+                      "indexed_at":now(),"engine":stats.get("engine","textual + evidências documentais"),
                       "ai_status":"IA não utilizada — sem interpretação automática"}))
     with _LOCK:
         index_path=_index_path(pid)
@@ -213,7 +220,7 @@ def read_selected(payload,extractor=None):
             index["documents"][doc["id"]]=entry
             current["read_at"]=entry["indexed_at"]
             current["read_status"]=("Texto indexado" if entry["stats"]["pages_with_text"]
-                          else "PDF sem texto selecionável; requer OCR")
+                          else "Documento sem texto extraível; revisar leitura/OCR")
             current["concept_count"]=len(entry["concepts"])
         projects._write(index_path,index)
         projects._write(path,items)
