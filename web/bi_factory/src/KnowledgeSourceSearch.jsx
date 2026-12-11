@@ -14,6 +14,7 @@ async function api(url,body){
 export default function KnowledgeSourceSearch({project,revision=0,onDocumentsChanged,onGoLibrary,onGoCompiler}){
  const id=project?.id,base="/api/projects/"+encodeURIComponent(id||"");
  const picker=useRef(null);
+ const [localRevision,setLocalRevision]=useState(0);
  const [files,setFiles]=useState([]),[kind,setKind]=useState("outro"),[reference,setReference]=useState(""),[source,setSource]=useState("");
  const [busy,setBusy]=useState(false),[results,setResults]=useState([]),[notice,setNotice]=useState(""),[mode,setMode]=useState("quick");
  const choose=e=>{const incoming=Array.from(e.target.files||[]);setFiles(old=>{const all=new Map(old.map(f=>[fileKey(f),f]));incoming.forEach(f=>{if(!all.has(fileKey(f)))all.set(fileKey(f),f)});return Array.from(all.values())});setNotice("");e.target.value=""};
@@ -31,6 +32,8 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
      const response=await fetch(base+"/documents",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-Document-Metadata":encodeURIComponent(JSON.stringify({project_id:id,filename:file.name,title:file.name,document_kind:kind,reference,source}))},body:file});
      item=await response.json().catch(()=>({}));
      if(!response.ok)throw Error(item.error||"Erro HTTP "+response.status);
+     if(!item.id)throw Error("Resposta de envio inválida.");
+     setLocalRevision(n=>n+1);
     }catch(e){failed.push(file);rows.push({key:fileKey(file),name:file.name,ok:false,message:"Não enviado: "+e.message});report();continue}
     let message="Arquivo recebido.";
     if(mode!=="store"){
@@ -41,7 +44,7 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
       else message="Recebido, mas sem texto extraível. Revise o documento ou OCR.";
      }catch(e){message="Recebido; leitura pendente: "+e.message}
     }
-    rows.push({key:fileKey(file),name:file.name,ok:true,message});report();
+    rows.push({key:fileKey(file),name:file.name,ok:true,message});report();setLocalRevision(n=>n+1);
    }
    setFiles(failed);
    if(rows.some(r=>r.ok))onDocumentsChanged?.();
@@ -80,6 +83,6 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
   {notice&&<p role="status">{notice}</p>}
   <div className="actions"><button type="button" disabled={busy} onClick={onGoLibrary}>Abrir biblioteca</button><button type="button" disabled={busy} onClick={onGoCompiler}>Aquisição de conhecimento</button></div>
   </section>
-  <KnowledgeLibraryOverview project={project} revision={revision} onUpdated={onDocumentsChanged} compact blocked={busy}/>
+  <KnowledgeLibraryOverview project={project} revision={revision+localRevision} onUpdated={onDocumentsChanged} compact blocked={busy}/>
  </section>;
 }
