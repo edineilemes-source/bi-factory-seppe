@@ -125,3 +125,51 @@ class TestLocalKnowledge(unittest.TestCase):
             self.assertEqual(compiler.catalog(db,active),before)
             self.assertEqual(fast.counts(db,queue),(len(queue),len(queue)))
         finally:db.close()
+
+    def test_lexical_pending_processes_new_pdf_without_reopening_old_chunks(self):
+        import bi_knowledge_fast_scan as fast
+        import bi_knowledge_compiler as compiler
+        from pypdf import PdfWriter
+        from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+        old=self.upload("anterior.txt",b"Este documento anterior trata da CAPAG e da despesa empenhada.")
+        library.read_selected({"project_id":self.pid,"document_ids":[old["id"]]})
+        root,docs,index=compiler.project_sources(self.pid)
+        db=compiler.open_store(root/"test-pending.sqlite3")
+        try:
+            initial=fast.jobs(docs,index)
+            self.assertTrue(initial)
+            fast.scan(db,initial,lambda:False,lambda *_:None)
+            active={old["id"]:old["sha256"]}
+            prior=compiler.catalog(db,active)
+            compiler.review(db,active,prior[0]["id"],"approved")
+            before=compiler.catalog(db,active)
+
+            # A real, text-based PDF; exercise the reader without depending on OCR.
+            n=NameObject
+            pdf=PdfWriter()
+            page=pdf.add_blank_page(width=612,height=792)
+            page[n("/Resources")]=DictionaryObject({n("/Font"):DictionaryObject({n("/F1"):DictionaryObject({
+                n("/Type"):n("/Font"),n("/Subtype"):n("/Type1"),n("/BaseFont"):n("/Helvetica"),
+            })})})
+            stream=DecodedStreamObject()
+            stream.set_data(b"BT /F1 12 Tf 70 700 Td (A despesa liquidada consta nesta pagina do novo documento fiscal.) Tj ET")
+            page.replace_contents(stream)
+            raw=io.BytesIO()
+            pdf.write(raw)
+            new=self.upload("novo.pdf",raw.getvalue())
+            response=library.read_selected({"project_id":self.pid,"document_ids":[new["id"]]})
+            self.assertEqual(response["read"][0]["status"],"Indexado")
+            _,docs,index=compiler.project_sources(self.pid)
+            expanded=fast.jobs(docs,index)
+            pending=[j for j in expanded if j[1]["id"]==new["id"]]
+            self.assertTrue(pending)
+            self.assertEqual(fast.counts(db,expanded),(len(initial),len(expanded)))
+            with patch.object(fast,"extract",wraps=fast.extract) as extract:
+                self.assertEqual(fast.scan(db,expanded,lambda:False,lambda *_:None),(len(expanded),len(expanded)))
+                self.assertEqual(extract.call_count,len(pending))
+                self.assertTrue(all("despesa liquidada" in call.args[0] for call in extract.call_args_list))
+            self.assertEqual(compiler.catalog(db,active),before)
+            new_records=compiler.catalog(db,{new["id"]:new["sha256"]})
+            self.assertTrue(any(r["name"]=="despesa liquidada" and r["evidence"]["page"]==1 for r in new_records))
+        finally:db.close()
