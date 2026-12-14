@@ -198,11 +198,11 @@ export default function DataWorkspace({area,projectName,projectId}){
       {area==="Modelagem"&&<>
         {/* BI_KNOWLEDGE_MODEL_CONTEXT */}
         {selectedDomain?.provisional?<p>Confirme o assunto da fonte em Entrada de dados antes da modelagem.</p>:<DomainPipeline key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>}
-        <h3>Pipeline de modelagem recuperado</h3>
+        <details><summary>Detalhes técnicos do pipeline</summary>
         <table><thead><tr><th>Etapa</th><th>Estado desta análise</th></tr></thead><tbody>
           {PIPELINE.map(([label,key])=><tr key={label}><td>{label}</td><td>{key===null?"Perfil disponível":key==="semantic"?unresolved.length?"Perguntas pendentes":"Análise semântica registrada":key==="quality"?snapshot.quality?"Relatório preliminar disponível":"Não iniciado":statusLabel(p[key])}</td></tr>)}
         </tbody></table>
-        <p className="hint">O fluxo acima executa os motores originais até o contrato lógico candidato. DDL, ETL, transformação e Dry Run ainda não estão habilitados nesta interface. Use Atualizar estado e Recuperar análise para consultar os registros persistidos.</p>
+        <p className="hint">O fluxo acima executa os motores originais até o contrato lógico candidato. DDL, ETL, transformação e Dry Run ainda não estão habilitados nesta interface. Use Atualizar estado e Recuperar análise para consultar os registros persistidos.</p></details>
       </>}
     </div>}
   </div>;

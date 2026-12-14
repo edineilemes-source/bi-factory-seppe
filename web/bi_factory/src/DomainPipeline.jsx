@@ -17,6 +17,10 @@ export default function DomainPipeline({projectId,analysisId}){
  const prepared=state?.prepared;
  const status=state?.status;
  const blocked=prepared?.status==="BLOCKED";
+ const prepareAndDiscover=async()=>{
+  setBusy(true);setError("");setGrainReviewed(false);setDimReviewed(false);setCandidate("");setDescription("");
+  try{const r=await domainApi(projectId,"prepare",{analysis_id:analysisId});setState(r);if(r.prepared?.status!=="BLOCKED"){const g=await domainApi(projectId,"grain",{analysis_id:analysisId});setState(g);const eligible=g.grain?.grain_candidates?.filter(x=>x.distinct_count===g.grain.dataset_row_count&&x.complete_row_count===g.grain.dataset_row_count&&g.grain.dataset_row_count>0)||[];if(eligible.length===1)setCandidate(eligible[0].candidate_id)}}catch(e){setError(e.message)}finally{setBusy(false)}
+ };
  const download=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(star,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="contrato-estrela-candidato.json";a.click();URL.revokeObjectURL(url)};
  return <section className="catalogForm">
   <h3>Modelagem analítica — motores originais</h3>
@@ -25,7 +29,7 @@ export default function DomainPipeline({projectId,analysisId}){
   <p><b>Etapa:</b> {labels[status]||"Consultando…"}</p>
   {error&&<p role="alert">{error}</p>}
   {state?.message&&<p>{state.message}</p>}
-  <div className="actions"><button disabled={busy||!state} onClick={()=>{if(!prepared||window.confirm("Criar nova versão de preparação? As anteriores serão preservadas."))run("prepare")}}>{busy?"Processando…":"Preparar dados completos"}</button><button disabled={busy} onClick={()=>refresh().catch(e=>setError(e.message))}>Atualizar estado</button></div>
+  <div className="actions"><button disabled={busy||!state} onClick={()=>{if(!prepared||window.confirm("Criar nova versão de preparação? As anteriores serão preservadas."))prepareAndDiscover()}}>{busy?"Processando…":"Preparar dados e descobrir grão"}</button><button disabled={busy} onClick={()=>refresh().catch(e=>setError(e.message))}>Atualizar estado</button></div>
   {prepared&&<><p>{prepared.rows} linhas · {prepared.fields} campos · versão {prepared.version} · {prepared.domain_decisions} decisões do domínio · qualidade amostral: {prepared.status} ({prepared.quality_issue_count} ocorrências)</p>
    {blocked?<p role="alert">Quality Gate bloqueado. Não é permitido avançar.</p>:<button disabled={busy||status!=="prepared"} onClick={()=>run("grain")}>Descobrir grão analítico</button>}
   </>}

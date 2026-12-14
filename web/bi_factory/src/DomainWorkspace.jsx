@@ -47,7 +47,7 @@ export function DomainManager({projectId,onChanged}){
 }
 
 export function DomainModel({projectId,registry,analysisId}){
- const [origin,setOrigin]=useState("knowledge"),[mode,setMode]=useState("dimensional"),[did,setDid]=useState(""),[draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [origin,setOrigin]=useState("data"),[mode,setMode]=useState("dimensional"),[did,setDid]=useState(""),[draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const source=registry.sources.find(s=>s.analysis_id===analysisId);
  const domainId=origin==="data"?source?.domain_id:did;
  const provisional=registry.domains.find(d=>d.id===domainId)?.provisional;
@@ -58,8 +58,7 @@ export function DomainModel({projectId,registry,analysisId}){
  }
  return <section style={panel}>
   <h3>Modelagem por domínio</h3>
-  <p>Use os documentos já vinculados ou uma fonte tabular cadastrada. Não é necessário importar novamente o acervo.</p>
-  <label>Origem <select aria-label="Origem da modelagem" value={origin} disabled={busy} onChange={e=>setOrigin(e.target.value)}><option value="knowledge">Conhecimento documental — modelo conceitual candidato</option><option value="data">Dados + conhecimento do domínio</option></select></label>
+  <p>Gere a proposta a partir da fonte tabular selecionada. Documentos são referências opcionais.</p>
   {origin==="knowledge"?<label>Domínio <select value={did} disabled={busy} onChange={e=>setDid(e.target.value)}><option value="">Selecione</option>{registry.domains.filter(d=>!d.provisional).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>:<p>Fonte selecionada: {source?.name||"Escolha uma fonte cadastrada abaixo."} · {registry.domains.find(d=>d.id===domainId)?.name||"sem domínio"}</p>}
   <label>Tipo <select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}><option value="dimensional">Multidimensional</option><option value="relational">Relacional</option></select></label>
   {provisional&&<p>Confirme o assunto da fonte em Entrada de dados.</p>}

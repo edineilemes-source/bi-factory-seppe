@@ -145,10 +145,7 @@ def p_lock():
     return locked()
 
 def interpret(pid,data):
-    _,dom,fields,records,_=inputs(pid,data.get("analysis_id"))
-    f=select_field(fields,data.get("field_id"))
-    with p_lock():
-        return infer(f,candidates(f,records),dom["name"])
+    raise ValueError("Interpretação por IA suspensa. Use o perfil técnico e a revisão de campos.")
 
 def decide(pid,data):
     p,dom,fields,records,path=inputs(pid,data.get("analysis_id"))
