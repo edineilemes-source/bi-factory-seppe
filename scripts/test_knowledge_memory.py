@@ -204,5 +204,35 @@ class KnowledgeMemoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 memory.ask_question({"project_id":self.pid,"question":"indicadores","document_id":str(uuid4())})
 
-if __name__=="__main__":
+
+
+# End-to-end tabular intake regression (synthetic data, isolated storage).
+class TabularFlowTests(unittest.TestCase):
+    def test_xlsx_import_restore_model(self):
+        import base64, io
+        import openpyxl
+        import bi_factory_projects as p
+        import bi_factory_analytics_adapter as a
+        import bi_data_intake as intake
+        import bi_knowledge_domains as domains
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch.object(p,"DIR",root/"projects"), patch.object(p,"REGISTRY",root/"projects"/"projects.json"), patch.object(a,"DATABASE",root/"analytics.sqlite3"), patch.object(a,"RAW_DIRECTORY",root/"raw"):
+                project=p.create({"name":"Teste fluxo BI","theme":"Vendas"})
+                pid=project["id"]
+                book=openpyxl.Workbook(); sheet=book.active
+                sheet.append(["id_venda","categoria","valor"])
+                for row in [(1,"A",10),(2,"B",20),(3,"A",30)]:sheet.append(row)
+                buf=io.BytesIO();book.save(buf)
+                result=intake.intake(pid,{"mode":"auto","filename":"vendas.xlsx","base64":base64.b64encode(buf.getvalue()).decode()})
+                aid=result["analysis_id"]
+                self.assertEqual(domains.load(pid)["sources"][0]["analysis_id"],aid)
+                self.assertEqual(domains.snapshot(pid,aid)["analysis_id"],aid)
+                self.assertTrue((a.RAW_DIRECTORY/aid/"vendas.xlsx").is_file())
+                other=p.create({"name":"Outro projeto","theme":"Teste"})
+                with self.assertRaises(ValueError):domains.snapshot(other["id"],aid)
+
+
+if __name__ == "__main__":
     unittest.main(verbosity=2)

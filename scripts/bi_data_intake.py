@@ -79,7 +79,7 @@ def intake(pid,data):
         theme,subject,name=theme_subject(data)
         dom=find_subject(reg,theme,subject,name)
     else:
-        theme="A classificar";subject="Fonte provisória "+uuid4().hex[:12];name=theme+" / "+subject
+        theme="Dados do projeto";subject="Fonte "+uuid4().hex[:12];name=theme+" / "+subject
         dom=None
     # The original engine validates/retains the file. No domain is created on
     # a failed upload. The registry is re-read under lock before publishing.

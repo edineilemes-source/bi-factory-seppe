@@ -34,7 +34,7 @@ export function DataIntake({projectId,projectName,registry,onImported,onChanged}
     }catch(e){failed.push(f);setResults(old=>[...old,{name:f.name,ok:false,error:e.message}])}
    }
    if(last){onImported(last);try{await onChanged()}catch(e){setResults(old=>[...old,{name:"Atualização do catálogo",ok:false,error:e.message}])}}
-   setFiles(failed);setInputKey(n=>n+1);
+   setFiles(failed);if(!failed.length)setInputKey(n=>n+1);
   }finally{setBusy(false)}
  };
  return <section className="catalogForm">
@@ -50,6 +50,7 @@ export function DataIntake({projectId,projectName,registry,onImported,onChanged}
   {!ready(mode,theme,subject,did)&&<p role="status">Preencha o tema e assunto, selecione um assunto existente ou escolha Analisar primeiro — classificar depois.</p>}
   <div className="actions"><button type="button" disabled={busy||!ready(mode,theme,subject,did)||!files.length||files.length>20} onClick={run}>{busy?"Analisando arquivos…":"Analisar arquivos"}</button></div>
   <p className="hint">Até 20 arquivos por seleção, 8 MB cada; análise individual, sem consolidar automaticamente. Datas e chaves são hipóteses do perfil técnico. Dados permanecem no ambiente do Codespaces; nenhuma pesquisa externa é disparada.</p>
+  {busy&&<p role="status">Lendo e salvando arquivos no projeto. Aguarde a confirmação antes de trocar de módulo.</p>}
   {results.length>0&&<div role="status">{results.map((r,i)=><p key={i}>{r.name}: {r.ok?"Importado — "+r.subject:r.error}</p>)}</div>}
   {files.length>20&&<p role="alert">Selecione até 20 arquivos por vez.</p>}
  </section>

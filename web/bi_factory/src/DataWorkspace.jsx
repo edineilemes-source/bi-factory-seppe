@@ -37,21 +37,20 @@ const statusLabel=value=>{
   return String(value).replaceAll("_"," ");
 };
 
-export default function DataWorkspace({area,projectName,projectId}){
+export default function DataWorkspace({area,projectName,projectId,onGoModel}){
   const [cap,setCap]=useState(null),[snapshot,setSnapshot]=useState(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
   const [answers,setAnswers]=useState({});
   const [structure,setStructure]=useState(null),[structError,setStructError]=useState("");
   const key=KEY+"-"+(projectId||"legacy");
-  const [analysisId,setAnalysisId]=useState("");
+  const [analysisId,setAnalysisId]=useState(()=>localStorage.getItem(key)||"");
   const {registry,error:registryError,refresh:refreshRegistry}=useDomainRegistry(projectId);
-  useEffect(()=>{if(!analysisId&&registry.sources.length){const prior=localStorage.getItem(key);setAnalysisId(registry.sources.some(s=>s.analysis_id===prior)?prior:registry.sources[registry.sources.length-1].analysis_id)}},[registry.sources,analysisId,key]);
+  useEffect(()=>{if(registry.sources.length&&!registry.sources.some(s=>s.analysis_id===analysisId)){const prior=localStorage.getItem(key);setAnalysisId(registry.sources.some(s=>s.analysis_id===prior)?prior:registry.sources[registry.sources.length-1].analysis_id)}},[registry.sources,analysisId,key]);
 
   useEffect(()=>{
     api("capabilities").then(setCap).catch(e=>setError(e.message));
   },[]);
   useEffect(()=>{
-    setSnapshot(null);
     if(!analysisId||!registry.sources.some(s=>s.analysis_id===analysisId))return;
     let active=true;
     domainApi(projectId,"snapshot",{analysis_id:analysisId}).then(result=>{
@@ -122,6 +121,7 @@ export default function DataWorkspace({area,projectName,projectId}){
     {message&&<p role="status">{message}</p>}
     {area==="Entrada de dados"&&<>
       <DataIntake projectId={projectId} projectName={projectName} registry={registry} onChanged={refreshRegistry} onImported={onImported}/>
+      {snapshot?.analysis_id===analysisId&&snapshot&&<div className="actions"><button type="button" onClick={onGoModel}>Ir para modelagem desta fonte</button></div>}
       <SourceCatalog registry={registry} selected={analysisId} onSelect={selectSource}/>
     </>}
     <div className="catalogForm">
@@ -197,7 +197,7 @@ export default function DataWorkspace({area,projectName,projectId}){
       </>}
       {area==="Modelagem"&&<>
         {/* BI_KNOWLEDGE_MODEL_CONTEXT */}
-        {selectedDomain?.provisional?<p>Confirme o assunto da fonte em Entrada de dados antes da modelagem.</p>:<DomainPipeline key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>}
+        <DomainPipeline key={snapshot.analysis_id} projectId={projectId} analysisId={snapshot.analysis_id}/>
         <details><summary>Detalhes técnicos do pipeline</summary>
         <table><thead><tr><th>Etapa</th><th>Estado desta análise</th></tr></thead><tbody>
           {PIPELINE.map(([label,key])=><tr key={label}><td>{label}</td><td>{key===null?"Perfil disponível":key==="semantic"?unresolved.length?"Perguntas pendentes":"Análise semântica registrada":key==="quality"?snapshot.quality?"Relatório preliminar disponível":"Não iniciado":statusLabel(p[key])}</td></tr>)}

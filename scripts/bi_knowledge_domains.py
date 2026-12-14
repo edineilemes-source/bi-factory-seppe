@@ -156,7 +156,6 @@ def model(pid,data):
     elif origin=="data":
         aid=data.get("analysis_id");s=source_for(reg,aid)
         if s["domain_id"]!=did:raise ValueError("Domínio da fonte não corresponde à seleção.")
-        if domain(reg,did).get("provisional"):raise ValueError("Confirme o assunto da fonte antes da modelagem.")
         if not s.get("structural_parent") and s["name"].lower().endswith((".xlsx",".xlsm")):
             from bi_structural_intake import preview
             if preview(pid,{"analysis_id":aid})["status"] in ("candidate","blocked"):
@@ -209,7 +208,10 @@ def dispatch(handler,method):
         handler._analytics_send(result,200)
     except (ValueError,KeyError,TypeError,OSError) as e:
         handler._analytics_send({"error":str(e)[:200]},400)
-    except Exception:handler._analytics_send({"error":"Falha interna no domínio."},500)
+    except Exception:
+        import logging
+        logging.exception("Falha na operação de domínio %s",action)
+        handler._analytics_send({"error":"Falha interna na operação "+action+". Consulte o log da API."},500)
     return True
 
 def self_test():

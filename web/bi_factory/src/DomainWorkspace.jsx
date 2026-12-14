@@ -6,7 +6,8 @@ export async function domainApi(projectId,path,body){
   cache:"no-store",...(body?{method:"POST",headers:{"Content-Type":"application/json"},
   body:JSON.stringify({project_id:projectId,...body})}:{})});
  const data=await res.json().catch(()=>({}));
- if(!res.ok)throw Error(data.error||"Não foi possível acessar os domínios.");
+ if(!res.ok)throw Error(data.error||`Falha na API (${res.status}) — ${path}`);
+ if(!res.headers.get("content-type")?.includes("application/json"))throw Error("A API não retornou JSON — confira a conexão do servidor.");
  return data;
 }
 export function useDomainRegistry(projectId){
@@ -61,8 +62,8 @@ export function DomainModel({projectId,registry,analysisId}){
   <p>Gere a proposta a partir da fonte tabular selecionada. Documentos são referências opcionais.</p>
   {origin==="knowledge"?<label>Domínio <select value={did} disabled={busy} onChange={e=>setDid(e.target.value)}><option value="">Selecione</option>{registry.domains.filter(d=>!d.provisional).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>:<p>Fonte selecionada: {source?.name||"Escolha uma fonte cadastrada abaixo."} · {registry.domains.find(d=>d.id===domainId)?.name||"sem domínio"}</p>}
   <label>Tipo <select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}><option value="dimensional">Multidimensional</option><option value="relational">Relacional</option></select></label>
-  {provisional&&<p>Confirme o assunto da fonte em Entrada de dados.</p>}
-  <button disabled={busy||!domainId||provisional} onClick={generate}>{busy?"Gerando…":origin==="knowledge"?"Gerar modelo conceitual":"Gerar proposta de modelo"}</button>
+  {provisional&&<p>Fonte sem assunto definitivo. A proposta técnica pode ser gerada.</p>}
+  <button disabled={busy||!domainId} onClick={generate}>{busy?"Gerando…":origin==="knowledge"?"Gerar modelo conceitual":"Gerar proposta de modelo"}</button>
   {error&&<p role="alert">{error}</p>}
   {draft&&<>
    <strong>{draft.items?"Elementos conceituais candidatos":"Proposta de modelo — revisão obrigatória"}</strong>

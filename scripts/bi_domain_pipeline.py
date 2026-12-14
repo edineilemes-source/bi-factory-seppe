@@ -46,7 +46,7 @@ def inputs(pid,aid):
     p,_,path=d.context(pid)
     reg=d.load(pid);source=d.source_for(reg,aid)
     did=source["domain_id"]
-    if d.domain(reg,did).get("provisional"):raise ValueError("Confirme o assunto da fonte antes da modelagem.")
+    d.domain(reg,did)
     repo=a.repository()
     record=repo.get_analysis(a._validated_id(aid))
     if record is None:raise ValueError("Análise não encontrada.")
