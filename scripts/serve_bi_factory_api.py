@@ -127,6 +127,10 @@ def overview() -> dict:
 
 class Handler(visual_editor_server.Handler):
     def _projects_dispatch(self, method):
+        # BI_CUBE_GENERIC_V1 — cubos por projeto (Modelagem -> Editor Visual)
+        import bi_cube_api
+        if bi_cube_api.dispatch(self, method):
+            return True
         # BI_COMPILER_INTEGRATED_V1
         # BI_INTELLIGENCE_APPLICATION_V1
         import bi_knowledge_upload

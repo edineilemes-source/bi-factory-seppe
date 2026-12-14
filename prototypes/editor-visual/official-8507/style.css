@@ -860,3 +860,7 @@ body.lab-chart-expanded #visual-page .main-area{
  #visual-page #close-chart-zoom{font-size:11px;padding:8px 9px}
  #visual-page .chart-zoom-host{padding:7px;height:calc(100dvh - 58px)}
 }
+
+/* Escopos por dimensão do cubo genérico */
+.scope-generic{display:grid;gap:6px}
+.scope-generic label{margin-top:6px}

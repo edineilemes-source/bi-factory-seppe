@@ -3,11 +3,14 @@
  */
 (()=>{
 "use strict";
-const LAB_BUILD="bi-factory-editor-oficial-8507-r1";
+const LAB_BUILD="bi-factory-editor-oficial-8507-r2-cubo";
 const OFFICIAL_PARAMS=new URLSearchParams(location.search);
 let OFFICIAL_PRODUCT_ID=OFFICIAL_PARAMS.get("product")||null;
 const OFFICIAL_PREVIEW=OFFICIAL_PARAMS.get("mode")==="preview";
 const OFFICIAL_DRAFT=OFFICIAL_PARAMS.get("draft")==="1";
+// Cubo genérico ligado ao produto: ?cube=<projeto>/<cubo>. Sem cubo, o editor usa o RREO legado.
+const CUBE_REF=/^[a-z0-9][a-z0-9-]{2,90}\/cub-[a-f0-9]{12}$/.test(OFFICIAL_PARAMS.get("cube")||"")?OFFICIAL_PARAMS.get("cube"):null;
+let activeCube=null;
 const OFFICIAL_SCOPE="/api/products/";
 function officialEndpoint(){
  if(!OFFICIAL_PRODUCT_ID)throw Error("Produto ainda não cadastrado");
@@ -19,6 +22,7 @@ if(!E){document.body.textContent="Motor do laboratório não foi carregado.";ret
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const item=document.createElement(tag);if(text!==undefined)item.textContent=text;if(cls)item.className=cls;return item};
 const modeLabels={fixed:"Fixo",filterable:"Filtrável no produto",all:"Todos, independente dos filtros"};
+const defaultDim=()=>E.scopeDims()[0]||Object.keys(E.DIMENSIONS)[0];
 let state={version:1,objects:[],filters:{},selected:null};
 let rows=[],currentScreen="visual",editing=null,previewOnly=false;
 const SHAPES=new Set(["rectangle","square","diamond","ellipse","arrow","line"]);
@@ -163,8 +167,8 @@ function addObject(type,details={},edit=false){
    obj.chart.id=obj.id;
    obj.title=obj.title||obj.chart.title;
  }
- if(type==="filter")obj.dimension=obj.dimension||"ano";
- if(type==="filter_panel")obj.dimensions=obj.dimensions||["ano","bimestre"];
+ if(type==="filter")obj.dimension=obj.dimension||defaultDim();
+ if(type==="filter_panel")obj.dimensions=obj.dimensions||E.scopeDims().slice(0,4);
  if(TEXT_TYPES.has(type))obj.text=obj.text??"";
  state.objects.push(obj);
  state.selected=obj.id;
@@ -351,17 +355,18 @@ function renderChartIn(host,chart,filterState={},selectedMeasure=""){
  }
  if(view.kind==="kpi"){
   host.replaceChildren();
-  const value=node("div",formatNumber(view.value),"kpi-value");
+  const value=node("div",E.isLegacy()?formatNumber(view.value):E.formatValue(view.fields[0],view.value),"kpi-value");
   const sub=node("div",(view.metric||"Medida")+" · "+view.period,"kpi-sub");
   host.append(value,sub);return;
  }
  if(view.kind==="table"){
   host.replaceChildren();const table=node("table");table.style.cssText="width:100%;font-size:12px;border-collapse:collapse";
-  const head=node("tr");for(const text of ["Ano","Bimestre",...view.fields.map(f=>E.byKey[f])]){
+  const tdims=view.dims||["ano","bimestre"];
+  const head=node("tr");for(const text of [...tdims.map(d=>E.DIMENSIONS[d]||d),...view.fields.map(f=>E.byKey[f])]){
    const th=node("th",text);th.style.cssText="text-align:left;padding:7px;border-bottom:1px solid #ddd";head.append(th);
   }table.append(head);
   for(const record of view.rows){const tr=node("tr");
-   for(const text of [String(record.ano),String(record.bimestre),...view.fields.map(f=>formatNumber(record[f]))]){
+   for(const text of [...tdims.map(d=>String(record[d]??"")),...view.fields.map(f=>E.isLegacy()?formatNumber(record[f]):E.formatValue(f,record[f]))]){
     const td=node("td",text);td.style.cssText="font-size:11px;padding:7px;border-bottom:1px solid #eee";tr.append(td)}
    table.append(tr)}
   host.append(table);return;
@@ -584,7 +589,7 @@ function renderCanvas(){
       inner.append(surface);
    }else if(obj.type==="filter"){renderFilterControl(obj,inner)}
    else if(obj.type==="filter_panel"){
-      const dims=Array.isArray(obj.dimensions)?obj.dimensions:["ano","bimestre"];
+      const dims=Array.isArray(obj.dimensions)?obj.dimensions:E.scopeDims();
       const panel=node("div",undefined,"filter-panel-content");
       for(const dim of dims)if(E.DIMENSIONS[dim]){
        const entry=node("div",undefined,"filter-panel-field");
@@ -734,7 +739,7 @@ function multiSelectControl(key,options,display,caption){
  return root;
 }
 function renderFilterControl(obj,host){
- const dim=E.DIMENSIONS[obj.dimension]?obj.dimension:"ano";
+ const dim=E.DIMENSIONS[obj.dimension]?obj.dimension:defaultDim();
  const options=E.allowedOptions(charts(),rows,dim,state.filters);
  const box=node("div",undefined,"filter-control");
  box.dataset.filterDimension=dim;
@@ -743,7 +748,7 @@ function renderFilterControl(obj,host){
   box.append(node("div","Nenhum gráfico autoriza variar "+E.DIMENSIONS[dim]+
    ". Ajuste o escopo para 'Filtrável no produto' dentro do ECharts.","filter-locked"));
  }else{
-  const display=v=>dim==="bimestre"?v+"º bimestre":String(v);
+  const display=v=>dim==="bimestre"&&E.isLegacy()?v+"º bimestre":String(v);
   box.append(multiSelectControl(dim,options,display,"Seleção múltipla de "+E.DIMENSIONS[dim]));
   box.append(node("p","Marque um, vários ou Todos. Gráficos com período fixo não são alterados.","small muted"));
  }
@@ -805,8 +810,7 @@ function renderProperties(){
     o.chart.title=value;return value
    });
    root.append(propButton("Editar KPI, medidas, X, Y, Z e Cabeçalho no ECharts",()=>openChart(o.id),"primary"));
-   root.append(node("p","Ano: "+E.fixedBadge(o.chart,"ano")+" · Bimestre: "+
-    E.fixedBadge(o.chart,"bimestre"),"small muted"));
+   root.append(node("p",E.scopeDims().map(d=>E.fixedBadge(o.chart,d)).join(" · "),"small muted"));
  }else if(TEXT_TYPES.has(o.type)){
    const textField=propertiesField("Texto (edição também direto no canvas)",o.text||"",v=>{
     checkpoint();o.text=v;renderCanvas()
@@ -907,8 +911,15 @@ function fillChartEditor(spec){
  configureOptions($("axis-x"),axisChoices,spec.axes.x);
  configureOptions($("axis-y"),axisChoices,spec.axes.y);
  configureOptions($("axis-z"),[["medida","Nome da medida"],["valor","Valor numérico"],["rotulo","Rótulo da categoria"],["nenhum","Nenhum rótulo"]],E.zMode(spec));
- configureOptions($("axis-header"),[["ano","Ano"],["bimestre","Bimestre"],["medida","Medida"],["nenhum","Sem cabeçalho"]],spec.axes.header);
+ configureOptions($("axis-header"),[...Object.entries(E.DIMENSIONS),["medida","Medida"],["nenhum","Sem cabeçalho"]],spec.axes.header);
  $("chart-title").value=spec.title;
+ $("scope-legacy").hidden=!E.isLegacy();
+ renderGenericScope(spec);
+ if(!E.isLegacy()){
+  $("allow-measure-filter").checked=Boolean(spec.measureFilterable);
+  $("top-n").value=String([0,5,10,15].includes(spec.topN)?spec.topN:10);
+  renderMeasureChoices(spec);updateScopeVisibility();return;
+ }
  const years=[...new Set(rows.map(r=>r.ano))].sort();
  configureOptions($("year-fixed"),(years.length?years:[2022,2023,2024,2025,2026]).map(y=>[y,String(y)]),spec.scope.ano.fixed);
  configureOptions($("period-fixed"),[1,2,3,4,5,6].map(p=>[p,p+"º bimestre"]),spec.scope.bimestre.fixed);
@@ -917,6 +928,10 @@ function fillChartEditor(spec){
  $("allow-measure-filter").checked=Boolean(spec.measureFilterable);
  $("show-values").checked=false; // controle legado oculto; Z define os rótulos.
  $("top-n").value=String([0,5,10,15].includes(spec.topN)?spec.topN:10);
+ renderMeasureChoices(spec);
+ updateScopeVisibility();
+}
+function renderMeasureChoices(spec){
  const choices=$("measure-choices");choices.replaceChildren();
  for(const [key,label] of E.MEASURES){
   const row=node("label",undefined,"measure-row");
@@ -927,11 +942,29 @@ function fillChartEditor(spec){
     renderPreview()};
   row.append(input,node("span",label));choices.append(row)
  }
- updateScopeVisibility();
+}
+// Escopo por dimensão do cubo: fixo, filtrável no produto ou todos.
+function renderGenericScope(spec){
+ const host=$("scope-generic");host.replaceChildren();host.hidden=E.isLegacy();
+ if(E.isLegacy())return;
+ for(const dim of E.scopeDims()){
+  const sc=spec.scope[dim]||(spec.scope[dim]={mode:"all",fixed:null});
+  const label=node("label",E.DIMENSIONS[dim]);
+  const mode=node("select");mode.setAttribute("aria-label","Escopo de "+E.DIMENSIONS[dim]);
+  for(const [k,t] of [["all","Todos, sem filtro externo"],["filterable","Filtrável no produto"],["fixed","Fixo: só o valor escolhido"]])mode.add(new Option(t,k));
+  mode.value=sc.mode;
+  const fixed=node("select");fixed.setAttribute("aria-label",E.DIMENSIONS[dim]+" fixo");
+  for(const v of E.sortValues([...new Set(rows.map(r=>r[dim]))]))fixed.add(new Option(v,v));
+  if(sc.fixed!=null)fixed.value=String(sc.fixed);
+  fixed.hidden=sc.mode!=="fixed";
+  mode.onchange=()=>{sc.mode=mode.value;if(sc.mode==="fixed"&&!sc.fixed)sc.fixed=fixed.value;fixed.hidden=sc.mode!=="fixed";renderPreview()};
+  fixed.onchange=()=>{sc.fixed=fixed.value;renderPreview()};
+  host.append(label,mode,fixed);
+ }
 }
 function updateScopeVisibility(){
- $("year-fixed").hidden=$("year-mode").value!=="fixed";
- $("period-fixed").hidden=$("period-mode").value!=="fixed";
+ if(E.isLegacy())$("year-fixed").hidden=$("year-mode").value!=="fixed";
+ if(E.isLegacy())$("period-fixed").hidden=$("period-mode").value!=="fixed";
  $("top-n").hidden=$("chart-type").value!=="RANKING";
 }
 function renderContract(chart){
@@ -939,10 +972,10 @@ function renderContract(chart){
  const show=(text,style)=>root.append(node("div",text,style));
  show("X: "+(E.AXES[chart.axes.x]||"?")+" · Y: "+(E.AXES[chart.axes.y]||"?"),"");
  show("Z (rótulo): "+({medida:"Nome da medida",valor:"Valor numérico",rotulo:"Categoria",nenhum:"Nenhum"}[E.zMode(chart)]||"?")+
-      " · Cabeçalho: "+({ano:"Ano",bimestre:"Bimestre",medida:"Medida",nenhum:"Nenhum"}[chart.axes.header]),"");
+      " · Cabeçalho: "+(E.DIMENSIONS[chart.axes.header]||{medida:"Medida",nenhum:"Nenhum"}[chart.axes.header]||"?"),"");
  show("Legenda: automática, independente dos eixos. As cores identificam cada série; o mapa de calor usa uma escala.","editable");
- for(const d of ["ano","bimestre"]){
-  show(E.fixedBadge(chart,d),chart.scope[d].mode==="filterable"?"editable":"locked");
+ for(const d of E.scopeDims()){
+  show(E.fixedBadge(chart,d),chart.scope[d]?.mode==="filterable"?"editable":"locked");
  }
  show("Medidas permitidas: "+(chart.measures.map(m=>E.byKey[m]).filter(Boolean).join(", ")||"Nenhuma"),"locked");
  show("Seletor de medidas no produto: "+(chart.measureFilterable?"Permitido entre essas medidas":"Bloqueado"),chart.measureFilterable?"editable":"locked");
@@ -964,10 +997,12 @@ function updateBinding(){
  editing.labelSchema=2;
  editing.axes.header=$("axis-header").value;
  editing.title=$("chart-title").value.trim()||"Gráfico sem nome";
- editing.scope.ano.mode=$("year-mode").value;
- editing.scope.ano.fixed=Number($("year-fixed").value);
- editing.scope.bimestre.mode=$("period-mode").value;
- editing.scope.bimestre.fixed=Number($("period-fixed").value);
+ if(E.isLegacy()){
+  editing.scope.ano.mode=$("year-mode").value;
+  editing.scope.ano.fixed=Number($("year-fixed").value);
+  editing.scope.bimestre.mode=$("period-mode").value;
+  editing.scope.bimestre.fixed=Number($("period-fixed").value);
+ }
  editing.measureFilterable=$("allow-measure-filter").checked&&editing.measures.length>1;
  editing.showLabels=false; // Z define os rótulos e a legenda é automática.
  editing.topN=Number($("top-n").value);
@@ -986,6 +1021,22 @@ function exampleChart(title,type,measures,width,opts={}){
     height:opts.height||4,topN:opts.topN||10
  });
  return {id:chart.id,type:"chart",title,width,height:chart.height,chart};
+}
+// Painel inicial a partir do cubo: KPIs das primeiras medidas, evolução e rankings.
+function buildCubeExample(){
+ const m=E.MEASURES.map(x=>x[0]),dims=Object.keys(E.DIMENSIONS);
+ const time=dims.find(d=>/(^|_)mes(_|$)/.test(d))||dims.find(d=>/(^|_)(ano|exercicio)(_|$)/.test(d));
+ const cats=dims.filter(d=>d!==time&&!/(^|_)(ano|exercicio)(_|$)/.test(d)).slice(0,2);
+ const mk=(title,type,measures,width,axes,extra={})=>{const c=E.createChart(newId(),{title,type,measures,width,axes,...extra});
+   return {id:c.id,type:"chart",title,width,height:c.height,chart:c}};
+ state.objects=m.slice(0,3).map(k=>mk(E.byKey[k],"KPI",[k],4,{x:dims[0],y:"valor"}));
+ if(time)state.objects.push(mk("Evolução","LINE",m.slice(0,3),12,{x:time,y:"valor"},{measureFilterable:m.length>1}));
+ for(const d of cats)state.objects.push(mk("Por "+E.DIMENSIONS[d].toLowerCase(),"RANKING",[m[0]],6,{x:"valor",y:d},{topN:10}));
+ state.objects.unshift({id:newId(),type:"filter_panel",title:"Filtros do painel",dimensions:E.scopeDims().slice(0,4),width:12,height:2});
+ state.filters={};
+ state.selected=state.objects.find(o=>o.type==="chart")?.id||null;
+ showScreen("visual");
+ status("Painel inicial criado a partir do cubo "+(activeCube?.name||"")+". Ajuste cada gráfico no ECharts e salve o produto.");
 }
 async function importPreviousLab(){
  if(OFFICIAL_PREVIEW)return;
@@ -1012,6 +1063,7 @@ async function importPreviousLab(){
 function buildExample(){
  if(state.objects.length&&!confirm("Substituir o rascunho atual da 8507 pelo painel de exemplo? A versão 8506 não será modificada."))return;
  checkpoint();
+ if(!E.isLegacy()){buildCubeExample();return}
  const a=E.MEASURES;
  const revenue=a[0][0],committed=a[1][0],liquidated=a[2][0],paid=a[3][0];
  state.objects=[
@@ -1038,7 +1090,9 @@ function officialDraftCacheKey(){
  return OFFICIAL_PRODUCT_ID?"bi-factory-seppe-oficial-8507-"+OFFICIAL_PRODUCT_ID:null;
 }
 function snapshotDraft(){
- return {version:1,objects:state.objects,filters:state.filters,selected:state.selected};
+ const snap={version:1,objects:state.objects,filters:state.filters,selected:state.selected};
+ if(activeCube)snap.cube={project_id:activeCube.project_id,id:activeCube.id};
+ return snap;
 }
 function draftValid(payload){
  return payload?.version===1&&Array.isArray(payload.objects)&&
@@ -1151,11 +1205,18 @@ async function requestJSON(path,retries=2){
  }
  throw lastError||Error("Falha desconhecida na consulta "+path);
 }
+async function loadCubeRows(ref){
+ const [pid,cid]=ref.split("/");
+ const payload=await requestJSON("/api/projects/"+encodeURIComponent(pid)+"/cubes/"+encodeURIComponent(cid)+"/editor-rows");
+ E.configure(payload.model);
+ activeCube={project_id:pid,id:cid,name:payload.cube?.name||cid};
+ return E.normalizedRows(payload);
+}
 async function loadLab(){
- const [stored,fiscal]=await Promise.allSettled([
-   loadOfficialState(),
-   requestJSON("/api/fiscal")
- ]);
+ const storedFirst=await Promise.allSettled([loadOfficialState()]);
+ const savedCube=storedFirst[0].status==="fulfilled"?storedFirst[0].value?.cube:null;
+ const cubeRef=CUBE_REF||(savedCube?.project_id&&savedCube?.id?savedCube.project_id+"/"+savedCube.id:null);
+ const [stored,fiscal]=[storedFirst[0],...(await Promise.allSettled([cubeRef?loadCubeRows(cubeRef):requestJSON("/api/fiscal")]))];
  let stateIssue="",fiscalIssue="";
  const cached=recoverDraft();
  if(stored.status==="fulfilled"){
@@ -1177,7 +1238,15 @@ async function loadLab(){
      String(stored.reason?.message||stored.reason)+"). Você pode montar um painel e salvar localmente.";
   }
  }
- if(fiscal.status==="fulfilled"){
+ if(cubeRef){
+  if(fiscal.status==="fulfilled"){
+   rows=fiscal.value;
+   $("data-status").textContent="Cubo "+activeCube.name+" · "+rows.length.toLocaleString("pt-BR")+" combinações";
+  }else{
+   fiscalIssue="Cubo "+cubeRef+": "+String(fiscal.reason?.message||fiscal.reason);
+   $("data-status").textContent="Cubo indisponível";
+  }
+ }else if(fiscal.status==="fulfilled"){
   if(Array.isArray(fiscal.value)){
    rows=E.normalizedRows(fiscal.value);
    const valid=new Set(rows.map(r=>r.ano+"-"+r.bimestre));
@@ -1201,7 +1270,8 @@ async function loadLab(){
    (window.__biOfficialMigrationWarnings?.length?
     " Atenção: "+window.__biOfficialMigrationWarnings.slice(0,2).join(" | "):""),true);
  }else if(!stateIssue&&!fiscalIssue){
-  status("Editor Visual oficial · "+rows.length+" períodos fiscais disponíveis.");
+  status(activeCube?"Editor Visual oficial · cubo "+activeCube.name+": "+Object.keys(E.DIMENSIONS).length+" dimensões e "+E.MEASURES.length+" medidas.":
+   "Editor Visual oficial · "+rows.length+" períodos fiscais disponíveis.");
  }else{
   const issues=[stateIssue?"Rascunho: "+stateIssue:"",fiscalIssue?"Dados fiscais: "+fiscalIssue:""].filter(Boolean);
   status("Laboratório parcialmente disponível. "+issues.join(" | "),true);
@@ -1233,9 +1303,9 @@ function wire(){
     color:"#259ea6",bg:"transparent",borderColor:"transparent"});
  }
  $("add-filter-panel").onclick=()=>addObject("filter_panel",{
-  title:"Filtros do painel",dimensions:["ano","bimestre"],width:6,height:2
+  title:"Filtros do painel",dimensions:E.scopeDims().slice(0,4),width:6,height:2
  });
- $("add-filter").onclick=()=>addObject("filter",{title:"Filtro de dimensão",dimension:"ano",height:1});
+ $("add-filter").onclick=()=>addObject("filter",{title:"Filtro de dimensão",dimension:defaultDim(),height:1});
  $("add-measure-filter").onclick=()=>addObject("measure_filter",{title:"Seletor de medidas",height:1});
  $("import-previous-lab").onclick=importPreviousLab;
  $("add-example").onclick=buildExample;
@@ -1279,10 +1349,11 @@ function wire(){
  $("chart-type").addEventListener("change",()=>{
    if(!editing)return;
    const type=$("chart-type").value;
+   const d=Object.keys(E.DIMENSIONS);
    if(type==="RANKING"||type==="HORIZONTAL"){
-     $("axis-x").value="valor";$("axis-y").value="bimestre";
+     $("axis-x").value="valor";$("axis-y").value=E.isLegacy()?"bimestre":(E.DIMENSIONS[$("axis-y").value]?$("axis-y").value:d[0]);
    }else if(type==="HEATMAP"){
-     $("axis-x").value="ano";$("axis-y").value="bimestre";
+     $("axis-x").value=E.isLegacy()?"ano":d[0];$("axis-y").value=E.isLegacy()?"bimestre":(d[1]||d[0]);
    }else if(type==="SCATTER"){
      $("axis-x").value="valor";$("axis-y").value="valor";
      if(editing.measures.length<2){
