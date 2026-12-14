@@ -20,10 +20,10 @@ function SubjectPicker({registry,mode,setMode,theme,setTheme,subject,setSubject,
 }
 const ready=(mode,theme,subject,did)=>mode==="auto"||(mode==="new"?theme.trim()&&subject.trim():did);
 export function DataIntake({projectId,projectName,registry,onImported,onChanged}){
- const [mode,setMode]=useState("new"),[theme,setTheme]=useState(""),[subject,setSubject]=useState(""),[did,setDid]=useState("");
+ const [mode,setMode]=useState("auto"),[theme,setTheme]=useState(""),[subject,setSubject]=useState(""),[did,setDid]=useState("");
  const [label,setLabel]=useState(""),[period,setPeriod]=useState(""),[purpose,setPurpose]=useState(""),[files,setFiles]=useState([]),[busy,setBusy]=useState(false),[results,setResults]=useState([]),[inputKey,setInputKey]=useState(0);
  const run=async()=>{
-  if(!ready(mode,theme,subject,did)||!files.length)return;
+  if(busy||!ready(mode,theme,subject,did)||!files.length||files.length>20)return;
   setBusy(true);setResults([]);const failed=[];let last=null;
   try{
    for(const f of files){
@@ -33,21 +33,22 @@ export function DataIntake({projectId,projectName,registry,onImported,onChanged}
      last=r;setResults(old=>[...old,{name:f.name,ok:true,subject:r.intake.domain.name}]);
     }catch(e){failed.push(f);setResults(old=>[...old,{name:f.name,ok:false,error:e.message}])}
    }
-   if(last){await onChanged();onImported(last)}
+   if(last){onImported(last);try{await onChanged()}catch(e){setResults(old=>[...old,{name:"Atualização do catálogo",ok:false,error:e.message}])}}
    setFiles(failed);setInputKey(n=>n+1);
   }finally{setBusy(false)}
  };
  return <section className="catalogForm">
   <h3>Importar e analisar fonte tabular</h3>
   <p><b>Projeto:</b> {projectName||"Projeto atual"}</p>
-  <p>Comece pelos dados. Não é necessário cadastrar um domínio ou importar normas previamente.</p>
+  <p>Selecione sua planilha e clique em Analisar arquivos. Por padrão, o assunto será classificado depois da leitura, sem IA.</p>
   <SubjectPicker {...{registry,mode,setMode,theme,setTheme,subject,setSubject,did,setDid,disabled:busy}}/>
   <label>Nome do conjunto de dados (opcional)<input value={label} maxLength={100} disabled={busy} onChange={e=>setLabel(e.target.value)} placeholder="Ex.: Empenhos"/></label>
   <label>Período informado (opcional)<input value={period} maxLength={60} disabled={busy} onChange={e=>setPeriod(e.target.value)} placeholder="Ex.: 2025; janeiro a dezembro"/></label>
   <label>Objetivo da análise (opcional)<textarea value={purpose} maxLength={500} disabled={busy} onChange={e=>setPurpose(e.target.value)} placeholder="O que você pretende analisar?"/></label>
   <label>Adicionar planilhas<input key={inputKey} type="file" multiple accept=".csv,.xlsx,.xlsm" disabled={busy} onChange={e=>{setFiles([...e.target.files]);setResults([])}}/></label>
   {!!files.length&&<p>{files.length} arquivo(s) na fila: {files.map(f=>f.name).join(", ")}</p>}
-  <div className="actions"><button disabled={busy||!ready(mode,theme,subject,did)||!files.length||files.length>20} onClick={run}>{busy?"Analisando arquivos…":"Analisar arquivos"}</button></div>
+  {!ready(mode,theme,subject,did)&&<p role="status">Preencha o tema e assunto, selecione um assunto existente ou escolha Analisar primeiro — classificar depois.</p>}
+  <div className="actions"><button type="button" disabled={busy||!ready(mode,theme,subject,did)||!files.length||files.length>20} onClick={run}>{busy?"Analisando arquivos…":"Analisar arquivos"}</button></div>
   <p className="hint">Até 20 arquivos por seleção, 8 MB cada; análise individual, sem consolidar automaticamente. Datas e chaves são hipóteses do perfil técnico. Dados permanecem no ambiente do Codespaces; nenhuma pesquisa externa é disparada.</p>
   {results.length>0&&<div role="status">{results.map((r,i)=><p key={i}>{r.name}: {r.ok?"Importado — "+r.subject:r.error}</p>)}</div>}
   {files.length>20&&<p role="alert">Selecione até 20 arquivos por vez.</p>}
