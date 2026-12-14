@@ -78,33 +78,79 @@ def aplicar_decisoes(manifesto: dict, itens: list[dict]) -> int:
     return n
 
 
-def de_fonte(pid: str, body: dict) -> dict:
-    """Cria a proposta de cubo a partir de uma fonte já cadastrada no projeto,
-    sem novo envio: usa o original preservado pela análise e as decisões do dicionário."""
-    import bi_domain_field_semantics as fs
-    import bi_factory_analytics_adapter as analytics
-    import bi_knowledge_domains as dom
-    aid = analytics._validated_id(body.get("analysis_id"))
-    reg = dom.load(pid)
-    fonte = dom.source_for(reg, aid)
+def _original(analytics, fonte: dict, aid: str) -> Path:
     pasta = analytics.RAW_DIRECTORY / aid
     original = pasta / Path(fonte["name"]).name
     if original.is_symlink() or not original.is_file() or original.parent.resolve() != pasta.resolve():
-        raise ValueError("O original desta fonte não está preservado no servidor; envie o arquivo novamente.")
-    assunto = next((d.get("subject") or d.get("name") for d in reg.get("domains", []) if d["id"] == fonte["domain_id"]), "")
-    nome = str(body.get("name") or "").strip() or (assunto + " — " + Path(fonte["name"]).stem).strip(" —")
-    man = cube.propor_cubo(pid, nome, fonte["name"], original.read_bytes(), body.get("pack") or None,
-                           body.get("sheet") or None, {"analysis_id": aid, "domain_id": fonte["domain_id"]})
+        raise ValueError(f"O original de {fonte['name']} não está preservado no servidor; envie o arquivo novamente.")
+    return original
+
+
+def _como_csv(nome: str, conteudo: bytes, aba: str | None) -> tuple[list[str], list[list[str]], str | None]:
+    import tempfile
+    from core.cube.builder import PLANILHA, planilha_para_csv
+    from core.cube.profile import ler_tabela
+    if Path(nome).suffix.lower() in PLANILHA:
+        conteudo, aba = planilha_para_csv(nome, conteudo, aba)
+    else:
+        aba = None
+    with tempfile.NamedTemporaryFile(suffix=".csv") as t:
+        t.write(conteudo)
+        t.flush()
+        cab, linhas = ler_tabela(t.name)
+    return cab, linhas, aba
+
+
+def de_fonte(pid: str, body: dict) -> dict:
+    """Cria a proposta de cubo a partir de fontes já cadastradas no projeto, sem novo
+    envio: usa os originais preservados pela análise e as decisões do dicionário.
+    Várias fontes (ex.: 2021-2023 e 2024-2026) são empilhadas quando têm as mesmas colunas."""
+    import csv
+    import hashlib
+    import io
+    import bi_domain_field_semantics as fs
+    import bi_factory_analytics_adapter as analytics
+    import bi_knowledge_domains as dom
+    ids = body.get("analysis_ids") or [body.get("analysis_id")]
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 20:
+        raise ValueError("Informe de 1 a 20 fontes")
+    ids = list(dict.fromkeys(analytics._validated_id(a) for a in ids))
+    reg = dom.load(pid)
+    fontes = [dom.source_for(reg, a) for a in ids]
+    cab0, todas, origem = None, [], []
+    for aid, fonte in zip(ids, fontes):
+        original = _original(analytics, fonte, aid)
+        raw = original.read_bytes()
+        cab, linhas, aba = _como_csv(fonte["name"], raw, body.get("sheet") or None)
+        if cab0 is None:
+            cab0 = cab
+        elif [_norm_col(c) for c in cab] != [_norm_col(c) for c in cab0]:
+            raise ValueError(f"{fonte['name']} tem colunas diferentes de {fontes[0]['name']}; não dá para empilhar no mesmo cubo")
+        todas += linhas
+        origem.append({"analysis_id": aid, "file": fonte["name"], "sheet": aba, "rows": len(linhas),
+                       "sha256": hashlib.sha256(raw).hexdigest(), "domain_id": fonte["domain_id"]})
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(cab0)
+    w.writerows(todas)
+    assunto = next((d.get("subject") or d.get("name") for d in reg.get("domains", []) if d["id"] == fontes[0]["domain_id"]), "")
+    padrao = assunto + " — " + (Path(fontes[0]["name"]).stem if len(fontes) == 1 else f"{len(fontes)} fontes")
+    nome = str(body.get("name") or "").strip() or padrao.strip(" —")
+    arquivo = fontes[0]["name"] if len(fontes) == 1 else f"{len(fontes)} fontes empilhadas.csv"
+    man = cube.propor_cubo(pid, nome, Path(arquivo).stem + ".csv", buf.getvalue().encode("utf-8"),
+                           body.get("pack") or None, None, None)
+    man["source"].update({"file": arquivo, "sheet": origem[0]["sheet"], "origin": origem})
+    if len(origem) == 1:
+        man["source"]["sha256"] = origem[0]["sha256"]
     try:
-        p, _d, fields, records, memoria = fs.inputs(pid, aid)
+        p, _d, fields, records, memoria = fs.inputs(pid, ids[0])
         itens = fs.assemble(fields, records, p._read(memoria, {}))
     except (ValueError, KeyError, OSError):
         itens = []
     n = aplicar_decisoes(man, itens)
-    if n:
-        man["dictionary_decisions"] = n
-        from core.cube import builder
-        builder._gravar_json(builder.pasta(pid, man["id"]) / "manifest.json", man)
+    man["dictionary_decisions"] = n
+    from core.cube import builder
+    builder._gravar_json(builder.pasta(pid, man["id"]) / "manifest.json", man)
     return man
 
 

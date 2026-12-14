@@ -36,11 +36,14 @@ export default function CubeWorkspace({projectId,registry,analysisId}){
  });
  const sources=registry?.sources||[];
  const [src,setSrc]=useState("");
- useEffect(()=>{if(!src&&sources.length)setSrc(sources.some(s=>s.analysis_id===analysisId)?analysisId:sources[sources.length-1].analysis_id)},[sources,analysisId,src]);
+ const groups=[...sources.reduce((g,s)=>g.set(s.domain_id,[...(g.get(s.domain_id)||[]),s]),new Map())];
+ useEffect(()=>{if(src||!sources.length)return;const cur=sources.find(s=>s.analysis_id===analysisId)||sources[sources.length-1];
+  setSrc(sources.filter(s=>s.domain_id===cur.domain_id).length>1?"dom:"+cur.domain_id:cur.analysis_id)},[sources,analysisId,src]);
  const fromSource=()=>run("Lendo a fonte cadastrada e propondo o cubo…",async()=>{
-  const m=await cubeApi(base+"/from-source",{method:"POST",body:{analysis_id:src,name,pack}});
+  const ids=src.startsWith("dom:")?sources.filter(s=>s.domain_id===src.slice(4)).map(s=>s.analysis_id):[src];
+  const m=await cubeApi(base+"/from-source",{method:"POST",body:{analysis_ids:ids,name,pack}});
   setMan(m);setResult(null);await refresh();
-  setNotice(`${m.source.rows.toLocaleString("pt-BR")} linhas e ${m.source.columns} colunas${m.source.sheet?" (aba "+m.source.sheet+")":""}.${m.dictionary_decisions?" "+m.dictionary_decisions+" coluna(s) já vieram com o papel confirmado no dicionário semântico.":""} Revise os papéis e construa o cubo.`);
+  setNotice(`${m.source.rows.toLocaleString("pt-BR")} linhas e ${m.source.columns} colunas${(m.source.origin?.length||0)>1?" de "+m.source.origin.length+" arquivos":""}${m.source.sheet?" (aba "+m.source.sheet+")":""}.${m.dictionary_decisions?" "+m.dictionary_decisions+" coluna(s) já vieram com o papel confirmado no dicionário semântico.":""} Revise os papéis e construa o cubo.`);
  });
  const open=id=>run("Abrindo cubo…",async()=>{setMan(await cubeApi(base+"/"+id));setResult(null)});
  const edit=(i,patch)=>setMan(old=>({...old,mapping:old.mapping.map((m,j)=>j===i?{...m,...patch}:m)}));
@@ -73,7 +76,9 @@ export default function CubeWorkspace({projectId,registry,analysisId}){
    <label>Pacote de domínio <select value={pack} onChange={e=>setPack(e.target.value)}>{(packs.length?packs:[{id:"generico",nome:"Genérico"}]).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>
   </div>
   {sources.length>0&&<div style={row}>
-   <label>Fonte já cadastrada <select value={src} onChange={e=>setSrc(e.target.value)}>{sources.map(s=><option key={s.analysis_id} value={s.analysis_id}>{s.name} · {registry.domains?.find(d=>d.id===s.domain_id)?.name||""}</option>)}</select></label>
+   <label>Fonte já cadastrada <select value={src} onChange={e=>setSrc(e.target.value)}>{groups.map(([did,list])=><optgroup key={did} label={registry.domains?.find(d=>d.id===did)?.name||"Fontes"}>
+     {list.length>1&&<option value={"dom:"+did}>Todas as {list.length} fontes deste assunto (empilhadas)</option>}
+     {list.map(s=><option key={s.analysis_id} value={s.analysis_id}>{s.name}{s.period_hint?" · "+s.period_hint:""}</option>)}</optgroup>)}</select></label>
    <button disabled={!src||!!busy} onClick={fromSource}>Criar cubo desta fonte</button>
   </div>}
   <details><summary>Ou enviar outro arquivo (CSV ou Excel)</summary><div style={row}>

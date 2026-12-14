@@ -263,7 +263,7 @@ class CubeFromRegisteredSourceTests(unittest.TestCase):
             man=api.de_fonte(self.pid,{"analysis_id":aid,"pack":"contabilidade_publica"})
             self.assertEqual(man["source"]["sheet"],"Empenhos")
             self.assertEqual(man["source"]["rows"],30)
-            self.assertEqual(man["source"]["origin"]["analysis_id"],aid)
+            self.assertEqual(man["source"]["origin"][0]["analysis_id"],aid)
             self.assertEqual(man["source"]["sha256"],__import__("hashlib").sha256(raw).hexdigest())
             papel={m["coluna"]:m["papel"] for m in man["mapping"]}
             self.assertEqual(papel["Empenhado"],"medida")
@@ -274,6 +274,13 @@ class CubeFromRegisteredSourceTests(unittest.TestCase):
             built=cube.construir(self.pid,man["id"])
             r=cube.consultar(self.pid,man["id"],[],[next(m["key"] for m in built["measures"] if m["key"]!="lancamentos")])
             self.assertAlmostEqual(sum(1000.5+i for i in range(30)),list(r["rows"][0].values())[-1] if isinstance(r["rows"][0],dict) else r["rows"][0][-1],places=2)
+            b=intake.intake(self.pid,{"mode":"existing","domain_id":a["intake"]["domain"]["id"],
+                "filename":"empenho-2.xlsx","base64":base64.b64encode(raw).decode()})["analysis_id"]
+            dois=api.de_fonte(self.pid,{"analysis_ids":[aid,b]})
+            self.assertEqual(dois["source"]["rows"],60);self.assertEqual(len(dois["source"]["origin"]),2)
+            csvb=intake.intake(self.pid,{"mode":"existing","domain_id":a["intake"]["domain"]["id"],
+                "filename":"outra.csv","base64":base64.b64encode(b"A,B\n1,2\n").decode()})["analysis_id"]
+            with self.assertRaisesRegex(ValueError,"colunas diferentes"):api.de_fonte(self.pid,{"analysis_ids":[aid,csvb]})
             other=projects.create({"name":"Outro","theme":"T"})["id"]
             with self.assertRaises(ValueError):api.de_fonte(other,{"analysis_id":aid})
             with self.assertRaises(ValueError):api.de_fonte(self.pid,{"analysis_id":"../x"})
