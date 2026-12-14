@@ -438,3 +438,24 @@ def resolve_context(payload):
     result["terms"] = rows
     result["review_required"] = True
     return result
+
+
+# Documentary-only public entry point; legacy implementations remain available in Git.
+def ask_question(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Pergunta inválida")
+    pid = payload.get("project_id")
+    projects.get(pid)
+    question = payload.get("question")
+    if not isinstance(question, str) or not 3 <= len(question.strip()) <= 240:
+        raise ValueError("Escreva uma pergunta de 3 a 240 caracteres")
+    question = question.strip()
+    focus = _focus_question(question)
+    status = memory_status(pid)
+    evidence = library.query_document_text(pid, focus, document_id=payload.get("document_id"))
+    return {"project_id": pid, "question": question, "subject": focus,
+            "mode": "documentary", "ai_enabled": False, "review_required": True,
+            "indexed_documents": status["indexed_documents"], "evidence": evidence,
+            "answer": evidence[0]["excerpt"] if evidence else None,
+            "answer_type": "excerpt" if evidence else ("not_found" if status["indexed_documents"] else "not_indexed"),
+            "message": "Trechos originais encontrados." if evidence else "Nenhum trecho localizado. Confira a indexação ou tente outras palavras."}
