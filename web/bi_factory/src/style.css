@@ -142,3 +142,12 @@ aside.side{background:none;color:inherit;padding:0}
 .journey .step:hover{background:#FAFBFC}
 .topLinks button{display:inline-flex;align-items:center}
 .journey{display:block}
+.docHits{display:grid;gap:10px;margin:10px 0}
+.docHits h4{margin:0;font-size:15px}
+.docHit{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff;display:grid;gap:6px}
+.docHit.on{border-color:var(--ok);background:var(--ok-soft)}
+.docHitHead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.docHitHead span{color:var(--muted);font-size:13px}
+.docDef{margin:0;font-size:14px}
+.docExcerpt{margin:0;font-size:13px;color:var(--muted);max-height:6.5em;overflow:hidden}
+.docHit button{justify-self:start}

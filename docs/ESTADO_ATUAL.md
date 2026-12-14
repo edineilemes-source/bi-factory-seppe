@@ -899,3 +899,6 @@ Branch feat/bi-documental-sem-ia-20261214, baseada em cb001b2c0caa1f463f36323727
 - Tema: Inter + Space Grotesk empacotadas localmente via @fontsource (OFL-1.1, sem chamada externa), cobalto #2346E8 para ação, verde para concluído, laranja para alerta. Botões das etapas mantêm nomes acessíveis exatos ("Conhecimento", "Modelagem"...).
 - Evidências: build OK; pytest 492/5/10; teste do editor com cubo OK; e2e Chromium com app real 8505/8506: knowledge upload e pipeline de domínio aprovados; `test_project_knowledge_onboarding` e `test_react_workspaces_share_a_persisted_analysis` já falhavam antes do redesign (mesma execução sobre a versão anterior), por textos que não existem mais na tela de Conhecimento; `test_data_first_multiple_files_and_catalog` passa em storage limpo e falha só com storage acumulado de execuções repetidas.
 - Pendente: aplicar o mesmo tema ao Editor Visual 8507 (estrutura de estúdio com tipo de produto Painel/Página/Site/PDF), homologação do operador na 8511.
+
+### 2026-12-14 — Campos × documentos
+Dicionário semântico mostra trechos dos documentos lidos que citam ou definem cada campo; o usuário associa o trecho com um clique. Requer documentos lidos em Conhecimento ("Ler documentos"). Próxima ação: homologação na 8511.

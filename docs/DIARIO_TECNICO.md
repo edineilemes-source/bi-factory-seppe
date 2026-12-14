@@ -948,3 +948,12 @@ Branch feat/bi-documental-sem-ia-20261214, baseada em cb001b2c0caa1f463f36323727
 - Tema: Inter + Space Grotesk empacotadas localmente via @fontsource (OFL-1.1, sem chamada externa), cobalto #2346E8 para ação, verde para concluído, laranja para alerta. Botões das etapas mantêm nomes acessíveis exatos ("Conhecimento", "Modelagem"...).
 - Evidências: build OK; pytest 492/5/10; teste do editor com cubo OK; e2e Chromium com app real 8505/8506: knowledge upload e pipeline de domínio aprovados; `test_project_knowledge_onboarding` e `test_react_workspaces_share_a_persisted_analysis` já falhavam antes do redesign (mesma execução sobre a versão anterior), por textos que não existem mais na tela de Conhecimento; `test_data_first_multiple_files_and_catalog` passa em storage limpo e falha só com storage acumulado de execuções repetidas.
 - Pendente: aplicar o mesmo tema ao Editor Visual 8507 (estrutura de estúdio com tipo de produto Painel/Página/Site/PDF), homologação do operador na 8511.
+
+## 2026-12-14 — Cruzamento campo da planilha × documentos do projeto
+
+- Causa do "0 associação(ões)": o dicionário semântico só comparava o nome do campo com conceitos gerados pelo compilador de IA (suspenso); nunca consultava o texto dos documentos lidos.
+- Entrega: `bi_domain_field_semantics.document_hits` consulta o índice de páginas da biblioteca (`query_document_text`) com termos do nome do campo (abreviações expandidas, genéricos como número/código/valor descartados, flexões simples empenhado→empenho), prioriza trechos com a expressão inteira (unidade gestora, modalidade de aplicação) e frases de definição ("O empenho é…"). Sem IA, sem valores das linhas, ~0,1 s por campo no MDF (669 p.).
+- `decide` aceita `document_evidence` {document_id, page}, validado contra os trechos atuais, e grava título/página/trecho na decisão.
+- Tela: trechos por campo, botão "Associar este trecho ao campo" (preenche o significado quando vazio), aviso quando há documentos não lidos. Lista de fontes: "Abrir/Selecionada" → "Ver análise/Em exibição"; colunas renomeadas.
+- Testes: `tests/test_field_document_cross.py` (texto sintético); suíte 495 passed, 5 skipped.
+- Limitação: busca lexical; trechos podem ser apenas citações. A associação continua exigindo confirmação humana.
