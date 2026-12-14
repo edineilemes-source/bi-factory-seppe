@@ -436,5 +436,5 @@ def query_document_text(project_id, query, document_id=None, limit=8):
             ranked.append({"document_id": did, "title": doc.get("title"), "page": page["page"],
                            "locator_kind": entry.get("stats", {}).get("locator_kind", "página"),
                            "excerpt": original[max(0,pos-100):pos+450].strip(),
-                           "sha256": doc.get("sha256"), "score": score})
+                           "sha256": doc.get("sha256"), "source_url": doc.get("source_url"), "score": score})
     return sorted(ranked, key=lambda x: (-x["score"], x["document_id"], x["page"]))[:limit]
