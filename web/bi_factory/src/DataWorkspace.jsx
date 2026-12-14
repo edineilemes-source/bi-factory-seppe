@@ -136,7 +136,7 @@ export default function DataWorkspace({area,projectName,projectId}){
        <button disabled={busy||!oldSource||!oldDomain} onClick={adopt}>Vincular fonte existente</button></details>}
       {!snapshot&&<p>Nenhuma fonte selecionada. Importe novos dados em Entrada de dados; documentos permanecem disponíveis para modelagem conceitual.</p>}
     </div>
-    {area==="Modelagem"&&<><CubeWorkspace projectId={projectId}/><DomainModel projectId={projectId} registry={registry} analysisId={analysisId}/></>}
+    {area==="Modelagem"&&<><CubeWorkspace projectId={projectId} registry={registry} analysisId={analysisId}/><DomainModel projectId={projectId} registry={registry} analysisId={analysisId}/></>}
     {snapshot&&<div>
       <h3>{snapshot.profile.original_name}</h3>
       <p><b>Etapa atual:</b> {statusLabel(p.current_stage)} · <b>Questões pendentes:</b> {unresolved.length} · <b>Campos:</b> {fields.length}</p>

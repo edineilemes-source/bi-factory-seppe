@@ -17,7 +17,7 @@ async function cubeApi(path,{method="GET",body,raw,query=""}={}){
  return data;
 }
 
-export default function CubeWorkspace({projectId}){
+export default function CubeWorkspace({projectId,registry,analysisId}){
  const base="/api/projects/"+encodeURIComponent(projectId||"")+"/cubes";
  const [cubes,setCubes]=useState([]),[packs,setPacks]=useState([]),[pack,setPack]=useState("generico");
  const [name,setName]=useState(""),[file,setFile]=useState(null),[man,setMan]=useState(null);
@@ -33,6 +33,14 @@ export default function CubeWorkspace({projectId}){
   const m=await cubeApi(base,{method:"POST",raw,query:"?"+new URLSearchParams({name:name||file.name.replace(/\.[^.]+$/,""),pack,file:file.name})});
   setMan(m);setResult(null);await refresh();
   setNotice(`${m.source.rows.toLocaleString("pt-BR")} linhas e ${m.source.columns} colunas perfiladas. Revise os papéis e construa o cubo.`);
+ });
+ const sources=registry?.sources||[];
+ const [src,setSrc]=useState("");
+ useEffect(()=>{if(!src&&sources.length)setSrc(sources.some(s=>s.analysis_id===analysisId)?analysisId:sources[sources.length-1].analysis_id)},[sources,analysisId,src]);
+ const fromSource=()=>run("Lendo a fonte cadastrada e propondo o cubo…",async()=>{
+  const m=await cubeApi(base+"/from-source",{method:"POST",body:{analysis_id:src,name,pack}});
+  setMan(m);setResult(null);await refresh();
+  setNotice(`${m.source.rows.toLocaleString("pt-BR")} linhas e ${m.source.columns} colunas${m.source.sheet?" (aba "+m.source.sheet+")":""}.${m.dictionary_decisions?" "+m.dictionary_decisions+" coluna(s) já vieram com o papel confirmado no dicionário semântico.":""} Revise os papéis e construa o cubo.`);
  });
  const open=id=>run("Abrindo cubo…",async()=>{setMan(await cubeApi(base+"/"+id));setResult(null)});
  const edit=(i,patch)=>setMan(old=>({...old,mapping:old.mapping.map((m,j)=>j===i?{...m,...patch}:m)}));
@@ -55,7 +63,7 @@ export default function CubeWorkspace({projectId}){
 
  return <section style={box} className="cubeWorkspace">
   <h3>Cubo do projeto (dimensões, medidas e Editor Visual)</h3>
-  <p className="hint">Envie uma tabela (CSV) de qualquer assunto. O sistema propõe o papel de cada coluna sem IA, em segundos; você revisa, constrói e aprova. Só cubos aprovados aparecem nos produtos.</p>
+  <p className="hint">Transforma uma fonte do projeto em cubo: dimensões (por onde cortar), medidas (o que somar) e tempo. O sistema propõe o papel de cada coluna sem IA, em segundos, aproveitando o que você já confirmou no dicionário semântico; você revisa, constrói e aprova. Só cubos aprovados aparecem nos produtos.</p>
   {failure&&<p role="alert">{failure}</p>}{notice&&<p role="status">{notice}</p>}{busy&&<p role="status">{busy}</p>}
   {cubes.length>0&&<table><thead><tr><th>Cubo</th><th>Situação</th><th>Linhas</th><th>Dimensões</th><th>Medidas</th><th></th></tr></thead><tbody>
    {cubes.map(c=><tr key={c.id}><td>{c.name}<br/><small>{c.pack}</small></td><td>{c.status}</td><td>{(c.rows||0).toLocaleString("pt-BR")}</td><td>{c.dimensions}</td><td>{c.measures}</td>
@@ -63,9 +71,15 @@ export default function CubeWorkspace({projectId}){
   <div style={row}>
    <label>Nome do cubo <input value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: Execução da despesa 2025-2026"/></label>
    <label>Pacote de domínio <select value={pack} onChange={e=>setPack(e.target.value)}>{(packs.length?packs:[{id:"generico",nome:"Genérico"}]).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>
-   <input type="file" accept=".csv,.txt" aria-label="Tabela CSV" onChange={e=>setFile(e.target.files?.[0]||null)}/>
-   <button disabled={!file||!!busy} onClick={propose}>Perfilar e propor</button>
   </div>
+  {sources.length>0&&<div style={row}>
+   <label>Fonte já cadastrada <select value={src} onChange={e=>setSrc(e.target.value)}>{sources.map(s=><option key={s.analysis_id} value={s.analysis_id}>{s.name} · {registry.domains?.find(d=>d.id===s.domain_id)?.name||""}</option>)}</select></label>
+   <button disabled={!src||!!busy} onClick={fromSource}>Criar cubo desta fonte</button>
+  </div>}
+  <details><summary>Ou enviar outro arquivo (CSV ou Excel)</summary><div style={row}>
+   <input type="file" accept=".csv,.txt,.xlsx,.xlsm" aria-label="Tabela CSV ou Excel" onChange={e=>setFile(e.target.files?.[0]||null)}/>
+   <button disabled={!file||!!busy} onClick={propose}>Perfilar e propor</button>
+  </div></details>
   {man&&<>
    <h4>{man.name} · {man.status}{man.approved_at?" em "+new Date(man.approved_at).toLocaleString("pt-BR"):""}</h4>
    <div style={{overflowX:"auto"}}><table><thead><tr><th>Coluna</th><th>Amostras</th><th>Papel</th><th>Chave</th><th>Rótulo</th><th>No editor</th><th>Por quê</th></tr></thead><tbody>

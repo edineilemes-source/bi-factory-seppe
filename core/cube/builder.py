@@ -8,6 +8,7 @@ porque medidas e fórmulas não podem ser publicadas automaticamente.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -115,10 +116,63 @@ def mascarar(v: str) -> str:
 
 
 # ------------------------------------------------------------------ proposta
-def propor_cubo(project_id: str, nome: str, arquivo: str, conteudo: bytes, pack_id: str | None = None) -> dict:
-    """Guarda a fonte, perfila e devolve a proposta de mapeamento (status: proposta)."""
+PLANILHA = {".xlsx", ".xlsm"}
+
+
+def _celula(v) -> str:
+    import datetime as _dt
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "Sim" if v else "Não"
+    if isinstance(v, _dt.datetime):
+        return v.date().isoformat() if (v.hour, v.minute, v.second) == (0, 0, 0) else v.isoformat(sep=" ")
+    if isinstance(v, _dt.date):
+        return v.isoformat()
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() and abs(v) < 1e15 else repr(v)
+    return str(v).strip()
+
+
+def planilha_para_csv(arquivo: str, conteudo: bytes, aba: str | None = None) -> tuple[bytes, str]:
+    """XLSX/XLSM -> CSV (;) da aba escolhida ou da maior aba. Cabeçalho = primeira
+    linha com ao menos 2 nomes distintos. Datas viram ISO; números ficam com ponto."""
+    import csv as _csv
+    from python_calamine import CalamineWorkbook
+    with CalamineWorkbook.from_filelike(io.BytesIO(conteudo)) as wb:
+        nomes = wb.sheet_names
+        if aba is not None and aba not in nomes:
+            raise ValueError("Aba inexistente na planilha")
+        if aba is None:
+            aba = max(nomes, key=lambda n: wb.get_sheet_by_name(n).total_height)
+        linhas = [[_celula(c) for c in r] for r in wb.get_sheet_by_name(aba).to_python(skip_empty_area=False)]
+    ini = next((i for i, r in enumerate(linhas[:50])
+                if len({c for c in r if c}) >= 2 and len([c for c in r if c]) == len({c for c in r if c})), None)
+    if ini is None:
+        raise ValueError(f"A aba {aba} não tem cabeçalho reconhecível")
+    cab = linhas[ini]
+    ult = max(i for i, c in enumerate(cab) if c) + 1
+    buf = io.StringIO()
+    w = _csv.writer(buf, delimiter=";")
+    w.writerow(cab[:ult])
+    for r in linhas[ini + 1:]:
+        r = (r + [""] * ult)[:ult]
+        if any(r):
+            w.writerow(r)
+    return buf.getvalue().encode("utf-8"), aba
+
+
+def propor_cubo(project_id: str, nome: str, arquivo: str, conteudo: bytes, pack_id: str | None = None,
+                aba: str | None = None, origem: dict | None = None) -> dict:
+    """Guarda a fonte, perfila e devolve a proposta de mapeamento (status: proposta).
+    Aceita CSV, XLSX e XLSM (planilhas convertidas para CSV da aba escolhida)."""
     if not conteudo:
         raise ValueError("Arquivo vazio")
+    original_sha = hashlib.sha256(conteudo).hexdigest()
+    if Path(arquivo).suffix.lower() in PLANILHA:
+        conteudo, aba = planilha_para_csv(arquivo, conteudo, aba)
+    else:
+        aba = None
     if pack_id and pack_id not in packs.PACKS:
         raise ValueError("Pacote de domínio desconhecido")
     cube_id = "cub-" + uuid.uuid4().hex[:12]
@@ -136,8 +190,8 @@ def propor_cubo(project_id: str, nome: str, arquivo: str, conteudo: bytes, pack_
         "schema": SCHEMA, "id": cube_id, "project_id": project_id,
         "name": (nome or Path(arquivo).stem)[:120], "status": "rascunho", "pack": pack_id or "generico",
         "created_at": _agora(),
-        "source": {"file": Path(arquivo).name[:200], "sha256": hashlib.sha256(conteudo).hexdigest(),
-                   "rows": len(linhas), "columns": len(colunas)},
+        "source": {"file": Path(arquivo).name[:200], "sha256": original_sha, "sheet": aba,
+                   "rows": len(linhas), "columns": len(colunas), **({"origin": origem} if origem else {})},
         "profile": _perfil_seguro(perf, proposta), "mapping": proposta,
         "dimensions": [], "measures": [], "hierarchies": [], "editor": {},
     }

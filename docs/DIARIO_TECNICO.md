@@ -957,3 +957,11 @@ Branch feat/bi-documental-sem-ia-20261214, baseada em cb001b2c0caa1f463f36323727
 - Tela: trechos por campo, botão "Associar este trecho ao campo" (preenche o significado quando vazio), aviso quando há documentos não lidos. Lista de fontes: "Abrir/Selecionada" → "Ver análise/Em exibição"; colunas renomeadas.
 - Testes: `tests/test_field_document_cross.py` (texto sintético); suíte 495 passed, 5 skipped.
 - Limitação: busca lexical; trechos podem ser apenas citações. A associação continua exigindo confirmação humana.
+
+## 2026-12-14 — Cubo a partir de fonte já cadastrada (XLSX)
+
+- Modelagem → Cubo do projeto: "Fonte já cadastrada" + "Criar cubo desta fonte" (`POST /api/projects/<pid>/cubes/from-source`). Usa o original preservado pela análise (`storage/working/react_analytics/<analysis_id>/`), sem novo envio; valida que a análise pertence ao projeto.
+- O cubo aceita XLSX/XLSM (python-calamine, já dependência): maior aba ou aba informada, cabeçalho detectado (ignora títulos acima), datas em ISO. `source.sha256` é do arquivo original; `source.sheet` e `source.origin` registrados.
+- Decisões confirmadas no dicionário semântico (papel, significado e trecho documental) entram na proposta (measure→medida, date→tempo, category/code→dimensão, identifier→atributo de detalhe). Nada é aprovado automaticamente.
+- Modelo conceitual por documentos vazio passa a explicar a causa (compilação por IA desativada) e indicar o cubo.
+- Testes: `CubeFromRegisteredSourceTests` (XLSX sintético com título e duas abas); suíte 496 passed, 5 skipped; ensaio HTTP + navegador OK.

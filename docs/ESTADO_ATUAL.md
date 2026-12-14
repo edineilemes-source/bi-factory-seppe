@@ -902,3 +902,6 @@ Branch feat/bi-documental-sem-ia-20261214, baseada em cb001b2c0caa1f463f36323727
 
 ### 2026-12-14 — Campos × documentos
 Dicionário semântico mostra trechos dos documentos lidos que citam ou definem cada campo; o usuário associa o trecho com um clique. Requer documentos lidos em Conhecimento ("Ler documentos"). Próxima ação: homologação na 8511.
+
+### 2026-12-14 — Cubo direto da fonte cadastrada
+Modelagem cria o cubo a partir da planilha já enviada (CSV ou Excel), aproveitando o dicionário semântico. Próxima ação: homologação na 8511 com a planilha de empenho.

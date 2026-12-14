@@ -9,6 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 import bi_factory_projects as projects
 import bi_factory_analytics_adapter as analytics
 import bi_knowledge_domains as domains
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 class DomainIntegrationTests(unittest.TestCase):
     def setUp(self):
@@ -230,3 +231,49 @@ class DomainIntegrationTests(unittest.TestCase):
         self.assertTrue(all(d["effective_modeling_role"]=="IGNORED_FOR_ANALYTICS" for d in dim["field_decisions"] if d["source_field_id"].endswith(("linha_origem","coluna_origem"))))
         other=projects.create({"name":"Outro projeto","theme":"Teste"})["id"]
         with self.assertRaises(ValueError):structural.preview(other,{"analysis_id":a})
+
+
+class CubeFromRegisteredSourceTests(unittest.TestCase):
+    """Cubo a partir de fonte já cadastrada (XLSX) usando decisões do dicionário."""
+    setUp=DomainIntegrationTests.setUp
+    def _xlsx(self):
+        import datetime, io, openpyxl
+        wb=openpyxl.Workbook();ws=wb.active;ws.title="Resumo";ws.append(["x"])
+        ws=wb.create_sheet("Empenhos")
+        ws.append(["Relatório sintético"]);ws.append([])
+        ws.append(["Número Empenho","Data Empenho","Unidade Gestora","Empenhado"])
+        for i in range(30):
+            ws.append([f"2025NE{i:04d}",datetime.date(2025,1+i%12,5),["Saúde","Educação","Obras"][i%3],1000.5+i])
+        buf=io.BytesIO();wb.save(buf);return buf.getvalue()
+    def test_from_source_uses_original_xlsx_and_dictionary(self):
+        import bi_data_intake as intake, bi_domain_field_semantics as fs, bi_cube_api as api
+        from core import cube
+        from core.cube import builder
+        with patch.dict("os.environ",{"BI_FACTORY_CUBE_ROOT":str(Path(self.tmp.name)/"cubes")}):
+            raw=self._xlsx()
+            a=intake.intake(self.pid,{"mode":"new","theme":"Prestação de contas","subject":"Empenho",
+                "filename":"empenho.xlsx","base64":base64.b64encode(raw).decode()})
+            aid=a["analysis_id"]
+            ins=fs.inspect(self.pid,{"analysis_id":aid})
+            f=next(x for x in ins["fields"] if x["name"]=="Unidade Gestora")
+            self.assertIn("category",f["roles"])
+            if True:
+                fs.decide(self.pid,{"analysis_id":aid,"field_id":f["field_id"],"role":"category",
+                    "meaning":"Unidade que executa a despesa","confirmed":True})
+            man=api.de_fonte(self.pid,{"analysis_id":aid,"pack":"contabilidade_publica"})
+            self.assertEqual(man["source"]["sheet"],"Empenhos")
+            self.assertEqual(man["source"]["rows"],30)
+            self.assertEqual(man["source"]["origin"]["analysis_id"],aid)
+            self.assertEqual(man["source"]["sha256"],__import__("hashlib").sha256(raw).hexdigest())
+            papel={m["coluna"]:m["papel"] for m in man["mapping"]}
+            self.assertEqual(papel["Empenhado"],"medida")
+            self.assertEqual(papel["Data Empenho"],"tempo")
+            if True:
+                ug=next(m for m in man["mapping"] if m["coluna"]=="Unidade Gestora")
+                self.assertEqual(ug["papel"],"dimensao");self.assertIn("confirmado no dicionário",ug["motivo"])
+            built=cube.construir(self.pid,man["id"])
+            r=cube.consultar(self.pid,man["id"],[],[next(m["key"] for m in built["measures"] if m["key"]!="lancamentos")])
+            self.assertAlmostEqual(sum(1000.5+i for i in range(30)),list(r["rows"][0].values())[-1] if isinstance(r["rows"][0],dict) else r["rows"][0][-1],places=2)
+            other=projects.create({"name":"Outro","theme":"T"})["id"]
+            with self.assertRaises(ValueError):api.de_fonte(other,{"analysis_id":aid})
+            with self.assertRaises(ValueError):api.de_fonte(self.pid,{"analysis_id":"../x"})
