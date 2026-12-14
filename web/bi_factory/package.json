@@ -8,6 +8,8 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/space-grotesk": "^5.3.1",
     "@vitejs/plugin-react": "^4.7.0",
     "fabric": "^7.4.0",
     "lucide-react": "^0.468.0",

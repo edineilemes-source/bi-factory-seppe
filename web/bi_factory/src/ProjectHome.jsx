@@ -17,7 +17,7 @@ export default function ProjectHome({projects,loading,onRefresh,onOpen}){
     try{
       const project=await request("/api/projects",draft);
       await onRefresh();
-      setCreating(false);onOpen(project);
+      setCreating(false);onOpen(project,"Conhecimento");
     }catch(err){setError(err.message)}
     finally{setBusy(false)}
   };

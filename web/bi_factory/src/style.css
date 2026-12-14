@@ -47,3 +47,98 @@
 .fiscalSourcePicker summary{cursor:pointer;font-weight:600}
 .fiscalSourcePicker ul{columns:2;line-height:1.8}
 @media(max-width:650px){.fiscalSourceControls{grid-template-columns:1fr}.fiscalSourcePicker ul{columns:1}}
+
+/* ===== Novo design 2026-12 (proposta aprovada): barra superior + jornada do projeto ===== */
+:root{--ink:#0B1220;--muted:#5B6474;--line:#E6E8EC;--ground:#F3F4F6;--panel:#FFFFFF;--primary:#2346E8;--primary-dark:#1A33B8;--primary-soft:#EEF1FF;--ok:#0E9F7E;--ok-ink:#0B7A61;--ok-soft:#E7F6F1;--warn:#C2410C;--warn-soft:#FFF7ED;--display:"Space Grotesk",Inter,system-ui,sans-serif;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--ground)}
+body{background:var(--ground);color:var(--ink)}
+.app{min-height:100vh;display:flex;flex-direction:column}
+.topbar{background:var(--ink);color:#fff}
+.topbarInner{max-width:1440px;margin:0 auto;padding:0 32px;min-height:64px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brandBtn{background:none;border:0;color:#fff;font:700 22px var(--display);letter-spacing:-.02em;cursor:pointer;padding:0}
+.brandBtn span{color:#5B7BFF}
+.topbar .brandSub{color:#9AA3B5;font-size:13px;margin:0}
+.projectChip{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #2C3648;background:#1A2333;color:#fff;font:500 14px Inter,sans-serif;cursor:pointer;margin-left:8px}
+.topbarSpacer{flex:1}
+.topLinks{display:flex;gap:6px}
+.topLinks button{min-height:40px;padding:0 14px;border-radius:10px;border:0;background:transparent;color:#C8CEDA;font:600 14px Inter,sans-serif;cursor:pointer}
+.topLinks button.active,.topLinks button:hover{background:#1A2333;color:#fff}
+.journey{background:#fff;border-bottom:1px solid var(--line)}
+.journeyInner{max-width:1440px;margin:0 auto;padding:0 32px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.journey .step{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:none;border:0;border-bottom:3px solid var(--line);padding:14px 4px 12px;cursor:pointer;color:var(--muted);font:inherit;border-radius:0}
+.journey .step:hover{background:#FAFBFC}
+.stepTop{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.stepDot{width:22px;height:22px;border-radius:50%;border:2px solid #C5CAD3;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.stepDetail{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.journey .step.done{border-bottom-color:var(--ok);color:var(--ink)}
+.journey .step.done .stepDot{background:var(--ok);border-color:var(--ok);color:#fff}
+.journey .step.active{border-bottom-color:var(--primary);color:var(--ink)}
+.journey .step.active .stepDot{background:var(--primary);border-color:var(--primary);color:#fff}
+.journey .step.active .stepDetail{color:var(--primary)}
+main.content{max-width:1440px;width:100%;margin:0 auto;padding:28px 32px 40px;align-self:stretch}
+.pageHead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+h1,.display{font-family:var(--display);letter-spacing:-.02em}
+h1{font-size:34px;line-height:1.1}
+h2,h3{font-family:var(--display);letter-spacing:-.01em}
+.eyebrow{font-size:12px;letter-spacing:.04em;color:var(--muted);font-weight:600}
+.card{border:1px solid var(--line);border-radius:14px;box-shadow:none}
+.card p,.muted{color:var(--muted)}
+button{font-family:inherit}
+.actions button,button.primary{background:var(--primary);color:#fff;border:0;min-height:44px;padding:0 18px;border-radius:10px;font-weight:600;cursor:pointer}
+.actions button:hover,button.primary:hover{background:var(--primary-dark)}
+.actions button:disabled,button.primary:disabled{opacity:.55;cursor:default}
+button.ghost{background:#fff;border:1px solid #D5D9E0;color:var(--ink);min-height:44px;padding:0 18px;border-radius:10px;font-weight:600;cursor:pointer}
+button.ghost.small{min-height:36px;padding:0 12px;font-size:13px}
+button.light{background:#fff;color:var(--ink);border:0;min-height:44px;padding:0 16px;border-radius:10px;font-weight:600;cursor:pointer}
+button.linkish{background:none;border:0;padding:0;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;text-align:left}
+button.linkish:hover{color:var(--primary)}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+table{font-size:14px}th{color:var(--muted);font-weight:600}th,td{border-bottom-color:var(--line)}
+a{color:var(--primary)}
+.tag{background:var(--ok-soft);color:var(--ok-ink)}
+.catalogForm{border-color:var(--line);border-radius:12px;background:#fff}
+.catalogForm input,.catalogForm select,.catalogForm textarea,.productMetadata input,.productMetadata select,.productMetadata textarea,.search{border-color:#D5D9E0;border-radius:8px;min-height:40px}
+.folder.selected{background:var(--primary-soft);color:var(--primary-dark)}
+.visualOverlayBar{background:var(--ink)}
+footer{color:var(--muted);font-size:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.overview{display:grid;gap:20px}
+.overviewHead{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;justify-content:space-between}
+.overviewHead h2{font-size:30px;margin:4px 0 6px}
+.overviewHead p{margin:0;color:var(--muted);max-width:760px}
+.eyebrowSoft{font-size:13px;color:var(--muted);font-weight:500}
+.eyebrowSoft.light{color:#9AA3B5;font-size:12px;font-weight:600}
+.kpiRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 20px;display:flex;flex-direction:column;gap:2px}
+.kpi small{color:var(--muted);font-size:13px}
+.kpi strong{font:600 28px var(--display)}
+.kpi em{font-style:normal;color:var(--muted);font-size:13px}
+.overviewBody{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.panel h3{margin:0 0 10px;font-size:19px}
+.panel.grow{flex:999 1 560px;min-width:0}
+.side{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.panel.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+.panel.dark p{color:#C8CEDA}
+.panelHead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.tableBox{overflow-x:auto}
+table.clean{margin-top:8px;border-collapse:separate;border-spacing:0}
+table.clean th[scope=row]{font-weight:600;color:var(--ink)}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--ground);color:var(--muted);font-size:12px;font-weight:600}
+.chip.ok{background:var(--ok-soft);color:var(--ok-ink)}.chip.info{background:var(--primary-soft);color:var(--primary-dark)}
+.stepsList{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.stepsList li{display:flex;gap:12px;align-items:flex-start}
+.stepsList li>span{width:24px;height:24px;border-radius:50%;border:2px solid #C5CAD3;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none;color:var(--muted)}
+.stepsList li.done>span{background:var(--ok);border-color:var(--ok);color:#fff}
+.stepsList li.now>span{background:var(--primary);border-color:var(--primary);color:#fff}
+.stepsList small{display:block;color:var(--muted);font-size:13px}
+.cubeWorkspace{background:#fff;border-color:var(--line)!important;border-radius:14px!important}
+.cubeWorkspace button{min-height:40px;padding:0 14px;border-radius:9px;border:1px solid #D5D9E0;background:#fff;font-weight:600;cursor:pointer}
+.cubeWorkspace .actions button{background:var(--primary);color:#fff;border:0}
+@media(max-width:900px){.journeyInner{grid-template-columns:repeat(5,minmax(140px,1fr));overflow-x:auto;padding:0 16px}.topbarInner,main.content{padding-left:16px;padding-right:16px}.projectChip{margin-left:0}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* neutraliza regras antigas de aside/nav do layout lateral */
+aside.side{background:none;color:inherit;padding:0}
+.journey .step,.journey .step.active,.journey .step.done{background:none;border-radius:0}
+.journey .step:hover{background:#FAFBFC}
+.topLinks button{display:inline-flex;align-items:center}
+.journey{display:block}
