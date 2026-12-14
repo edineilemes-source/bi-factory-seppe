@@ -76,6 +76,10 @@ def auto_loop():
         time.sleep(2)
 
 def notify_documents(pid):
+    # Upload never starts the legacy compiler in documentary mode.
+    return
+
+def _legacy_notify_documents(pid):
     global AUTO_THREAD
     try:
         if not auto_enabled(pid):return
@@ -195,6 +199,9 @@ def run_worker(pid,mode,limit,reprocess=False):
         if db is not None:db.close()
 
 def start(pid,data,*,origin=None):
+    raise ValueError("Compilação por IA suspensa nesta versão documental.")
+
+def _legacy_start(pid,data,*,origin=None):
     global WORKER
     sources(pid)
     mode=data.get("mode","quick")

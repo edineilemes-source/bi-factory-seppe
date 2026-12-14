@@ -7,7 +7,7 @@ UI_PORT="${BI_FACTORY_UI_PORT:-8506}"
 PYTHON="${BI_FACTORY_PYTHON:-python3}"
 export BI_FACTORY_API_PORT="$API_PORT"
 export BI_FACTORY_UI_PORT="$UI_PORT"
-export BI_KNOWLEDGE_OLLAMA_MODEL="${BI_KNOWLEDGE_OLLAMA_MODEL:-qwen3:4b}"
+export BI_KNOWLEDGE_OLLAMA_MODEL=""
 cd "$ROOT"
 test -x web/bi_factory/node_modules/.bin/vite || { echo "Execute npm ci --prefix web/bi_factory"; exit 1; }
 "$PYTHON" - "$API_PORT" "$UI_PORT" <<'PY'

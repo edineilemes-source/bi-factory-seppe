@@ -343,7 +343,7 @@ def interpret_for_model(payload):
     if not evidence["matches"]:
         answer["status"]="Nenhum trecho correspondente nos PDFs já indexados"
         return answer
-    model=os.environ.get("BI_KNOWLEDGE_OLLAMA_MODEL","").strip()
+    model=""  # Geração suspensa nesta versão documental
     if not model:
         answer["status"]="IA local não configurada; trechos documentais disponíveis"
         return answer
@@ -396,3 +396,45 @@ def interpret_for_model(payload):
     except (OSError,ValueError,TypeError,KeyError) as exc:
         answer["status"]="IA local indisponível: "+str(exc)[:120]
     return answer
+
+
+def query_document_text(project_id, query, document_id=None, limit=8):
+    """Generic literal retrieval from active, current document pages; no model."""
+    import re
+    import unicodedata
+    projects.get(project_id)
+    def normalize(s):
+        return ''.join(c for c in unicodedata.normalize('NFD', s.lower())
+                       if not unicodedata.combining(c))
+    tokens = set(re.findall(r'\w+', normalize(query)))
+    if not tokens:
+        return []
+    docs = list_library(project_id)["documents"]
+    active = {d["id"]: d for d in docs if d.get("type") == "document"
+              and not d.get("deleted_at") and d.get("file_available")}
+    if document_id is not None and document_id not in active:
+        raise ValueError("Documento não disponível neste projeto")
+    index = projects._read(_index_path(project_id), {"version": INDEX_VERSION, "documents": {}})
+    if index.get("version") != INDEX_VERSION:
+        raise ValueError("Índice incompatível")
+    ranked = []
+    for did, entry in index.get("documents", {}).items():
+        doc = active.get(did)
+        if not doc or entry.get("sha256") != doc.get("sha256") or (document_id and did != document_id):
+            continue
+        for page in entry.get("pages", []):
+            original = page.get("text", "")
+            # Map original word offsets, even for decomposed accents.
+            words = list(re.finditer(r'\w+', original))
+            hits = [(m.start(), normalize(m.group())) for m in words if normalize(m.group()) in tokens]
+            if not hits:
+                continue
+            # Prefer a compact passage containing multiple distinct query terms.
+            best = max(hits, key=lambda h: len({w for pos,w in hits if h[0]-100 <= pos <= h[0]+350}))
+            pos = best[0]
+            score = len({w for p,w in hits if pos-100 <= p <= pos+350})
+            ranked.append({"document_id": did, "title": doc.get("title"), "page": page["page"],
+                           "locator_kind": entry.get("stats", {}).get("locator_kind", "página"),
+                           "excerpt": original[max(0,pos-100):pos+450].strip(),
+                           "sha256": doc.get("sha256"), "source_url": doc.get("source_url"), "score": score})
+    return sorted(ranked, key=lambda x: (-x["score"], x["document_id"], x["page"]))[:limit]

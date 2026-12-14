@@ -114,16 +114,8 @@ export default function KnowledgeLibraryOverview({project,revision=0,onGoSearch,
     {busy?"Lendo documentos…":"Indexar documentos pendentes"}</button>
   </div>}
   {!compact&&!!memory?.indexed_documents&&<p className="knowledgeLibraryReady">
-   Os textos indexados já podem ser consultados na aba Conversar com o conhecimento.
-   Indexar documentos não é treinar um modelo de IA; as respostas com IA dependem de um modelo conectado.
+   Os textos indexados já podem ser consultados na pesquisa documental.
   </p>}
-  {!compact&&<details className="knowledgeLibraryAdvanced" onToggle={e=>setAdvanced(e.currentTarget.open)}>
-   <summary>Gerenciar biblioteca e configurações avançadas</summary>
-   <p>Leitura detalhada, dicionário semântico, conceitos para Modelagem, exclusão,
-    recuperação da lixeira e referências sem PDF.</p>
-   <p className="knowledgeLibraryExtra">Referências sem arquivo: {references.length} · Itens na lixeira: {deleted.length}</p>
-   {advanced&&<KnowledgeLibrary project={project} revision={revision+counter}
-    onDocumentDeleted={()=>{setCounter(n=>n+1);onUpdated?.()}}/>}
-  </details>}
+
  </div>;
 }

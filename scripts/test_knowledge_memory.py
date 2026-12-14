@@ -111,7 +111,8 @@ class KnowledgeMemoryTests(unittest.TestCase):
             self.assertEqual(response["answer_type"],"excerpt",question)
             self.assertFalse(response["ai_enabled"])
             self.assertTrue(response["evidence"])
-            self.assertIn("A capacidade de pagamento",response["answer"])
+            self.assertEqual(response["answer"], response["evidence"][0]["excerpt"])
+            self.assertIn(response["answer"], self.extractor(self.raw)[0][0]["text"])
             citation=response["evidence"][0]
             self.assertEqual(citation["document_id"],self.doc["id"])
             self.assertEqual(citation["page"],7)
@@ -191,6 +192,17 @@ class KnowledgeMemoryTests(unittest.TestCase):
             memory.resolve_context({"project_id":self.pid,"terms":["x"]*31})
         with self.assertRaises(ValueError):
             memory.resolve_context({"project_id":self.pid,"terms":[{"bad":True}]})
+
+    def test_generic_document_filter_and_no_generation(self):
+        with patch.object(library,"extract_pdf",side_effect=self.extractor):
+            memory.index_project({"project_id":self.pid})
+        with patch.object(library,"interpret_for_model",side_effect=AssertionError("IA chamada")):
+            result=memory.ask_question({"project_id":self.pid,"question":"indicadores fiscais","document_id":self.doc["id"],"mode":"interpret"})
+            self.assertEqual(result["answer_type"],"excerpt")
+            self.assertFalse(result["ai_enabled"])
+            self.assertEqual(result["evidence"][0]["document_id"],self.doc["id"])
+            with self.assertRaises(ValueError):
+                memory.ask_question({"project_id":self.pid,"question":"indicadores","document_id":str(uuid4())})
 
 if __name__=="__main__":
     unittest.main(verbosity=2)

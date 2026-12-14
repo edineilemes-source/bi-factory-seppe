@@ -87,12 +87,6 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
    setFiles(failed);
    if(rows.some(r=>r.ok))onDocumentsChanged?.();
    let msg=rows.filter(r=>r.ok).length+" de "+rows.length+" arquivo(s) recebido(s).";
-   if(indexed&&["quick","focused"].includes(mode)){
-    try{
-     await api(base+"/compiler/start",{project_id:id,mode,origin:"upload",limit:mode==="quick"?0:5});
-     msg+=" Aquisição de conhecimento iniciada. Confira o progresso na aba Aquisição.";
-    }catch(e){msg+=" Textos preservados. Aquisição: "+e.message}
-   }
    setNotice(msg);
   }finally{setBusy(false);setProgress(null)}
  }
@@ -106,22 +100,20 @@ export default function KnowledgeSourceSearch({project,revision=0,onDocumentsCha
   <p className="hint">PDF, DOCX, TXT, CSV, JSON, XML, XLSX e imagens PNG/JPEG/WEBP. Até 10 arquivos por lote, 100 MB por arquivo (limites de leitura e validação variam por formato). Planilhas extensas devem entrar pela área Entrada de dados.</p>
   {files.length>0&&<div className="knowledgeQueue"><h3>Arquivos selecionados ({files.length})</h3>{files.map(f=><div key={fileKey(f)} className="knowledgeQueueRow"><span>{f.name}<small>{(f.size/1024/1024).toFixed(2)} MB</small></span><button type="button" className="knowledgeQuietButton" disabled={busy} aria-label={"Retirar "+f.name+" da fila"} onClick={()=>setFiles(old=>old.filter(x=>fileKey(x)!==fileKey(f)))}>Retirar</button></div>)}</div>}
   <label>Tipo de conhecimento <select disabled={busy} value={kind} onChange={e=>setKind(e.target.value)}>{TYPES.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
-  <label>Assunto ou referência (opcional)<input disabled={busy} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Ex.: RREO, RGF, regras do projeto"/></label>
+  <label>Assunto ou referência (opcional)<input disabled={busy} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Ex.: assunto, referência ou regra do projeto"/></label>
   <label>Origem ou órgão (opcional)<input disabled={busy} value={source} onChange={e=>setSource(e.target.value)}/></label>
   <label>Após o envio <select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}>
-    <option value="quick">Ler, indexar e iniciar varredura lexical agora</option>
-    <option value="focused">Ler, indexar e interpretar com IA local (lote de 5 trechos)</option>
-    <option value="index">Somente ler e indexar (sem iniciar aquisição manual)</option>
+    <option value="index">Ler e indexar texto</option>
     <option value="store">Somente guardar os originais</option>
   </select></label>
-  <p className="hint">Por padrão, o envio apenas indexa. A aquisição inicia somente por comando explícito ou se o processamento automático do projeto estiver habilitado.</p>
-  <p className="hint">OCR local transcreve imagens quando disponível; a interpretação de diagramas ocorre na Biblioteca. Conceitos e relações exigem revisão. A IA local pode demorar.</p>
+  <p className="hint">Por padrão, o envio indexa o texto para pesquisa documental.</p>
+  <p className="hint">OCR local transcreve imagens quando disponível. Planilhas para análise devem entrar em Entrada de dados.</p>
   <button type="button" disabled={busy||!files.length||files.length>10} onClick={upload}>{busy?"Processando arquivos…":"Adicionar documentos ao conhecimento"}</button>
   {busy&&progress&&<div role="status"><p>{progress.name} — {progress.percent===100?"Recepção concluída; verificando ou indexando…":"Enviando: "+progress.percent+"%"}</p><progress value={progress.percent} max={100} style={{width:"100%"}}/></div>}
   {files.length>10&&<p role="alert">Selecione até 10 arquivos por vez.</p>}
   {results.length>0&&<details open><summary>Resultado dos envios</summary><div role="status">{results.map((r,i)=><p key={i} style={{color:r.ok?"inherit":"#a32a2a"}}><strong>{r.name}</strong> — {r.message}</p>)}</div></details>}
   {notice&&<p role="status">{notice}</p>}
-  <div className="actions"><button type="button" disabled={busy} onClick={onGoLibrary}>Abrir biblioteca</button><button type="button" disabled={busy} onClick={onGoCompiler}>Aquisição de conhecimento</button></div>
+  <div className="actions"><button type="button" disabled={busy} onClick={onGoLibrary}>Abrir biblioteca</button></div>
   </section>
   <KnowledgeLibraryOverview project={project} revision={revision+localRevision} onUpdated={onDocumentsChanged} compact blocked={busy}/>
  </section>;
