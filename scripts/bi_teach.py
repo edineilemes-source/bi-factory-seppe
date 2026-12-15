@@ -237,6 +237,13 @@ def achados(cab: list[str], linhas: list[list[str]], perf: list[dict], claros: l
                             + (f"; {sem_data:,} delas também sem data".replace(",", ".") if sem_data else "")
                             + ". Costumam ser registros sem movimento. Somas não mudam; a contagem de lançamentos muda."),
                 "colunas": [cab[j] for j in valores], "opcoes": ["manter", "excluir"], "padrao": "manter"})
+    for j in valores:
+        neg = perf[j].get("negativos", 0)
+        if neg:
+            out.append({"id": f"negativos:{cab[j]}", "linhas": neg,
+                        "titulo": f"{neg:,} linhas com {cab[j]} negativo".replace(",", "."),
+                        "detalhe": "Valores negativos costumam ser anulações ou estornos. Eles entram na soma e reduzem o total; não é preciso excluir.",
+                        "colunas": [cab[j]], "opcoes": ["manter"], "padrao": "manter", "informativo": True})
     vistos, dup, dup_sem_valor = set(), 0, 0
     for r in linhas:
         t = tuple(r)
@@ -349,6 +356,11 @@ def criar(pid: str, body: dict) -> dict:
     from core.cube.profile import perfil
     cab, linhas, origem, assunto = _tabela(pid, body.get("analysis_ids") or [])
     perf = perfil(cab, linhas)
+    from core.cube.profile import numero
+    for j, p in enumerate(perf):
+        if p["numerico_pct"] >= 95:
+            neg = sum(1 for r in linhas if (x := numero(r[j])) is not None and x < 0)
+            p["negativos"] = neg
     gloss = glossario(pid)
     mem = memoria(pid)["campos"]
     colunas = []
@@ -358,7 +370,7 @@ def criar(pid: str, body: dict) -> dict:
         colunas.append({
             "coluna": p["coluna"], "nome_claro": (lembrado or {}).get("nome_claro") or claro, "siglas": duvidas,
             "distintos": p["distintos"], "vazios_pct": p["nulos_pct"], "numerico_pct": p["numerico_pct"],
-            "data_pct": p["data_pct"], "exemplos": _exemplos(p), "aprendido": bool(lembrado)})
+            "data_pct": p["data_pct"], "negativos": p.get("negativos", 0), "exemplos": _exemplos(p), "aprendido": bool(lembrado)})
     s = {"id": "ens-" + uuid.uuid4().hex[:12], "nome": str(body.get("nome") or "").strip()[:120]
          or (assunto + " — " + (origem[0]["file"] if len(origem) == 1 else f"{len(origem)} fontes")).strip(" —"),
          "assunto": assunto, "origem": origem, "linhas": len(linhas), "colunas": colunas,
@@ -430,25 +442,30 @@ def salvar_contexto(pid: str, sid: str, body: dict) -> dict:
 
 # ---------------------------------------------------------------- 5. pacote/prompt para o Claude
 def _trechos(pid: str, s: dict, docs: list[str]) -> dict:
+    """Até 2 trechos por coluna: primeiro os que DEFINEM o termo; no máximo um trecho
+    que só o menciona. A mesma página não se repete entre colunas."""
     import bi_domain_field_semantics as fs
-    out = {}
+    out, usados = {}, set()
     for c in s["colunas"]:
         hits = []
         for nome in dict.fromkeys([c["nome_claro"], c["coluna"]]):
             try:
-                hits += fs.document_hits(pid, {"original_name": nome, "sheet": "", "technical_name": nome}, limit=3)
+                hits += fs.document_hits(pid, {"original_name": nome, "sheet": "", "technical_name": nome}, limit=5)
             except Exception:  # noqa: BLE001 - trechos são opcionais
                 pass
-        vistos, sel = set(), []
+        hits.sort(key=lambda h: (not h.get("suggestion"), not h.get("whole_term", True)))
+        sel, mencoes = [], 0
         for h in hits:
-            if docs and h["document_id"] not in docs:
-                continue
             k = (h["document_id"], h["page"])
-            if k in vistos:
+            if (docs and h["document_id"] not in docs) or k in usados:
                 continue
-            vistos.add(k)
-            sel.append({"doc": h.get("title"), "pagina": h["page"],
-                        "texto": re.sub(r"\s+", " ", h.get("suggestion") or h["excerpt"])[:450]})
+            if not h.get("suggestion"):
+                if mencoes or not h.get("whole_term", True):
+                    continue
+                mencoes += 1
+            usados.add(k)
+            sel.append({"doc": h.get("title"), "pagina": h["page"], "define": bool(h.get("suggestion")),
+                        "texto": re.sub(r"\s+", " ", h.get("suggestion") or h["excerpt"])[:300 if not h.get("suggestion") else 450]})
             if len(sel) == 2:
                 break
         if sel:
@@ -500,10 +517,13 @@ def montar_prompt(pid: str, sid: str) -> dict:
               "",
               f"## Tabela: {s['nome']}",
               f"Linhas: {s['linhas']:,}".replace(",", "."), f"Arquivos: {', '.join(o['file'] for o in s['origem'])}", ""]
-    linhas.append("| coluna | nome claro | valores diferentes | % em branco | % numérico | % data | exemplos |")
-    linhas.append("|---|---|---|---|---|---|---|")
+    linhas.append("| coluna | nome claro | valores diferentes | % em branco | % numérico | % data | linhas negativas | exemplos |")
+    linhas.append("|---|---|---|---|---|---|---|---|")
     for c in s["colunas"]:
-        linhas.append(f"| {c['coluna']} | {c['nome_claro']} | {c['distintos']} | {c['vazios_pct']} | {c['numerico_pct']} | {c['data_pct']} | {' · '.join(c['exemplos'])} |")
+        linhas.append(f"| {c['coluna']} | {c['nome_claro']} | {c['distintos']} | {c['vazios_pct']} | {c['numerico_pct']} | {c['data_pct']} | {c.get('negativos', 0)} | {' · '.join(c['exemplos'])} |")
+    info = [a["titulo"] for a in s["achados"] if a.get("informativo")]
+    if info:
+        linhas += ["", "## Observações dos dados"] + [f"- {x}" for x in info]
     if gloss:
         linhas += ["", "## Glossário de siglas do projeto"] + [f"- {k.upper()} = {v}" for k, v in sorted(gloss.items())]
     decididos = [a for a in s["achados"] if a.get("decisao") and a["decisao"] != "manter"]
@@ -521,7 +541,7 @@ def montar_prompt(pid: str, sid: str) -> dict:
         linhas += ["", "## Trechos dos documentos do projeto (busca pelos nomes das colunas)"]
         for col, ts in trechos.items():
             for t in ts:
-                linhas.append(f"- [{col}] {t['doc']}, p. {t['pagina']}: \"{t['texto']}\"")
+                linhas.append(f"- [{col}] {t['doc']}, p. {t['pagina']}{' (definição)' if t['define'] else ' (menção)'}: \"{t['texto']}\"")
     aprendidos = [f"- {v.get('nome_claro')} ({v.get('tipo')}{', dimensão ' + v['dimensao'] if v.get('dimensao') else ''}): {v.get('definicao', '')}"
                   for v in mem.get("campos", {}).values()][:60]
     if aprendidos:
