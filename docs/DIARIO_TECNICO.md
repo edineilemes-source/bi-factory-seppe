@@ -991,3 +991,12 @@ Defeitos encontrados e corrigidos nesta rodada:
 
 Observação dos dados: 45.898 linhas sem data e com valor 0 (unidades sem empenho) e 3.809 linhas de 2016–2020 com valor 0. O cubo as preserva; ficam em "(sem data)" e anos anteriores, filtráveis.
 Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces funciona; no ensaio foi servido localmente a partir do pacote npm).
+
+## 2026-12-15 — Revisão do cubo em linguagem simples
+
+- Pedido do usuário: a tabela de papéis (Dimensão, Atributo de detalhe, Chave, Rótulo, No editor) era confusa.
+- Agora cada campo responde "O que é este campo?": Valor a somar · Data → dimensão Tempo · Código de uma dimensão · Descrição de uma dimensão · CPF/CNPJ (mascarado) · Não usar. A segunda coluna diz a qual dimensão o campo pertence (Unidade Gestora, Empenho, Contrato...). Código e nome da mesma coisa ficam na mesma dimensão.
+- Proposta automática do grupo pelo nome do campo (`profile.grupo_de`: "Código/Nome Unidade Gestora" → Unidade Gestora; "Número Empenho" → Empenho, código). Rótulos derivados: "Unidade Gestora" e "Unidade Gestora (código)".
+- Quadro "Como o cubo vai ficar" mostra dimensões e valores antes de construir. Identificador interno foi para "Detalhes técnicos (opcional)"; a decisão de entrar nos filtros é automática (até 400 valores) e explicada depois da construção.
+- Manifesto: `grupo`/`parte` no mapeamento e `group`/`part` nas dimensões. Corrigido uso de hooks após retorno antecipado em CubeWorkspace.
+- Ensaio com as planilhas reais: construção 22 s; total 34.509.639.959,30 e 2025 = 6.265.020.721,84 (iguais às planilhas). Suíte 497 passed.
