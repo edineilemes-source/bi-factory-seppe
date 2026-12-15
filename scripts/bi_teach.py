@@ -53,6 +53,10 @@ SIGLAS = {
     "ini": "inicial", "fin": "final", "ref": "referência", "comp": "competência", "seq": "sequencial",
 }
 # Palavras curtas que não são siglas a perguntar.
+PALAVRAS = {"nome", "data", "tipo", "ano", "mes", "dia", "hora", "item", "lote", "ativo", "saldo", "total", "valor",
+            "fonte", "grupo", "orgao", "meta", "obra", "taxa", "cota", "nota", "base", "conta", "renda", "custo",
+            "sexo", "idade", "cargo", "setor", "local", "bairro", "cidade", "status", "fase", "etapa", "ordem", "plano",
+            "mestre", "pago", "pagos", "liquido", "bruto", "parcela", "processo", "contrato", "empenho", "unidade", "gestora"}
 COMUNS = {"de", "do", "da", "dos", "das", "e", "o", "a", "os", "as", "em", "no", "na", "por", "para", "com",
           "sem", "ano", "mes", "dia", "uf", "id", "cpf", "cnpj", "cep", "ip", "pis", "rg", "sus", "fgts",
           "inss", "irrf", "icms", "iss", "ipva", "iptu", "rreo", "rgf", "loa", "ldo", "ppa", "siafi"}
@@ -167,8 +171,11 @@ def _sigla_suspeita(t: str) -> bool:
         return False
     if n in SIGLAS:
         return False
+    if n in PALAVRAS:
+        return False
     vogais = sum(c in "aeiou" for c in n)
-    return len(n) <= 4 or vogais == 0 or (t.isupper() and len(n) <= 6)
+    # 'Nome', 'Data' (palavras com inicial maiúscula) não são siglas; 'EMP', 'TOT', 'vlr', 'xpto' são
+    return vogais == 0 or (t.isupper() and len(n) <= 4) or len(n) <= 3 or (t.islower() and len(n) <= 4)
 
 
 def traduzir_nome(nome: str, gloss: dict) -> tuple[str, list[str]]:
@@ -183,7 +190,7 @@ def traduzir_nome(nome: str, gloss: dict) -> tuple[str, list[str]]:
         else:
             if _sigla_suspeita(t):
                 duvidas.append(t.upper())
-            partes.append(t if t.isupper() and len(t) <= 6 else t.lower())
+            partes.append(t if t.isupper() and len(t) <= 4 and n not in PALAVRAS else t.lower())
     claro = " ".join(partes).strip()
     claro = claro[:1].upper() + claro[1:]
     return claro, list(dict.fromkeys(duvidas))
@@ -207,9 +214,16 @@ def achados(cab: list[str], linhas: list[list[str]], perf: list[dict], claros: l
     from core.cube.profile import grupo_de
     n = len(linhas)
     claros = claros or cab
-    ident = re.compile(r"^(n|no|nr|num|numero|cd|cod|codigo|id|identificador|ano|mes|exercicio|sequencial)\b")
-    valores = [j for j, p in enumerate(perf) if p["numerico_pct"] >= 95 and p["distintos"] > 20
-               and not ident.match(_norm(claros[j])) and not ident.match(_norm(" ".join(_tokens(p["coluna"]))))]
+    ident = re.compile(r"^(n|no|nr|num|numero|cd|cod|codigo|id|identificador|ano|mes|exercicio|sequencial|contrato|processo|matricula|cpf|cnpj)\b")
+    valor_nome = re.compile(r"valor|vl\b|total|saldo|quant|qtd|montante|empenhad|liquidad|pago\b|pagament|receita|despesa|salari|remunera|custo|preco|import")
+    def eh_valor(j: int, p: dict) -> bool:
+        nome = _norm(claros[j]) + " " + _norm(" ".join(_tokens(p["coluna"])))
+        if p["numerico_pct"] < 95 or p["distintos"] <= 20 or ident.match(nome):
+            return False
+        if any(re.match(r"^0\d", str(a)) for a in p["amostras"]):   # 074209: zeros à esquerda = identificador
+            return False
+        return bool(valor_nome.search(nome)) or p["decimal_pct"] >= 5
+    valores = [j for j, p in enumerate(perf) if eh_valor(j, p)]
     datas = [j for j, p in enumerate(perf) if p["data_pct"] >= 80]
     out = []
     if valores:
@@ -223,11 +237,21 @@ def achados(cab: list[str], linhas: list[list[str]], perf: list[dict], claros: l
                             + (f"; {sem_data:,} delas também sem data".replace(",", ".") if sem_data else "")
                             + ". Costumam ser registros sem movimento. Somas não mudam; a contagem de lançamentos muda."),
                 "colunas": [cab[j] for j in valores], "opcoes": ["manter", "excluir"], "padrao": "manter"})
-    dup = n - len({tuple(r) for r in linhas})
+    vistos, dup, dup_sem_valor = set(), 0, 0
+    for r in linhas:
+        t = tuple(r)
+        if t in vistos:
+            dup += 1
+            if valores and all(_zero_ou_vazio(r[j]) for j in valores):
+                dup_sem_valor += 1
+        else:
+            vistos.add(t)
     if dup:
         out.append({"id": "linhas_duplicadas", "linhas": dup,
                     "titulo": f"{dup:,} linhas repetidas (idênticas a outra)".replace(",", "."),
-                    "detalhe": "Linhas com todos os campos iguais. Podem ser lançamentos legítimos repetidos ou erro de exportação.",
+                    "detalhe": "Linhas com todos os campos iguais"
+                    + (f" ({dup_sem_valor:,} delas são linhas sem valor)".replace(",", ".") if dup_sem_valor else "")
+                    + ". Podem ser lançamentos legítimos (ex.: itens diferentes com o mesmo valor) ou erro de exportação. Na dúvida, mantenha.",
                     "opcoes": ["manter", "excluir"], "padrao": "manter"})
     # código com mais de um nome (ex.: Código/Nome Unidade Gestora)
     grupos = collections.defaultdict(dict)

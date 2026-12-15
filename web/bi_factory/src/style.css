@@ -63,7 +63,7 @@ body{background:var(--ground);color:var(--ink)}
 .topLinks button{min-height:40px;padding:0 14px;border-radius:10px;border:0;background:transparent;color:#C8CEDA;font:600 14px Inter,sans-serif;cursor:pointer}
 .topLinks button.active,.topLinks button:hover{background:#1A2333;color:#fff}
 .journey{background:#fff;border-bottom:1px solid var(--line)}
-.journeyInner{max-width:1440px;margin:0 auto;padding:0 32px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.journeyInner{max-width:1440px;margin:0 auto;padding:0 32px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .journey .step{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:none;border:0;border-bottom:3px solid var(--line);padding:14px 4px 12px;cursor:pointer;color:var(--muted);font:inherit;border-radius:0}
 .journey .step:hover{background:#FAFBFC}
 .stepTop{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
@@ -134,7 +134,7 @@ table.clean th[scope=row]{font-weight:600;color:var(--ink)}
 .cubeWorkspace{background:#fff;border-color:var(--line)!important;border-radius:14px!important}
 .cubeWorkspace button{min-height:40px;padding:0 14px;border-radius:9px;border:1px solid #D5D9E0;background:#fff;font-weight:600;cursor:pointer}
 .cubeWorkspace .actions button{background:var(--primary);color:#fff;border:0}
-@media(max-width:900px){.journeyInner{grid-template-columns:repeat(5,minmax(140px,1fr));overflow-x:auto;padding:0 16px}.topbarInner,main.content{padding-left:16px;padding-right:16px}.projectChip{margin-left:0}}
+@media(max-width:900px){.journeyInner{grid-template-columns:repeat(6,minmax(140px,1fr));overflow-x:auto;padding:0 16px}.topbarInner,main.content{padding-left:16px;padding-right:16px}.projectChip{margin-left:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* neutraliza regras antigas de aside/nav do layout lateral */
 aside.side{background:none;color:inherit;padding:0}

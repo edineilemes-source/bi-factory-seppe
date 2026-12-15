@@ -37,7 +37,6 @@ export default function TeachWorkspace({project,onGo}){
  const alcancada=k=>!s?k==="fontes":ETAPAS.findIndex(([e])=>e===k)<=Math.max(ETAPAS.findIndex(([e])=>e===s.etapa),k==="cubo"&&s.catalogo?.status==="aprovado"?5:0);
  return <div className="teach">
   <div className="card teachIntro">
-   <h2>Ensinar o assunto</h2>
    <p>Envie as planilhas e os documentos do assunto. O sistema traduz os nomes, aponta o que precisa de limpeza, ouve o contexto contado por você e prepara tudo para o Claude montar o catálogo. Do catálogo aprovado sai o cubo para os painéis. O que você ensinar fica guardado para as próximas planilhas.</p>
    <ol className="teachSteps">{ETAPAS.map(([k,l],i)=><li key={k} className={(view===k?"on ":"")+(alcancada(k)?"ok":"")}><button disabled={!alcancada(k)} onClick={()=>setView(k)}><span>{i+1}</span>{l}</button></li>)}</ol>
    {s&&<p className="hint">Sessão: <b>{s.nome}</b> · {fmt(s.linhas)} linhas · {s.origem.map(o=>o.file).join(", ")}</p>}
@@ -82,7 +81,7 @@ function Fontes({base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project,onS
    {info.sessoes.map(x=><tr key={x.id}><td>{x.nome}</td><td>{x.fontes.join(", ")}</td><td>{ETAPAS.find(([k])=>k===x.etapa)?.[1]||x.etapa}</td><td>{x.catalogo||"—"}</td><td><button disabled={!!busy} onClick={()=>open(x.id)}>Continuar</button></td></tr>)}</tbody></table></div>}
   <div className="card"><h3>1. Enviar planilhas e documentos</h3>
    <p className="hint">Planilhas (Excel ou CSV) são os dados; PDFs e Word são o apoio (leis, manuais, regras). Pode mandar tudo junto.</p>
-   <input type="file" multiple accept=".xlsx,.xlsm,.csv,.txt,.pdf,.docx,.json,.xml" aria-label="Planilhas e documentos" onChange={e=>setFiles(Array.from(e.target.files||[]))}/>
+   <input key={files.length?"com":"vazio"} type="file" multiple accept=".xlsx,.xlsm,.csv,.txt,.pdf,.docx,.json,.xml" aria-label="Planilhas e documentos" onChange={e=>setFiles(Array.from(e.target.files||[]))}/>
    {files.length>0&&<ul>{files.map(f=><li key={f.name}>{f.name} — {PLANILHA.test(f.name)?"planilha":DOCUMENTO.test(f.name)?"documento de apoio":"formato não suportado"}</li>)}</ul>}
    {files.some(f=>PLANILHA.test(f.name))&&<div className="row"><label>Tema<input value={tema} onChange={e=>setTema(e.target.value)} placeholder="Ex.: Prestação de contas"/></label><label>Assunto da planilha<input value={assunto} onChange={e=>setAssunto(e.target.value)} placeholder="Ex.: Empenho"/></label></div>}
    <button disabled={!files.length||!!busy} onClick={enviar}>Enviar</button>
