@@ -144,12 +144,12 @@ def _phrase(core):
     modalidade de aplicação, restos a pagar."""
     return r"\b"+r"\s+(?:(?:d[aeo]s?|a|e)\s+)?".join(re.escape(t) for t in core)
 
-def definition(excerpt,core):
+def definition(excerpt,core,variants=None):
     """Frase do trecho que define o termo: o termo aparece no início da frase
     (posição de sujeito) e é seguido de perto por um verbo de definição
     ("O empenho é o ato...", "A liquidação consiste na...").
     Campo composto: exige a expressão inteira, não uma palavra solta."""
-    pats=[_phrase(core)] if len(core)>1 else [r"\b"+re.escape(t) for t in core]
+    pats=[_phrase(core)] if len(core)>1 else [r"\b"+re.escape(t)+r"\b" for t in (variants or core)]
     for sent in re.split(r"(?<=[.;:])\s+",excerpt):
         sent=re.sub(r"\s+"," ",sent).strip()
         low=sent.lower(); n=_norm(sent)
@@ -175,7 +175,7 @@ def document_hits(pid,f,limit=3):
         whole=bool(re.search(phrase,n)) if phrase else True
         out.append({"document_id":h["document_id"],"title":h.get("title"),"page":h["page"],
                     "excerpt":h["excerpt"][:550],"terms":found,"whole_term":whole,
-                    "suggestion":definition(h["excerpt"],core)})
+                    "suggestion":definition(h["excerpt"],core,[t for t in terms if not t.endswith("s")])})
     # expressão completa primeiro; depois trechos que a definem; depois cobertura de termos
     return sorted(out,key=lambda x:(not x["whole_term"],not x["suggestion"],-len(set(x["terms"])&set(core))))[:limit]
 

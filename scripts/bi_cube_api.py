@@ -68,12 +68,16 @@ def aplicar_decisoes(manifesto: dict, itens: list[dict]) -> int:
         if d.get("role") == "identifier":
             papel = m["papel"] if m["papel"] == "chave" else "degenerada"
         if papel:
+            if papel != m["papel"] and m.get("conceito"):
+                # o usuário confirmou outro papel: o conceito do pacote não vale para esta coluna
+                from core.cube.profile import chave
+                m.update(conceito=None, key=chave(m["coluna"]), label=m["coluna"])
             m["papel"] = papel
             m["editor"] = papel in ("dimensao", "tempo") and bool(m.get("editor", True))
         ev = d.get("document_evidence") or {}
-        fonte = f" ({ev.get('title')}, p. {ev.get('page')})" if ev else ""
+        fonte = f" [{ev.get('title')}, p. {ev.get('page')}]" if ev else ""
         m["confianca"] = 100
-        m["motivo"] = ("confirmado no dicionário: " + str(d.get("meaning") or "") + fonte)[:200]
+        m["motivo"] = ("confirmado no dicionário" + fonte + ": " + str(d.get("meaning") or ""))[:200]
         n += 1
     return n
 

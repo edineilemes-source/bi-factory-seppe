@@ -134,32 +134,49 @@ def _papel_generico(p: dict, linhas_total: int) -> tuple[str, int, str]:
     return "dimensao", 80, "texto categórico"
 
 
+ID_HINT = re.compile(r"^(n|no|num|numero|nr|cod|codigo|id|identificador|seq|sequencial)\b")
+
+
+def _nota(p: dict, c: dict, papel_gen: str) -> float:
+    """Afinidade coluna x conceito. O nome manda; o padrão dos valores só confirma.
+    Um conceito de medida nunca vai para coluna de identificação (Número/Código...)."""
+    nome = _sim(p["coluna"], c["sinonimos"])
+    if c["papel"] == "medida":
+        if papel_gen != "medida" or ID_HINT.search(packs.norm(p["coluna"])):
+            return 0.0
+        val = 1.0
+    elif c.get("padrao") and p["amostras"]:
+        val = sum(bool(re.search(c["padrao"], str(a))) for a in p["amostras"]) / len(p["amostras"])
+    else:
+        val = 0.6 if p["numerico_pct"] < 20 else 0.2
+    if nome < 0.75 and not (c.get("padrao") and val >= 0.8 and nome >= 0.5):
+        return 0.0
+    return 0.65 * nome + 0.35 * val
+
+
 def propor(perfis: list[dict], linhas_total: int, pack_id: str | None = None) -> list[dict]:
     pack = packs.obter(pack_id)
+    gen = [_papel_generico(p, linhas_total) for p in perfis]
+    # atribuição global 1:1 pela melhor afinidade (a ordem das colunas não importa)
+    pares = sorted(((_nota(p, c, g[0]), i, c) for i, (p, g) in enumerate(zip(perfis, gen))
+                    for c in pack["conceitos"]), key=lambda x: -x[0])
+    escolha: dict[int, tuple[float, dict]] = {}
     usados: set[str] = set()
+    for nota, i, c in pares:
+        if nota < 0.6:
+            break
+        if i in escolha or c["id"] in usados:
+            continue
+        escolha[i] = (nota, c)
+        usados.add(c["id"])
     proposta = []
-    for p in perfis:
-        papel, conf, motivo = _papel_generico(p, linhas_total)
+    for i, p in enumerate(perfis):
+        papel, conf, motivo = gen[i]
         conceito, rotulo = None, p["coluna"]
-        melhor = (0.0, None)
-        for c in pack["conceitos"]:
-            if c["id"] in usados:
-                continue
-            nome = _sim(p["coluna"], c["sinonimos"])
-            if c.get("padrao") and p["amostras"]:
-                val = sum(bool(re.search(c["padrao"], str(a))) for a in p["amostras"]) / len(p["amostras"])
-            elif c["papel"] == "medida":
-                val = 1.0 if p["numerico_pct"] >= 95 else 0.0
-            else:
-                val = 0.6 if p["numerico_pct"] < 20 else 0.2
-            nota = 0.65 * nome + 0.35 * val
-            if nota > melhor[0]:
-                melhor = (nota, c)
-        if melhor[1] is not None and melhor[0] >= 0.6:
-            c = melhor[1]
-            usados.add(c["id"])
+        if i in escolha:
+            nota, c = escolha[i]
             conceito, rotulo = c["id"], c["nome"]
-            papel, conf = c["papel"], round(melhor[0] * 100)
+            papel, conf = c["papel"], round(nota * 100)
             motivo = f"conceito do pacote {pack['nome']}"
         proposta.append({"coluna": p["coluna"], "key": conceito or chave(p["coluna"]), "label": rotulo,
                          "papel": papel, "conceito": conceito, "confianca": conf, "motivo": motivo,
