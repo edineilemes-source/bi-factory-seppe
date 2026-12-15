@@ -231,7 +231,9 @@ def _validar_mapa(mapa: list[dict], colunas: list[str]) -> list[dict]:
         vistos.add(k)
         out.append({"coluna": m["coluna"], "key": k, "label": str(m.get("label") or m["coluna"])[:120],
                     "papel": papel, "conceito": m.get("conceito"), "editor": bool(m.get("editor")),
-                    "confianca": m.get("confianca"), "motivo": str(m.get("motivo") or "")[:200]})
+                    "confianca": m.get("confianca"), "motivo": str(m.get("motivo") or "")[:200],
+                    "grupo": str(m.get("grupo") or "")[:80] or None,
+                    "parte": m.get("parte") if m.get("parte") in ("codigo", "descricao", "data") else None})
     if not any(m["papel"] == "medida" for m in out):
         raise ValueError("Defina ao menos uma coluna como medida")
     return out
@@ -283,7 +285,8 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
                 extratores.append(lambda r, j=j, rep=rep: rep[packs.norm(r[j].strip() or "(não informado)")])
                 dims.append({"key": k, "label": m["label"], "source": m["coluna"],
                              "kind": "degenerada" if papel == "degenerada" else "dimensao",
-                             "editor": bool(m.get("editor")) and papel == "dimensao"})
+                             "editor": bool(m.get("editor")) and papel == "dimensao",
+                             "group": m.get("grupo"), "part": m.get("parte")})
         # derivações do pacote de domínio
         conceito_col = {m["conceito"]: idx[m["coluna"]] for m in mapa if m.get("conceito")}
         derivador = packs.DERIVACOES.get(pack_id)

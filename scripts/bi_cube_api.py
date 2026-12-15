@@ -66,7 +66,12 @@ def aplicar_decisoes(manifesto: dict, itens: list[dict]) -> int:
             continue
         papel = PAPEL_DO_DICIONARIO.get(d.get("role"))
         if d.get("role") == "identifier":
-            papel = m["papel"] if m["papel"] == "chave" else "degenerada"
+            papel = m["papel"] if m["papel"] == "chave" else "dimensao"
+            m["parte"] = "codigo"
+        elif d.get("role") == "code":
+            m["parte"] = "codigo"
+        elif d.get("role") in ("category", "description"):
+            m["parte"] = "descricao"
         if papel:
             if papel != m["papel"] and m.get("conceito"):
                 # o usuário confirmou outro papel: o conceito do pacote não vale para esta coluna
@@ -152,6 +157,8 @@ def de_fonte(pid: str, body: dict) -> dict:
     except (ValueError, KeyError, OSError):
         itens = []
     n = aplicar_decisoes(man, itens)
+    from core.cube.profile import agrupar
+    agrupar(man["mapping"], man.get("profile"))
     man["dictionary_decisions"] = n
     from core.cube import builder
     builder._gravar_json(builder.pasta(pid, man["id"]) / "manifest.json", man)

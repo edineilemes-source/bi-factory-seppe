@@ -102,6 +102,65 @@ def chave(nome: str) -> str:
     return ("c_" + k if k[0].isdigit() else k)[:60]
 
 
+PREFIXO_CODIGO = re.compile(r"^(n|no|nr|num|numero|cod|codigo|id|identificador|seq|sequencial|sigla)\b\s*(de |do |da |dos |das )?")
+PREFIXO_DESCRICAO = re.compile(r"^(nome|nm|descricao|desc|ds|denominacao|titulo)\b\s*(de |do |da |dos |das )?")
+
+
+def grupo_de(coluna: str) -> tuple[str, str]:
+    """Nome da dimensão e parte (codigo/descricao) a partir do nome da coluna.
+    'Código Unidade Gestora' -> ('Unidade Gestora', 'codigo');
+    'Nome Unidade Gestora'   -> ('Unidade Gestora', 'descricao');
+    'Contrato_Mestre'        -> ('Contrato Mestre', '')."""
+    original = re.sub(r"[_\s]+", " ", str(coluna)).strip()
+    n = packs.norm(original)
+    for rx, parte in ((PREFIXO_CODIGO, "codigo"), (PREFIXO_DESCRICAO, "descricao")):
+        m = rx.match(n)
+        if m and m.end() < len(n):
+            palavras = original.split(" ")
+            resto = " ".join(palavras[len(n[:m.end()].split()):]).strip()
+            return (resto[:1].upper() + resto[1:]) if resto else original, parte
+    return original, ""
+
+
+def agrupar(mapa: list[dict], perfis: list[dict] | None = None) -> list[dict]:
+    """Organiza as colunas como o usuário pensa: cada campo pertence a uma dimensão
+    (Unidade Gestora, Empenho, Tempo...) e é o código ou a descrição dela.
+    Preenche grupo/parte que faltarem e refaz os rótulos a partir do grupo."""
+    num = {p["coluna"]: p.get("numerico_pct", 0) for p in (perfis or [])}
+    for m in mapa:
+        if m["papel"] == "tempo":
+            m["grupo"], m["parte"] = m.get("grupo") or "Tempo", "data"
+            m["label"] = re.sub(r"[_\s]+", " ", m["coluna"]).strip()
+        elif m["papel"] in ("dimensao", "degenerada", "chave"):
+            g, parte = grupo_de(m["coluna"])
+            m["grupo"] = m.get("grupo") or g
+            if m.get("parte") not in ("codigo", "descricao"):
+                m["parte"] = parte or ("codigo" if m["papel"] in ("degenerada", "chave") or num.get(m["coluna"], 0) >= 80 else "descricao")
+        else:
+            m.pop("grupo", None)
+            m.pop("parte", None)
+    rotular(mapa)
+    return mapa
+
+
+def rotular(mapa: list[dict]) -> None:
+    """Rótulo = nome da dimensão; o código ganha '(código)' quando a dimensão também tem descrição."""
+    desc = {}
+    for m in mapa:
+        if m.get("grupo") and m.get("parte") == "descricao":
+            desc[m["grupo"]] = desc.get(m["grupo"], 0) + 1
+    for m in mapa:
+        g = m.get("grupo")
+        if not g or m["papel"] in ("medida", "ignorar"):
+            continue
+        if m["papel"] == "tempo":
+            m["label"] = m.get("label") or g
+        elif m["parte"] == "codigo":
+            m["label"] = g + (" (código)" if desc.get(g) else "")
+        else:
+            m["label"] = g if desc.get(g, 0) <= 1 else f"{g} — {m['coluna']}"
+
+
 def _sim(nome: str, sinonimos: list[str]) -> float:
     n = packs.norm(nome).replace("_", " ")
     melhor = 0.0
@@ -190,4 +249,4 @@ def propor(perfis: list[dict], linhas_total: int, pack_id: str | None = None) ->
             m["key"] = f"{k}_{vistas[k]}"
         else:
             vistas[k] = 1
-    return proposta
+    return agrupar(proposta, perfis)

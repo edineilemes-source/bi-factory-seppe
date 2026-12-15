@@ -106,3 +106,23 @@ def test_lista_somente_aprovados(cube):
     aprovados = cube.listar(somente_aprovados=True)
     assert [c["id"] for c in aprovados] == [a["id"]]
     assert len(cube.listar("prj-folha-teste")) == 2
+
+
+def test_campos_agrupados_em_dimensoes_com_codigo_e_descricao():
+    from core.cube.profile import agrupar, grupo_de
+    assert grupo_de("Código Unidade Gestora") == ("Unidade Gestora", "codigo")
+    assert grupo_de("Nome Unidade Gestora") == ("Unidade Gestora", "descricao")
+    assert grupo_de("Número Empenho") == ("Empenho", "codigo")
+    assert grupo_de("Credor") == ("Credor", "")
+    mapa = [{"coluna": "Código Unidade Gestora", "papel": "dimensao", "label": "x"},
+            {"coluna": "Nome Unidade Gestora", "papel": "dimensao", "label": "x"},
+            {"coluna": "Número Empenho", "papel": "degenerada", "label": "x"},
+            {"coluna": "Data Empenho", "papel": "tempo", "label": "Data do movimento"},
+            {"coluna": "Empenhado", "papel": "medida", "label": "Empenhado"}]
+    agrupar(mapa)
+    rot = {m["coluna"]: (m.get("grupo"), m.get("parte"), m["label"]) for m in mapa}
+    assert rot["Código Unidade Gestora"] == ("Unidade Gestora", "codigo", "Unidade Gestora (código)")
+    assert rot["Nome Unidade Gestora"] == ("Unidade Gestora", "descricao", "Unidade Gestora")
+    assert rot["Número Empenho"] == ("Empenho", "codigo", "Empenho")
+    assert rot["Data Empenho"] == ("Tempo", "data", "Data Empenho")
+    assert rot["Empenhado"] == (None, None, "Empenhado")
