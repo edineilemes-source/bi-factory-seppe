@@ -965,3 +965,29 @@ Branch feat/bi-documental-sem-ia-20261214, baseada em cb001b2c0caa1f463f36323727
 - Decisões confirmadas no dicionário semântico (papel, significado e trecho documental) entram na proposta (measure→medida, date→tempo, category/code→dimensão, identifier→atributo de detalhe). Nada é aprovado automaticamente.
 - Modelo conceitual por documentos vazio passa a explicar a causa (compilação por IA desativada) e indicar o cubo.
 - Testes: `CubeFromRegisteredSourceTests` (XLSX sintético com título e duas abas); suíte 496 passed, 5 skipped; ensaio HTTP + navegador OK.
+
+## 2026-12-14 — Homologação ponta a ponta com as planilhas reais de empenho (fora do Git)
+
+Ensaio em instância limpa (API 8520/UI 8521, storage isolado), pelo navegador, com `empenho_2021_2022_2023.xlsx` (203.613 linhas) e `empenho_2024_2025_nov_2026.xlsx` (247.310 linhas), MDF 16ª ed. e RREO out/2026. Nenhum dado real foi versionado.
+
+| Etapa | Resultado |
+|---|---|
+| Projeto criado | ok |
+| Conhecimento: MDF + RREO enviados e lidos | 2 documentos indexados |
+| Entrada de dados: 2 XLSX | importados em 11 s |
+| Dicionário: 6 campos | 3 trechos por campo; "O empenho de despesa é o ato…" (MDF p. 191) associado a Número Empenho/Empenhado |
+| Cubo das 2 fontes empilhadas | 450.923 linhas; proposta 12 s; construção 14 s; 7 dimensões, 2 medidas; aprovado |
+| Conferência com a planilha | soma por ano idêntica (2021: 4.681.885.124,71 … 2026: 6.451.353.425,98; total 34.509.639.959,30) |
+| Produto + Editor Visual | 3 gráficos (ano, ranking de UG, mês) salvos com `cube_ref`; reabertura ok; painel de exemplo do cubo; filtro Ano=2025 → 6.265.020.721,84 / 95.384 lançamentos (igual à planilha) |
+
+Defeitos encontrados e corrigidos nesta rodada:
+- Casamento coluna × conceito: "Empenhado" virava "Pago" e "Número Empenho" virava "Empenhado" (atribuição gulosa por ordem). Agora atribuição global 1:1; o nome decide; conceito de medida nunca vai para Número/Código; conceito separado para número do empenho e contrato.
+- Papel confirmado no dicionário prevalece sobre o conceito do pacote.
+- Datas ausentes aparecem como "(sem data)".
+- Produto novo já vem ligado ao cubo aprovado do projeto e esconde Ano/Bimestre do RREO.
+- Jornada passa a contar fontes de dados (não cubos) e atualiza ao trocar de etapa.
+- Editor: textos/botões do RREO ocultos quando há cubo; gráfico novo começa por Ano; exemplo não mistura contagem com valor.
+- Revisão de campo: trecho do documento associado aparece como evidência; seletor de conceitos só quando houver conceitos.
+
+Observação dos dados: 45.898 linhas sem data e com valor 0 (unidades sem empenho) e 3.809 linhas de 2016–2020 com valor 0. O cubo as preserva; ficam em "(sem data)" e anos anteriores, filtráveis.
+Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces funciona; no ensaio foi servido localmente a partir do pacote npm).

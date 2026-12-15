@@ -905,3 +905,6 @@ Dicionário semântico mostra trechos dos documentos lidos que citam ou definem 
 
 ### 2026-12-14 — Cubo direto da fonte cadastrada
 Modelagem cria o cubo a partir da planilha já enviada (CSV ou Excel), aproveitando o dicionário semântico. Próxima ação: homologação na 8511 com a planilha de empenho.
+
+### 2026-12-14 — Homologação com dados reais
+Fluxo completo validado com as planilhas de empenho 2021–2026 (450.923 linhas): conhecimento → dados → dicionário com trechos do MDF → cubo empilhado → aprovação → produto com 3 gráficos e filtros; totais idênticos às planilhas. Próxima ação: homologação do usuário na 8511 e merge.
