@@ -1036,7 +1036,9 @@ function buildCubeExample(){
  const mk=(title,type,measures,width,axes,extra={})=>{const c=E.createChart(newId(),{title,type,measures,width,axes,...extra});
    return {id:c.id,type:"chart",title,width,height:c.height,chart:c}};
  state.objects=m.slice(0,3).map(k=>mk(E.byKey[k],"KPI",[k],4,{x:dims[0],y:"valor"}));
- if(time)state.objects.push(mk("Evolução","LINE",m.slice(0,3),12,{x:time,y:"valor"},{measureFilterable:m.length>1}));
+ // contagens não dividem o eixo com valores monetários
+ const vals=m.filter(k=>k!=="lancamentos");
+ if(time)state.objects.push(mk("Evolução","LINE",(vals.length?vals:m).slice(0,3),12,{x:time,y:"valor"},{measureFilterable:vals.length>1}));
  for(const d of cats)state.objects.push(mk("Por "+E.DIMENSIONS[d].toLowerCase(),"RANKING",[m[0]],6,{x:"valor",y:d},{topN:10}));
  state.objects.unshift({id:newId(),type:"filter_panel",title:"Filtros do painel",dimensions:E.scopeDims().slice(0,4),width:12,height:2});
  state.filters={};
