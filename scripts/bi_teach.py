@@ -315,7 +315,7 @@ def aplicar_regras(cab: list[str], linhas: list[list[str]], regras: dict) -> tup
             if cols:
                 antes = len(linhas)
                 linhas = [r for r in linhas if not all(_zero_ou_vazio(r[j]) for j in cols)]
-                feito.append(f"{antes - len(linhas)} linhas sem valor excluídas")
+                feito.append(f"{antes - len(linhas):,} linhas sem valor excluídas".replace(",", "."))
         elif rid == "linhas_duplicadas" and acao.get("acao") == "excluir":
             vistos, novas = set(), []
             for r in linhas:
@@ -323,7 +323,7 @@ def aplicar_regras(cab: list[str], linhas: list[list[str]], regras: dict) -> tup
                 if t not in vistos:
                     vistos.add(t)
                     novas.append(r)
-            feito.append(f"{len(linhas) - len(novas)} linhas duplicadas excluídas")
+            feito.append(f"{len(linhas) - len(novas):,} linhas duplicadas excluídas".replace(",", "."))
             linhas = novas
         elif rid.startswith("codigo_varios_nomes:") and acao.get("acao") == "padronizar":
             cc, cd = rid.split(":", 1)[1].split("|", 1)

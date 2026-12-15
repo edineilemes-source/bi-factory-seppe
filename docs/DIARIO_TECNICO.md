@@ -1000,3 +1000,12 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Quadro "Como o cubo vai ficar" mostra dimensões e valores antes de construir. Identificador interno foi para "Detalhes técnicos (opcional)"; a decisão de entrar nos filtros é automática (até 400 valores) e explicada depois da construção.
 - Manifesto: `grupo`/`parte` no mapeamento e `group`/`part` nas dimensões. Corrigido uso de hooks após retorno antecipado em CubeWorkspace.
 - Ensaio com as planilhas reais: construção 22 s; total 34.509.639.959,30 e 2025 = 6.265.020.721,84 (iguais às planilhas). Suíte 497 passed.
+
+## 2026-12-15 — Ensinar o assunto (dados + conhecimento + catálogo via Claude em modo manual)
+
+- Novo passo 1 da jornada: "Ensinar o assunto" (`TeachWorkspace.jsx`, `scripts/bi_teach.py`, `scripts/bi_teach_api.py`, doc `docs/ENSINAR_O_ASSUNTO.md`). Telas antigas preservadas.
+- Ensaio com as planilhas reais (fora do Git) + MDF/RREO, pela tela: envio conjunto em 20 s; sessão (450.923 linhas) em 17 s; nenhuma sigla perguntada indevidamente; achados reais: 304.489 linhas com valor zero (67%), 30.857 negativas (anulações), 194.916 duplicadas, 13 códigos de UG com mais de um nome; prompt de 6,8 mil caracteres com 6 trechos (definição do MDF p. 191).
+- Resposta do Claude produzida para o prompt gerado e colada na tela; validada e aprovada; cubo em 18 s: 146.434 linhas após excluir as sem valor, total 34.509.639.959,30 (inalterado), Ano com 6 valores (2021–2026), UG com 45 códigos e 45 nomes após padronização.
+- Defeitos encontrados no ensaio e corrigidos: "Nome"/"Data" perguntados como siglas; Contrato_Mestre tratado como valor (agora: zeros à esquerda e nomes de identificação não são valor); trechos de documentos repetidos/irrelevantes (agora definições primeiro, sem repetir página).
+- Limitações: medidas calculadas e hierarquias sugeridas pelo Claude ficam como proposta (não entram no cubo ainda); uma tabela por sessão; DDL ainda não lido; API da Anthropic não ligada (modo manual).
+- Suíte: 498 passed, 5 skipped.

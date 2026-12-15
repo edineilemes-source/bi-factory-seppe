@@ -8,7 +8,7 @@ const ETAPAS=[["fontes","Enviar"],["traducao","Traduzir"],["limpeza","Limpar"],[
 const TIPOS=[["valor","Valor a somar"],["data","Data → dimensão Tempo"],["codigo","Código de uma dimensão"],["descricao","Descrição de uma dimensão"],["documento","CPF/CNPJ (mascarado)"],["nao_usar","Não usar"]];
 const PLANILHA=/\.(xlsx|xlsm|csv|txt)$/i, DOCUMENTO=/\.(pdf|docx|json|xml)$/i;
 const fmt=n=>Number(n||0).toLocaleString("pt-BR");
-const brl=v=>v==null?"":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2});
+const brl=v=>v==null?"":Number(v).toLocaleString("pt-BR",{minimumFractionDigits:Number.isInteger(Number(v))?0:2,maximumFractionDigits:2});
 
 async function call(url,{method="GET",body}={}){
  const r=await fetch(url,{method,cache:"no-store",headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined});

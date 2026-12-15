@@ -908,3 +908,6 @@ Modelagem cria o cubo a partir da planilha já enviada (CSV ou Excel), aproveita
 
 ### 2026-12-14 — Homologação com dados reais
 Fluxo completo validado com as planilhas de empenho 2021–2026 (450.923 linhas): conhecimento → dados → dicionário com trechos do MDF → cubo empilhado → aprovação → produto com 3 gráficos e filtros; totais idênticos às planilhas. Próxima ação: homologação do usuário na 8511 e merge.
+
+### 2026-12-15 — Ensinar o assunto
+Fluxo enviar → traduzir → limpar → contar o contexto → catálogo (Claude, modo manual copiar/colar) → cubo, validado com as planilhas reais de empenho. Próxima ação: homologação do usuário na 8511 executando o prompt no Claude; depois ligar a API e incluir medidas calculadas/hierarquias do catálogo no cubo.
