@@ -117,6 +117,7 @@ def mascarar(v: str) -> str:
 
 # ------------------------------------------------------------------ proposta
 PLANILHA = {".xlsx", ".xlsm"}
+SEM_DATA = "(sem data)"
 
 
 def _celula(v) -> str:
@@ -258,8 +259,8 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
                 for sub, lab in ((k, m["label"]), (k + "_ano", "Ano"), (k + "_mes", "Mês")):
                     cols_sql.append((sub, "TEXT"))
                 extratores.append(lambda r, j=j: data_iso(r[j]) or "")
-                extratores.append(lambda r, j=j: (data_iso(r[j]) or "")[:4])
-                extratores.append(lambda r, j=j: (data_iso(r[j]) or "")[:7])
+                extratores.append(lambda r, j=j: (data_iso(r[j]) or "")[:4] or SEM_DATA)
+                extratores.append(lambda r, j=j: (data_iso(r[j]) or "")[:7] or SEM_DATA)
                 dims += [{"key": k + "_ano", "label": "Ano", "source": m["coluna"], "kind": "tempo", "editor": True, "order": "text"},
                          {"key": k + "_mes", "label": "Mês", "source": m["coluna"], "kind": "tempo", "editor": True, "order": "text"},
                          {"key": k, "label": m["label"], "source": m["coluna"], "kind": "tempo", "editor": False, "order": "text"}]

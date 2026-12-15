@@ -73,7 +73,7 @@ def aplicar_decisoes(manifesto: dict, itens: list[dict]) -> int:
                 from core.cube.profile import chave
                 m.update(conceito=None, key=chave(m["coluna"]), label=m["coluna"])
             m["papel"] = papel
-            m["editor"] = papel in ("dimensao", "tempo") and bool(m.get("editor", True))
+            m["editor"] = papel in ("dimensao", "tempo")  # a construção retira do editor dimensões com mais de 400 membros
         ev = d.get("document_evidence") or {}
         fonte = f" [{ev.get('title')}, p. {ev.get('page')}]" if ev else ""
         m["confianca"] = 100
