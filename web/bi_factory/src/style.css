@@ -158,3 +158,26 @@ aside.side{background:none;color:inherit;padding:0}
 .cubePreview h4{margin:0 0 8px}
 .cubePreviewGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
 .cubePreview ul{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}
+/* Ensinar o assunto */
+.teach{display:grid;gap:16px}
+.teach .card h3{margin-top:0}
+.teachSteps{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:12px 0 4px}
+.teachSteps button{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-weight:600;color:var(--muted)}
+.teachSteps button span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--line);color:var(--ink);font-size:12px}
+.teachSteps li.ok button{color:var(--ink)}
+.teachSteps li.on button{border-color:var(--primary);color:var(--primary);box-shadow:0 0 0 3px rgba(35,70,232,.12)}
+.teachSteps li.on button span{background:var(--primary);color:#fff}
+.teachSteps button:disabled{opacity:.55;cursor:not-allowed}
+.teachAsk{display:grid;gap:8px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;padding:12px 14px;margin:8px 0 14px}
+.teachAsk h4{margin:0}
+.teachAsk label{display:flex;gap:8px;align-items:center}
+.teachFinding{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff}
+.teachFinding.info{background:#F6F8FB}
+.teachFinding p{margin:6px 0}
+.teach label.check{display:inline-flex;gap:6px;align-items:center;margin-right:16px;font-weight:500}
+.teach label.block{display:grid;gap:6px;margin:10px 0}
+.teach textarea{width:100%;font:inherit}
+.teachPrompt{display:grid;gap:8px;margin:12px 0;border:1px solid var(--line);border-radius:10px;padding:12px}
+.teachPrompt textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.teach fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0}
+.chip.warn{background:#FFEDD5;color:#9A3412}

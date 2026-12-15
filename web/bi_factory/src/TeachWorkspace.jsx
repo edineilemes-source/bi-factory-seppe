@@ -1,0 +1,210 @@
+import React,{useCallback,useEffect,useMemo,useState} from "react";
+import {sendDocument} from "./KnowledgeSourceSearch.jsx";
+
+/* Ensinar o assunto: dados + conhecimento num só fluxo.
+ * 1 Enviar · 2 Traduzir · 3 Limpar · 4 Contar o contexto · 5 Catálogo (Claude) · 6 Cubo
+ * Modo manual do Claude: o sistema gera o prompt; o usuário executa no Claude e cola a resposta. */
+const ETAPAS=[["fontes","Enviar"],["traducao","Traduzir"],["limpeza","Limpar"],["contexto","Contar o contexto"],["catalogo","Catálogo"],["cubo","Cubo"]];
+const TIPOS=[["valor","Valor a somar"],["data","Data → dimensão Tempo"],["codigo","Código de uma dimensão"],["descricao","Descrição de uma dimensão"],["documento","CPF/CNPJ (mascarado)"],["nao_usar","Não usar"]];
+const PLANILHA=/\.(xlsx|xlsm|csv|txt)$/i, DOCUMENTO=/\.(pdf|docx|json|xml)$/i;
+const fmt=n=>Number(n||0).toLocaleString("pt-BR");
+const brl=v=>v==null?"":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2});
+
+async function call(url,{method="GET",body}={}){
+ const r=await fetch(url,{method,cache:"no-store",headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(d.error||"Erro HTTP "+r.status);
+ return d;
+}
+const b64=file=>new Promise((ok,fail)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]);fr.onerror=()=>fail(fr.error);fr.readAsDataURL(file)});
+
+export default function TeachWorkspace({project,onGo}){
+ const pid=project?.id,base="/api/projects/"+encodeURIComponent(pid||"");
+ const [info,setInfo]=useState(null),[reg,setReg]=useState({domains:[],sources:[]}),[docs,setDocs]=useState([]);
+ const [s,setS]=useState(null),[view,setView]=useState("fontes");
+ const [busy,setBusy]=useState(""),[msg,setMsg]=useState(""),[err,setErr]=useState("");
+ const refresh=useCallback(async()=>{
+  if(!pid)return;
+  const [i,r,l]=await Promise.all([call(base+"/ensino"),call(base+"/domains/list").catch(()=>({domains:[],sources:[]})),call(base+"/library").catch(()=>({documents:[]}))]);
+  setInfo(i);setReg(r);setDocs((l.documents||[]).filter(d=>d.type==="document"&&!d.deleted_at));
+ },[pid,base]);
+ useEffect(()=>{refresh().catch(e=>setErr(e.message))},[refresh]);
+ const run=async(label,fn)=>{setBusy(label);setErr("");setMsg("");try{await fn()}catch(e){setErr(e.message)}finally{setBusy("")}};
+ const open=sid=>run("Abrindo…",async()=>{const x=await call(base+"/ensino/"+sid);setS(x);setView(x.etapa||"traducao")});
+ const save=(etapa,body,next)=>run("Salvando…",async()=>{const x=await call(base+"/ensino/"+s.id+"/"+etapa,{method:"POST",body});setS(x);if(next)setView(next)});
+ if(!pid)return <div className="card">Selecione um projeto.</div>;
+ const idx=ETAPAS.findIndex(([k])=>k===view);
+ const alcancada=k=>!s?k==="fontes":ETAPAS.findIndex(([e])=>e===k)<=Math.max(ETAPAS.findIndex(([e])=>e===s.etapa),k==="cubo"&&s.catalogo?.status==="aprovado"?5:0);
+ return <div className="teach">
+  <div className="card teachIntro">
+   <h2>Ensinar o assunto</h2>
+   <p>Envie as planilhas e os documentos do assunto. O sistema traduz os nomes, aponta o que precisa de limpeza, ouve o contexto contado por você e prepara tudo para o Claude montar o catálogo. Do catálogo aprovado sai o cubo para os painéis. O que você ensinar fica guardado para as próximas planilhas.</p>
+   <ol className="teachSteps">{ETAPAS.map(([k,l],i)=><li key={k} className={(view===k?"on ":"")+(alcancada(k)?"ok":"")}><button disabled={!alcancada(k)} onClick={()=>setView(k)}><span>{i+1}</span>{l}</button></li>)}</ol>
+   {s&&<p className="hint">Sessão: <b>{s.nome}</b> · {fmt(s.linhas)} linhas · {s.origem.map(o=>o.file).join(", ")}</p>}
+  </div>
+  {err&&<p role="alert" className="error">{err}</p>}{msg&&<p role="status">{msg}</p>}{busy&&<p role="status">{busy}</p>}
+  {view==="fontes"&&<Fontes {...{base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project}} onStart={(ids,nome)=>run("Lendo as planilhas e preparando a tradução…",async()=>{const x=await call(base+"/ensino",{method:"POST",body:{analysis_ids:ids,nome}});setS(x);setView("traducao");await refresh()})}/>}
+  {s&&view==="traducao"&&<Traducao s={s} gloss={info?.glossario||{}} busy={busy} onSave={b=>save("traducao",b,"limpeza")}/>}
+  {s&&view==="limpeza"&&<Limpeza s={s} busy={busy} onSave={b=>save("limpeza",b,"contexto")}/>}
+  {s&&view==="contexto"&&<Contexto s={s} docs={docs} perguntas={info?.perguntas||[]} busy={busy} onSave={b=>save("contexto",b,"catalogo")}/>}
+  {s&&view==="catalogo"&&<Catalogo {...{s,base,busy,run,setS,setMsg}} onApproved={x=>{setS(x);setView("cubo");refresh()}}/>}
+  {s&&view==="cubo"&&<Cubo {...{s,base,busy,run,setMsg,onGo}}/>}
+  {s&&idx>0&&<p className="hint">Tudo o que você preenche fica salvo na sessão; pode sair e voltar depois.</p>}
+ </div>;
+}
+
+function Fontes({base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project,onStart}){
+ const [files,setFiles]=useState([]),[tema,setTema]=useState(project?.theme||""),[assunto,setAssunto]=useState("");
+ const [marcadas,setMarcadas]=useState([]),[nome,setNome]=useState("");
+ const grupos=useMemo(()=>[...(reg.sources||[]).reduce((g,x)=>g.set(x.domain_id,[...(g.get(x.domain_id)||[]),x]),new Map())],[reg]);
+ useEffect(()=>{if(!marcadas.length&&grupos.length)setMarcadas(grupos[grupos.length-1][1].map(x=>x.analysis_id))},[grupos]);// eslint-disable-line
+ const enviar=()=>run("Enviando…",async()=>{
+  const planilhas=files.filter(f=>PLANILHA.test(f.name)),documentos=files.filter(f=>DOCUMENTO.test(f.name));
+  if(planilhas.length&&(!tema.trim()||!assunto.trim()))throw Error("Informe o tema e o assunto das planilhas.");
+  let dominio=(reg.domains||[]).find(d=>(d.subject||d.name||"").toLowerCase()===assunto.trim().toLowerCase())?.id||null;
+  const novas=[],lidos=[];
+  for(const f of planilhas){
+   const body={project_id:pid,filename:f.name,base64:await b64(f),...(dominio?{mode:"existing",domain_id:dominio}:{mode:"new",theme:tema.trim(),subject:assunto.trim()})};
+   const r=await call(base+"/domains/intake",{method:"POST",body});
+   dominio=dominio||r.intake?.domain?.id;novas.push(r.analysis_id);
+  }
+  for(const f of documentos){
+   const d=await sendDocument(base,f,{project_id:pid,filename:f.name,title:f.name.replace(/\.[^.]+$/,""),document_kind:"outro"},()=>{});
+   lidos.push(d.id||d.document?.id);
+  }
+  for(let i=0;i<lidos.filter(Boolean).length;i+=6)await call(base+"/read-documents",{method:"POST",body:{project_id:pid,document_ids:lidos.filter(Boolean).slice(i,i+6)}});
+  setFiles([]);await refresh();
+  if(novas.length)setMarcadas(novas);
+  setMsg(`${planilhas.length} planilha(s) e ${documentos.length} documento(s) recebidos${documentos.length?" e lidos":""}.`);
+ });
+ return <>
+  {(info?.sessoes||[]).length>0&&<div className="card"><h3>Continuar um ensino</h3><table><thead><tr><th>Sessão</th><th>Fontes</th><th>Etapa</th><th>Catálogo</th><th></th></tr></thead><tbody>
+   {info.sessoes.map(x=><tr key={x.id}><td>{x.nome}</td><td>{x.fontes.join(", ")}</td><td>{ETAPAS.find(([k])=>k===x.etapa)?.[1]||x.etapa}</td><td>{x.catalogo||"—"}</td><td><button disabled={!!busy} onClick={()=>open(x.id)}>Continuar</button></td></tr>)}</tbody></table></div>}
+  <div className="card"><h3>1. Enviar planilhas e documentos</h3>
+   <p className="hint">Planilhas (Excel ou CSV) são os dados; PDFs e Word são o apoio (leis, manuais, regras). Pode mandar tudo junto.</p>
+   <input type="file" multiple accept=".xlsx,.xlsm,.csv,.txt,.pdf,.docx,.json,.xml" aria-label="Planilhas e documentos" onChange={e=>setFiles(Array.from(e.target.files||[]))}/>
+   {files.length>0&&<ul>{files.map(f=><li key={f.name}>{f.name} — {PLANILHA.test(f.name)?"planilha":DOCUMENTO.test(f.name)?"documento de apoio":"formato não suportado"}</li>)}</ul>}
+   {files.some(f=>PLANILHA.test(f.name))&&<div className="row"><label>Tema<input value={tema} onChange={e=>setTema(e.target.value)} placeholder="Ex.: Prestação de contas"/></label><label>Assunto da planilha<input value={assunto} onChange={e=>setAssunto(e.target.value)} placeholder="Ex.: Empenho"/></label></div>}
+   <button disabled={!files.length||!!busy} onClick={enviar}>Enviar</button>
+  </div>
+  <div className="card"><h3>Escolher a tabela que vai ensinar</h3>
+   {!grupos.length?<p>Nenhuma planilha no projeto ainda.</p>:<>
+    <p className="hint">Marque as planilhas da mesma tabela (mesmas colunas, períodos diferentes). Elas são ensinadas juntas.</p>
+    {grupos.map(([did,list])=><fieldset key={did}><legend>{reg.domains.find(d=>d.id===did)?.name||"Fontes"}</legend>
+     {list.map(x=><label key={x.analysis_id} className="check"><input type="checkbox" checked={marcadas.includes(x.analysis_id)} onChange={e=>setMarcadas(m=>e.target.checked?[...m,x.analysis_id]:m.filter(y=>y!==x.analysis_id))}/>{x.name}</label>)}</fieldset>)}
+    <label>Nome do ensino (opcional)<input value={nome} onChange={e=>setNome(e.target.value)} placeholder="Ex.: Empenhos 2021–2026"/></label>
+    <button className="primary" disabled={!marcadas.length||!!busy} onClick={()=>onStart(marcadas,nome)}>Começar a ensinar com {marcadas.length} planilha(s)</button>
+   </>}
+   <p className="hint">Documentos de apoio no projeto: {docs.length} ({docs.filter(d=>d.read_at).length} lidos).</p>
+  </div>
+ </>;
+}
+
+function Traducao({s,busy,onSave}){
+ const [nomes,setNomes]=useState(()=>Object.fromEntries(s.colunas.map(c=>[c.coluna,c.nome_claro])));
+ const siglas=[...new Set(s.colunas.flatMap(c=>c.siglas))];
+ const [gl,setGl]=useState({});
+ return <div className="card"><h3>2. Traduzir os nomes</h3>
+  <p className="hint">Confira o nome claro de cada campo. Siglas conhecidas já foram traduzidas; as que o sistema não conhece aparecem abaixo. O que você explicar vale para as próximas planilhas.</p>
+  {siglas.length>0&&<div className="teachAsk"><h4>O que significam estas siglas?</h4>
+   {siglas.map(x=><label key={x}><b>{x}</b> significa <input aria-label={"Significado de "+x} value={gl[x]||""} onChange={e=>setGl({...gl,[x]:e.target.value})} placeholder="ex.: empenho"/></label>)}</div>}
+  <table><thead><tr><th>Campo na planilha</th><th>Exemplos</th><th>Nome claro</th></tr></thead><tbody>
+   {s.colunas.map(c=><tr key={c.coluna}><td><b>{c.coluna}</b>{c.aprendido&&<small className="chip ok"> já aprendido</small>}</td><td><small>{c.exemplos.join(" · ")}</small></td>
+    <td><input aria-label={"Nome claro de "+c.coluna} value={nomes[c.coluna]||""} size={34} onChange={e=>setNomes({...nomes,[c.coluna]:e.target.value})}/></td></tr>)}</tbody></table>
+  <button className="primary" disabled={!!busy} onClick={()=>onSave({nomes,glossario:gl})}>Salvar tradução e seguir</button>
+ </div>;
+}
+
+function Limpeza({s,busy,onSave}){
+ const [dec,setDec]=useState(()=>Object.fromEntries(s.achados.map(a=>[a.id,a.decisao||a.padrao||"manter"])));
+ const rot={manter:"Manter como está",excluir:"Excluir do cubo",padronizar:"Padronizar"};
+ return <div className="card"><h3>3. Limpar</h3>
+  <p className="hint">O que o sistema encontrou nos {fmt(s.linhas)} registros. Nada é apagado do arquivo original: as decisões valem só para o cubo e ficam registradas.</p>
+  {!s.achados.length&&<p>Nenhum problema encontrado.</p>}
+  {s.achados.map(a=><div key={a.id} className={"teachFinding"+(a.informativo?" info":"")}>
+   <b>{a.titulo}</b><p>{a.detalhe}</p>
+   {!a.informativo&&<div className="row" role="radiogroup" aria-label={a.titulo}>{a.opcoes.map(o=><label key={o} className="check"><input type="radio" name={a.id} checked={dec[a.id]===o} onChange={()=>setDec({...dec,[a.id]:o})}/>{rot[o]||o}</label>)}</div>}
+  </div>)}
+  <button className="primary" disabled={!!busy} onClick={()=>onSave({decisoes:dec})}>Salvar decisões e seguir</button>
+ </div>;
+}
+
+function Contexto({s,docs,perguntas,busy,onSave}){
+ const [c,setC]=useState(()=>({...s.contexto,documentos:s.contexto?.documentos||docs.filter(d=>d.read_at).map(d=>d.id)}));
+ return <div className="card"><h3>4. Contar o contexto</h3>
+  <p className="hint">Conte, com suas palavras, o que é esta tabela — como numa ata de reunião. Quanto mais contexto, melhor o catálogo. As perguntas ajudam, mas são opcionais.</p>
+  {perguntas.map(([k,p])=><label key={k} className="block">{p}<textarea rows={2} value={c[k]||""} onChange={e=>setC({...c,[k]:e.target.value})}/></label>)}
+  <label className="block">Narração livre<textarea rows={8} value={c.narrativa||""} onChange={e=>setC({...c,narrativa:e.target.value})} placeholder="Ex.: Esta planilha sai do sistema de contabilidade da prefeitura. Cada linha é um empenho emitido por uma unidade gestora..."/></label>
+  <fieldset><legend>Documentos de apoio a consultar</legend>
+   {!docs.length&&<p className="hint">Nenhum documento no projeto. Você pode enviar na etapa 1.</p>}
+   {docs.map(d=><label key={d.id} className="check"><input type="checkbox" disabled={!d.read_at} checked={(c.documentos||[]).includes(d.id)} onChange={e=>setC({...c,documentos:e.target.checked?[...(c.documentos||[]),d.id]:(c.documentos||[]).filter(x=>x!==d.id)})}/>{d.title}{!d.read_at&&<small> (ainda não lido)</small>}</label>)}
+  </fieldset>
+  <button className="primary" disabled={!!busy} onClick={()=>onSave(c)}>Salvar contexto e seguir</button>
+ </div>;
+}
+
+function Catalogo({s,base,busy,run,setS,setMsg,onApproved}){
+ const [prompt,setPrompt]=useState(null),[resp,setResp]=useState(""),[aj,setAj]=useState({});
+ const cat=s.catalogo;
+ const gerar=()=>run("Montando o pacote para o Claude…",async()=>setPrompt(await call(base+"/ensino/"+s.id+"/prompt")));
+ const copiar=async()=>{try{await navigator.clipboard.writeText(prompt.prompt);setMsg("Prompt copiado. Cole no Claude.")}catch{setMsg("Não consegui copiar automaticamente: selecione o texto e copie (Ctrl+C).")}};
+ const enviar=()=>run("Validando a resposta…",async()=>{const x=await call(base+"/ensino/"+s.id+"/resposta",{method:"POST",body:{texto:resp,origem:"manual"}});setS(x);setAj({});setResp("")});
+ const campo=c=>({...c,...(aj[c.coluna]||{})});
+ const muda=(col,p)=>setAj(a=>({...a,[col]:{...(a[col]||{}),coluna:col,...p}}));
+ const aprovar=()=>{if(!window.confirm("Aprovar este catálogo? Ele passa a ensinar o projeto e será usado para montar o cubo."))return;
+  run("Aprovando…",async()=>onApproved(await call(base+"/ensino/"+s.id+"/aprovar",{method:"POST",body:{confirm:true,campos:Object.values(aj)}})))};
+ return <div className="card"><h3>5. Catálogo</h3>
+  {!cat&&<>
+   <p className="hint">Enquanto a API do Claude não está ligada, você faz esse papel: gere o pacote, cole no Claude (claude.ai ou Claude no Google Cloud), e traga a resposta de volta. Vão apenas nomes, estatísticas e poucos exemplos mascarados — nunca a planilha.</p>
+   <button className="primary" disabled={!!busy} onClick={gerar}>{prompt?"Gerar de novo":"Gerar pacote para o Claude"}</button>
+   {prompt&&<div className="teachPrompt">
+    <div className="row"><b>Prompt pronto</b><small>{fmt(prompt.caracteres)} caracteres · {prompt.colunas} campos · {prompt.trechos} trecho(s) de documentos</small><button onClick={copiar}>Copiar prompt</button></div>
+    <textarea aria-label="Prompt para o Claude" readOnly rows={12} value={prompt.prompt} onFocus={e=>e.target.select()}/>
+    <ol className="hint"><li>Copie o prompt e cole numa conversa nova no Claude.</li><li>Quando ele responder, copie a resposta inteira.</li><li>Cole abaixo e clique em Validar.</li></ol>
+   </div>}
+   <label className="block">Resposta do Claude<textarea aria-label="Resposta do Claude" rows={10} value={resp} onChange={e=>setResp(e.target.value)} placeholder="Cole aqui a resposta (o JSON)"/></label>
+   <button className="primary" disabled={!resp.trim()||!!busy} onClick={enviar}>Validar resposta</button>
+  </>}
+  {cat&&<>
+   <p><b>{cat.assunto}</b> — {cat.resumo}</p>
+   {cat.grao&&<p><b>Cada linha é:</b> {cat.grao}</p>}
+   {cat.avisos?.length>0&&<div className="teachFinding"><b>Pontos para revisar</b><ul>{cat.avisos.map((a,i)=><li key={i}>{a}</li>)}</ul></div>}
+   <div style={{overflowX:"auto"}}><table className="cubeMap"><thead><tr><th>Campo</th><th>Entendimento</th><th>O que é</th><th>Dimensão / nome</th><th>Confiança</th></tr></thead><tbody>
+    {cat.campos.map(c0=>{const c=campo(c0);const dim=["codigo","descricao","documento"].includes(c.tipo);return <tr key={c.coluna}>
+     <td><b>{c.coluna}</b><br/><small>{c.nome_claro}</small></td>
+     <td><small><b>{c.conceito}</b>{c.conceito&&c.definicao?": ":""}{c.definicao}{c.evidencia&&<i> [{c.evidencia}]</i>}</small></td>
+     <td><select disabled={cat.status==="aprovado"} aria-label={"O que é "+c.coluna} value={c.tipo} onChange={e=>muda(c.coluna,{tipo:e.target.value})}>{TIPOS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></td>
+     <td>{dim?<input disabled={cat.status==="aprovado"} aria-label={"Dimensão de "+c.coluna} value={c.dimensao||""} onChange={e=>muda(c.coluna,{dimensao:e.target.value})}/>
+      :c.tipo==="valor"?<input disabled={cat.status==="aprovado"} aria-label={"Nome de "+c.coluna} value={c.nome_claro} onChange={e=>muda(c.coluna,{nome_claro:e.target.value})}/>:c.tipo==="data"?"Tempo":"—"}</td>
+     <td><span className={"chip "+(c.confianca>=80?"ok":c.confianca>=50?"":"warn")}>{c.confianca}%</span></td></tr>})}
+   </tbody></table></div>
+   {cat.medidas_sugeridas?.length>0&&<><h4>Medidas sugeridas</h4><ul>{cat.medidas_sugeridas.map((m,i)=><li key={i}>{typeof m==="string"?m:<><b>{m.nome}</b> = {m.formula} <small>{m.por_que}</small></>}</li>)}</ul><p className="hint">Medidas calculadas ainda são propostas: entram no cubo numa próxima etapa.</p></>}
+   {cat.hierarquias?.length>0&&<><h4>Hierarquias</h4><ul>{cat.hierarquias.map((h,i)=><li key={i}>{typeof h==="string"?h:<><b>{h.nome}:</b> {(h.niveis||[]).join(" › ")}</>}</li>)}</ul></>}
+   {cat.regras_de_negocio?.length>0&&<><h4>Regras de negócio</h4><ul>{cat.regras_de_negocio.map((r,i)=><li key={i}>{typeof r==="string"?r:JSON.stringify(r)}</li>)}</ul></>}
+   {cat.perguntas?.length>0&&<><h4>Perguntas do Claude</h4><ul>{cat.perguntas.map((r,i)=><li key={i}>{typeof r==="string"?r:JSON.stringify(r)}</li>)}</ul><p className="hint">Se quiser responder, volte em “Contar o contexto”, acrescente as respostas e gere o pacote de novo.</p></>}
+   {cat.status==="aprovado"?<p role="status">Catálogo aprovado {cat.aprovado_em?new Date(cat.aprovado_em).toLocaleString("pt-BR"):""}.</p>:
+    <div className="row"><button className="primary" disabled={!!busy} onClick={aprovar}>Aprovar catálogo</button><button disabled={!!busy} onClick={()=>setS({...s,catalogo:null})}>Colar outra resposta</button></div>}
+  </>}
+ </div>;
+}
+
+function Cubo({s,base,busy,run,setMsg,onGo}){
+ const [man,setMan]=useState(null),[tot,setTot]=useState(null);
+ const cbase=base+"/cubes";
+ useEffect(()=>{if(s.cubo?.id)call(cbase+"/"+s.cubo.id).then(setMan).catch(()=>{})},[s.cubo?.id,cbase]);
+ useEffect(()=>{if(man?.measures?.length)call(cbase+"/"+man.id+"/query",{method:"POST",body:{dimensions:[],measures:man.measures.map(m=>m.key).slice(0,4)}}).then(r=>setTot(r.rows?.[0]||null)).catch(()=>{})},[man,cbase]);
+ const criar=()=>run("Construindo o cubo a partir do catálogo…",async()=>{setMan(await call(base+"/ensino/"+s.id+"/cubo",{method:"POST",body:{}}));setMsg("Cubo construído. Confira e aprove para usar nos produtos.")});
+ const aprovar=()=>{if(!window.confirm("Aprovar este cubo para os produtos?"))return;run("Aprovando…",async()=>{setMan(await call(cbase+"/"+man.id+"/approve",{method:"POST",body:{confirm:true,by:""}}));setMsg("Cubo aprovado. Em Produtos ele já aparece como fonte de dados.")})};
+ return <div className="card"><h3>6. Cubo</h3>
+  {!man&&<><p className="hint">O cubo é montado com o catálogo aprovado e as decisões de limpeza.</p><button className="primary" disabled={!!busy} onClick={criar}>Construir o cubo</button></>}
+  {man&&<>
+   <p><b>{man.name}</b> · {fmt(man.source?.rows)} linhas · situação: {man.status}</p>
+   {man.source?.cleaning?.length>0&&<p className="hint">Limpeza aplicada: {man.source.cleaning.join("; ")}.</p>}
+   {tot&&<div className="kpiRow">{man.measures.slice(0,4).map(m=><div key={m.key} className="kpi"><small>{m.label}</small><b>{brl(tot[m.key])}</b></div>)}</div>}
+   <h4>Dimensões</h4><ul>{man.dimensions.map(d=><li key={d.key}><b>{d.label}</b> — {fmt(d.cardinality)} valores{d.editor?"":" (fica para tabelas de detalhe)"}</li>)}</ul>
+   <div className="row">{man.status!=="aprovado"&&<button className="primary" disabled={!!busy} onClick={aprovar}>Aprovar para produtos</button>}
+    <button disabled={!!busy} onClick={criar}>Reconstruir</button>
+    <button onClick={()=>onGo?.(man.status==="aprovado"?"Produtos":"Modelagem")}>{man.status==="aprovado"?"Ir para Produtos":"Ver na Modelagem"}</button></div>
+  </>}
+ </div>;
+}

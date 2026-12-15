@@ -138,6 +138,10 @@ def de_fonte(pid: str, body: dict) -> dict:
         todas += linhas
         origem.append({"analysis_id": aid, "file": fonte["name"], "sheet": aba, "rows": len(linhas),
                        "sha256": hashlib.sha256(raw).hexdigest(), "domain_id": fonte["domain_id"]})
+    limpeza = []
+    if body.get("regras"):
+        import bi_teach
+        todas, limpeza = bi_teach.aplicar_regras(cab0, todas, body["regras"])
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     w.writerow(cab0)
@@ -149,6 +153,8 @@ def de_fonte(pid: str, body: dict) -> dict:
     man = cube.propor_cubo(pid, nome, Path(arquivo).stem + ".csv", buf.getvalue().encode("utf-8"),
                            body.get("pack") or None, None, None)
     man["source"].update({"file": arquivo, "sheet": origem[0]["sheet"], "origin": origem})
+    if limpeza:
+        man["source"]["cleaning"] = limpeza
     if len(origem) == 1:
         man["source"]["sha256"] = origem[0]["sha256"]
     try:

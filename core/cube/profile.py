@@ -102,7 +102,7 @@ def chave(nome: str) -> str:
     return ("c_" + k if k[0].isdigit() else k)[:60]
 
 
-PREFIXO_CODIGO = re.compile(r"^(n|no|nr|num|numero|cod|codigo|id|identificador|seq|sequencial|sigla)\b\s*(de |do |da |dos |das )?")
+PREFIXO_CODIGO = re.compile(r"^(n|no|nr|num|numero|cd|cod|codigo|id|identificador|seq|sequencial|sigla)\b\s*(de |do |da |dos |das )?")
 PREFIXO_DESCRICAO = re.compile(r"^(nome|nm|descricao|desc|ds|denominacao|titulo)\b\s*(de |do |da |dos |das )?")
 
 

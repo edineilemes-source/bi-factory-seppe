@@ -11,7 +11,7 @@ async function api(url,body){
  if(!response.ok)throw Error(data.error||"Erro HTTP "+response.status);
  return data;
 }
-async function sendDocument(base,file,metadata,onProgress){
+export async function sendDocument(base,file,metadata,onProgress){
  const endpoint=base+"/document-upload";
  // Keep each request below the forwarding proxy's possible body-size limit.
  if(file.size<=1024*1024){

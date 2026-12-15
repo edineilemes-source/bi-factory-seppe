@@ -12,8 +12,9 @@ export function useProjectStatus(projectId,products,section){
   Promise.all([
    fetch("/api/projects/"+id+"/knowledge").then(r=>r.ok?r.json():{items:[]}).catch(()=>({items:[]})),
    fetch("/api/projects/"+id+"/cubes").then(r=>r.ok?r.json():{cubes:[]}).catch(()=>({cubes:[]})),
-   fetch("/api/projects/"+id+"/domains/list",{cache:"no-store"}).then(r=>r.ok?r.json():{sources:[]}).catch(()=>({sources:[]}))
-  ]).then(async([k,c,reg])=>{
+   fetch("/api/projects/"+id+"/domains/list",{cache:"no-store"}).then(r=>r.ok?r.json():{sources:[]}).catch(()=>({sources:[]})),
+   fetch("/api/projects/"+id+"/ensino",{cache:"no-store"}).then(r=>r.ok?r.json():{sessoes:[]}).catch(()=>({sessoes:[]}))
+  ]).then(async([k,c,reg,ens])=>{
    const cubes=c.cubes||[],approved=cubes.find(x=>x.status==="aprovado");
    let totals=null;
    if(approved){
@@ -25,12 +26,14 @@ export function useProjectStatus(projectId,products,section){
      totals={cube:approved,measures:sums,row:q.rows?.[0]||{}};
     }catch{totals=null}
    }
-   if(alive)setStatus({docs:(k.items||[]).length,cubes,totals,sources:(reg.sources||[]).length});
+   if(alive)setStatus({docs:(k.items||[]).length,cubes,totals,sources:(reg.sources||[]).length,teach:ens.sessoes||[]});
   });
   return()=>{alive=false};
  },[projectId,products,section]);
  const approved=status.cubes.filter(c=>c.status==="aprovado");
+ const ensinados=(status.teach||[]).filter(x=>x.catalogo==="aprovado").length;
  const steps=[
+  {name:"Ensinar o assunto",done:ensinados>0,detail:ensinados?`${ensinados} tabela(s) ensinada(s)`:(status.teach||[]).length?"Ensino em andamento":"Planilhas + contexto + documentos"},
   {name:"Conhecimento",done:status.docs>0,detail:status.docs==null?"Documentos e conceitos":status.docs?`${status.docs} documento(s) no acervo`:"Envie legislação e manuais"},
   {name:"Entrada de dados",done:status.sources>0,detail:status.sources?`${status.sources} fonte(s) de dados`:"Envie planilhas e bases"},
   {name:"Modelagem",done:approved.length>0,detail:approved.length?`${approved.length} cubo(s) aprovado(s)`:status.cubes.length?"Revise e aprove o cubo":"Gere o cubo do projeto"},
@@ -38,7 +41,7 @@ export function useProjectStatus(projectId,products,section){
   {name:"Publicações",done:false,detail:"Sala de Situação"},
  ];
  const current=steps.findIndex(s=>!s.done);
- return {...status,steps,current:current<0?4:current};
+ return {...status,steps,current:current<0?steps.length-1:current};
 }
 
 export default function ProjectOverview({project,status,products,onGo}){
