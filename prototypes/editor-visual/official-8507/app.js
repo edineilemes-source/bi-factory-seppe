@@ -914,6 +914,7 @@ function fillChartEditor(spec){
  configureOptions($("axis-header"),[...Object.entries(E.DIMENSIONS),["medida","Medida"],["nenhum","Sem cabeçalho"]],spec.axes.header);
  $("chart-title").value=spec.title;
  $("scope-legacy").hidden=!E.isLegacy();
+ {const n=document.getElementById("legacy-note");if(n)n.hidden=!E.isLegacy();}
  renderGenericScope(spec);
  if(!E.isLegacy()){
   $("allow-measure-filter").checked=Boolean(spec.measureFilterable);

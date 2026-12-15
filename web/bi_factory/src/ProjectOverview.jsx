@@ -4,15 +4,16 @@ import React,{useEffect,useState} from "react";
  * Os números vêm das APIs existentes: acervo do projeto, cubos e catálogo de produtos. */
 const brl=v=>{const a=Math.abs(v||0);return "R$ "+(a>=1e9?(v/1e9).toLocaleString("pt-BR",{maximumFractionDigits:1})+" bi":a>=1e6?(v/1e6).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mi":a>=1e3?(v/1e3).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":Math.round(v||0).toLocaleString("pt-BR"))};
 
-export function useProjectStatus(projectId,products){
- const [status,setStatus]=useState({docs:null,cubes:[],totals:null});
+export function useProjectStatus(projectId,products,section){
+ const [status,setStatus]=useState({docs:null,cubes:[],totals:null,sources:0});
  useEffect(()=>{
-  if(!projectId){setStatus({docs:null,cubes:[],totals:null});return}
+  if(!projectId){setStatus({docs:null,cubes:[],totals:null,sources:0});return}
   let alive=true;const id=encodeURIComponent(projectId);
   Promise.all([
    fetch("/api/projects/"+id+"/knowledge").then(r=>r.ok?r.json():{items:[]}).catch(()=>({items:[]})),
-   fetch("/api/projects/"+id+"/cubes").then(r=>r.ok?r.json():{cubes:[]}).catch(()=>({cubes:[]}))
-  ]).then(async([k,c])=>{
+   fetch("/api/projects/"+id+"/cubes").then(r=>r.ok?r.json():{cubes:[]}).catch(()=>({cubes:[]})),
+   fetch("/api/projects/"+id+"/domains/list",{cache:"no-store"}).then(r=>r.ok?r.json():{sources:[]}).catch(()=>({sources:[]}))
+  ]).then(async([k,c,reg])=>{
    const cubes=c.cubes||[],approved=cubes.find(x=>x.status==="aprovado");
    let totals=null;
    if(approved){
@@ -24,14 +25,14 @@ export function useProjectStatus(projectId,products){
      totals={cube:approved,measures:sums,row:q.rows?.[0]||{}};
     }catch{totals=null}
    }
-   if(alive)setStatus({docs:(k.items||[]).length,cubes,totals});
+   if(alive)setStatus({docs:(k.items||[]).length,cubes,totals,sources:(reg.sources||[]).length});
   });
   return()=>{alive=false};
- },[projectId]);
+ },[projectId,products,section]);
  const approved=status.cubes.filter(c=>c.status==="aprovado");
  const steps=[
   {name:"Conhecimento",done:status.docs>0,detail:status.docs==null?"Documentos e conceitos":status.docs?`${status.docs} documento(s) no acervo`:"Envie legislação e manuais"},
-  {name:"Entrada de dados",done:status.cubes.length>0,detail:status.cubes.length?`${status.cubes.length} tabela(s) perfilada(s)`:"Envie planilhas e bases"},
+  {name:"Entrada de dados",done:status.sources>0,detail:status.sources?`${status.sources} fonte(s) de dados`:"Envie planilhas e bases"},
   {name:"Modelagem",done:approved.length>0,detail:approved.length?`${approved.length} cubo(s) aprovado(s)`:status.cubes.length?"Revise e aprove o cubo":"Gere o cubo do projeto"},
   {name:"Produtos",done:products>0&&approved.length>0,detail:products?`${products} produto(s)`:"Painéis, páginas, sites e PDF"},
   {name:"Publicações",done:false,detail:"Sala de Situação"},

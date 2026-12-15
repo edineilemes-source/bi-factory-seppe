@@ -107,7 +107,7 @@
  function createChart(id,opts={}){
   const available=new Set(MEASURES.map(([key])=>key));
   if(!isLegacy()){
-   const first=MEASURES[0]?.[0],x=opts.axes?.x||MODEL.dimensions[0]?.key;
+   const first=MEASURES[0]?.[0],x=opts.axes?.x||(MODEL.dimensions.find(d=>/_ano$/.test(d.key))||MODEL.dimensions[0])?.key;
    const picked=(opts.measures||[first]).filter(k=>available.has(k));
    const sc={};for(const d of scopeDims())sc[d]=scope(opts.scope?.[d]?.mode||"filterable",opts.scope?.[d]?.fixed??null);
    return {id:id||"g-"+Math.random().toString(36).slice(2),type:opts.type||"BAR",title:opts.title||"Novo gráfico",
