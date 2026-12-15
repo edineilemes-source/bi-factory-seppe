@@ -914,7 +914,7 @@ function fillChartEditor(spec){
  configureOptions($("axis-header"),[...Object.entries(E.DIMENSIONS),["medida","Medida"],["nenhum","Sem cabeçalho"]],spec.axes.header);
  $("chart-title").value=spec.title;
  $("scope-legacy").hidden=!E.isLegacy();
- {const n=document.getElementById("legacy-note");if(n)n.hidden=!E.isLegacy();}
+ syncSourceTexts();
  renderGenericScope(spec);
  if(!E.isLegacy()){
   $("allow-measure-filter").checked=Boolean(spec.measureFilterable);
@@ -1024,6 +1024,11 @@ function exampleChart(title,type,measures,width,opts={}){
  return {id:chart.id,type:"chart",title,width,height:chart.height,chart};
 }
 // Painel inicial a partir do cubo: KPIs das primeiras medidas, evolução e rankings.
+function syncSourceTexts(){
+ const legacy=E.isLegacy(),hide=(id,h)=>{const n=document.getElementById(id);if(n)n.hidden=h};
+ hide("legacy-note",!legacy);hide("legacy-example-note",!legacy);hide("import-previous-lab",!legacy);
+ const bt=document.getElementById("add-example");if(bt)bt.textContent=legacy?"Montar painel fiscal de exemplo":"Montar painel de exemplo com este cubo";
+}
 function buildCubeExample(){
  const m=E.MEASURES.map(x=>x[0]),dims=Object.keys(E.DIMENSIONS);
  const time=dims.find(d=>/(^|_)mes(_|$)/.test(d))||dims.find(d=>/(^|_)(ano|exercicio)(_|$)/.test(d));
@@ -1210,6 +1215,7 @@ async function loadCubeRows(ref){
  const [pid,cid]=ref.split("/");
  const payload=await requestJSON("/api/projects/"+encodeURIComponent(pid)+"/cubes/"+encodeURIComponent(cid)+"/editor-rows");
  E.configure(payload.model);
+ syncSourceTexts();
  activeCube={project_id:pid,id:cid,name:payload.cube?.name||cid};
  return E.normalizedRows(payload);
 }
