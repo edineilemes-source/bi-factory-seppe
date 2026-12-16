@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import CubeWorkspace from "./CubeWorkspace.jsx";
+import ProjectCubes from "./ProjectCubes.jsx";
 import {DomainModel,domainApi,useDomainRegistry} from "./DomainWorkspace.jsx";
 import DomainFieldReview from "./DomainFieldReview.jsx";
 import DomainPipeline from "./DomainPipeline.jsx";
@@ -38,7 +39,7 @@ const statusLabel=value=>{
   return String(value).replaceAll("_"," ");
 };
 
-export default function DataWorkspace({area,projectName,projectId}){
+export default function DataWorkspace({area,projectName,projectId,onGo}){
   const [cap,setCap]=useState(null),[snapshot,setSnapshot]=useState(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
   const [answers,setAnswers]=useState({});
@@ -116,15 +117,7 @@ export default function DataWorkspace({area,projectName,projectId}){
     }catch(e){setStructError(e.message)}finally{setBusy(false)}
   };
 
-  return <div className="card" style={{padding:20}}>
-    <h2>{area==="Conhecimento"?"Conhecimento do negócio":area==="Modelagem"?"Modelagem e contratos":"Entrada de dados"}</h2>
-    <p>Ambiente único React + motores analíticos Python existentes. Análises persistidas no SQLite, sem abrir o Streamlit.</p>
-    {(error||registryError)&&<p role="alert" style={{color:"#a52a2a"}}>{error||registryError}</p>}
-    {message&&<p role="status">{message}</p>}
-    {area==="Entrada de dados"&&<>
-      <DataIntake projectId={projectId} projectName={projectName} registry={registry} onChanged={refreshRegistry} onImported={onImported}/>
-      <SourceCatalog registry={registry} selected={analysisId} onSelect={selectSource}/>
-    </>}
+  const inner=<>
     <div className="catalogForm">
       <h3>Fontes de dados cadastradas no projeto</h3>
       <label>Fonte<select value={analysisId} onChange={e=>{setAnalysisId(e.target.value);setSnapshot(null);localStorage.setItem(key,e.target.value)}}><option value="">Selecione</option>{registry.sources.map(s=><option key={s.analysis_id} value={s.analysis_id}>{s.name} · {registry.domains.find(d=>d.id===s.domain_id)?.name}</option>)}</select></label>
@@ -206,5 +199,28 @@ export default function DataWorkspace({area,projectName,projectId}){
         <p className="hint">O fluxo acima executa os motores originais até o contrato lógico candidato. DDL, ETL, transformação e Dry Run ainda não estão habilitados nesta interface. Use Atualizar estado e Recuperar análise para consultar os registros persistidos.</p>
       </>}
     </div>}
+  </>;
+  if(area==="Modelagem")return <div className="card" style={{padding:20}}>
+    <h2>Modelagem — cubo do projeto</h2>
+    <p>O cubo nasce do catálogo aprovado em <b>Ensinar o assunto</b>. Aqui você confere os cubos do projeto e aprova o que vai para os produtos.</p>
+    {(error||registryError)&&<p role="alert" style={{color:"#a52a2a"}}>{error||registryError}</p>}
+    {message&&<p role="status">{message}</p>}
+    <ProjectCubes projectId={projectId} onGo={onGo}/>
+    <details className="legacyBox"><summary>Ferramentas do fluxo anterior (cubo por CSV, modelagem por domínio, motores originais)</summary>
+      <p className="legacyNote">Estas ferramentas não usam o que foi ensinado em “Ensinar o assunto”. Use só para conferir trabalhos antigos.</p>
+      {inner}
+    </details>
+  </div>;
+
+  return <div className="card" style={{padding:20}}>
+    <h2>{area==="Conhecimento"?"Conhecimento do negócio":area==="Modelagem"?"Modelagem e contratos":"Entrada de dados"}</h2>
+    <p>Ambiente único React + motores analíticos Python existentes. Análises persistidas no SQLite, sem abrir o Streamlit.</p>
+    {(error||registryError)&&<p role="alert" style={{color:"#a52a2a"}}>{error||registryError}</p>}
+    {message&&<p role="status">{message}</p>}
+    {area==="Entrada de dados"&&<>
+      <DataIntake projectId={projectId} projectName={projectName} registry={registry} onChanged={refreshRegistry} onImported={onImported}/>
+      <SourceCatalog registry={registry} selected={analysisId} onSelect={selectSource}/>
+    </>}
+    {inner}
   </div>;
 }

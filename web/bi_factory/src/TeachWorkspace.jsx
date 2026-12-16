@@ -76,8 +76,15 @@ function Fontes({base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project,onS
   if(novas.length)setMarcadas(novas);
   setMsg(`${planilhas.length} planilha(s) e ${documentos.length} documento(s) recebidos${documentos.length?" e lidos":""}.`);
  });
+ const nSessoes=(info?.sessoes||[]).length,nPlan=(reg.sources||[]).length;
  return <>
-  {(info?.sessoes||[]).length>0&&<div className="card"><h3>Continuar um ensino</h3><table><thead><tr><th>Sessão</th><th>Fontes</th><th>Etapa</th><th>Catálogo</th><th></th></tr></thead><tbody>
+  {!nSessoes&&<div className="card legacyNote" role="note">
+   <b>Nenhum ensino iniciado neste projeto.</b>{" "}
+   {nPlan||docs.length?<>O projeto já tem {fmt(nPlan)} planilha(s) e {fmt(docs.length)} documento(s) de apoio, enviados aqui ou no fluxo anterior (Conhecimento / Entrada de dados). Eles estão disponíveis abaixo: marque a planilha e comece a ensinar.</>
+    :<>Este projeto ainda não tem planilhas nem documentos. Comece enviando a planilha e os documentos de apoio.</>}
+   {" "}Cubos montados direto na Modelagem (por CSV) não passam pelo ensino e não aparecem aqui.
+  </div>}
+  {nSessoes>0&&<div className="card"><h3>Continuar um ensino</h3><table><thead><tr><th>Sessão</th><th>Fontes</th><th>Etapa</th><th>Catálogo</th><th></th></tr></thead><tbody>
    {info.sessoes.map(x=><tr key={x.id}><td>{x.nome}</td><td>{x.fontes.join(", ")}</td><td>{ETAPAS.find(([k])=>k===x.etapa)?.[1]||x.etapa}</td><td>{x.catalogo||"—"}</td><td><button disabled={!!busy} onClick={()=>open(x.id)}>Continuar</button></td></tr>)}</tbody></table></div>}
   <div className="card"><h3>1. Enviar planilhas e documentos</h3>
    <p className="hint">Planilhas (Excel ou CSV) são os dados; PDFs e Word são o apoio (leis, manuais, regras). Pode mandar tudo junto.</p>

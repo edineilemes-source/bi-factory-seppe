@@ -911,3 +911,6 @@ Fluxo completo validado com as planilhas de empenho 2021–2026 (450.923 linhas)
 
 ### 2026-12-15 — Ensinar o assunto
 Fluxo enviar → traduzir → limpar → contar o contexto → catálogo (Claude, modo manual copiar/colar) → cubo, validado com as planilhas reais de empenho. Próxima ação: homologação do usuário na 8511 executando o prompt no Claude; depois ligar a API e incluir medidas calculadas/hierarquias do catálogo no cubo.
+
+### 2026-12-16 — Jornada única
+Menu com 4 passos (Ensinar o assunto → Modelagem → Produtos → Publicações); Conhecimento e Entrada de dados como "Fluxo anterior"; Modelagem lista os cubos com a origem e recolhe as ferramentas antigas. Próxima ação: homologação do usuário na 8511.

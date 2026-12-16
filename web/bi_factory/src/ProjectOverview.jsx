@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from "react";
 
-/* Painel do projeto e situação da jornada (Conhecimento → Dados → Modelagem → Produtos → Publicação).
+/* Painel do projeto e situação da jornada (Ensinar o assunto → Modelagem → Produtos → Publicação).
  * Os números vêm das APIs existentes: acervo do projeto, cubos e catálogo de produtos. */
 const brl=v=>{const a=Math.abs(v||0);return "R$ "+(a>=1e9?(v/1e9).toLocaleString("pt-BR",{maximumFractionDigits:1})+" bi":a>=1e6?(v/1e6).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mi":a>=1e3?(v/1e3).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":Math.round(v||0).toLocaleString("pt-BR"))};
 
@@ -32,11 +32,11 @@ export function useProjectStatus(projectId,products,section){
  },[projectId,products,section]);
  const approved=status.cubes.filter(c=>c.status==="aprovado");
  const ensinados=(status.teach||[]).filter(x=>x.catalogo==="aprovado").length;
+ // Jornada única: o Ensinar o assunto reúne dados e conhecimento (o fluxo anterior fica fora da contagem).
+ const fontes=[status.sources?`${status.sources} planilha(s)`:"",status.docs?`${status.docs} documento(s)`:""].filter(Boolean).join(" · ");
  const steps=[
-  {name:"Ensinar o assunto",done:ensinados>0,detail:ensinados?`${ensinados} tabela(s) ensinada(s)`:(status.teach||[]).length?"Ensino em andamento":"Planilhas + contexto + documentos"},
-  {name:"Conhecimento",done:status.docs>0,detail:status.docs==null?"Documentos e conceitos":status.docs?`${status.docs} documento(s) no acervo`:"Envie legislação e manuais"},
-  {name:"Entrada de dados",done:status.sources>0,detail:status.sources?`${status.sources} fonte(s) de dados`:"Envie planilhas e bases"},
-  {name:"Modelagem",done:approved.length>0,detail:approved.length?`${approved.length} cubo(s) aprovado(s)`:status.cubes.length?"Revise e aprove o cubo":"Gere o cubo do projeto"},
+  {name:"Ensinar o assunto",done:ensinados>0,detail:ensinados?`${ensinados} tabela(s) ensinada(s)`:(status.teach||[]).length?"Ensino em andamento":fontes?fontes+" — falta ensinar":"Planilhas + documentos + contexto"},
+  {name:"Modelagem",done:approved.length>0,detail:approved.length?`${approved.length} cubo(s) aprovado(s)`:status.cubes.length?"Revise e aprove o cubo":"Cubo sai do catálogo aprovado"},
   {name:"Produtos",done:products>0&&approved.length>0,detail:products?`${products} produto(s)`:"Painéis, páginas, sites e PDF"},
   {name:"Publicações",done:false,detail:"Sala de Situação"},
  ];
@@ -56,7 +56,7 @@ export default function ProjectOverview({project,status,products,onGo}){
    </div>
    <div className="row">
     <button className="primary" onClick={()=>onGo("Produtos")}>Novo produto</button>
-    <button className="ghost" onClick={()=>onGo("Conhecimento")}>Enviar documentos</button>
+    <button className="ghost" onClick={()=>onGo("Ensinar o assunto")}>Enviar planilhas e documentos</button>
    </div>
   </div>
 
@@ -64,7 +64,7 @@ export default function ProjectOverview({project,status,products,onGo}){
    {t.measures.map(m=><div key={m.key} className="kpi"><small>{m.label}</small><strong>{brl(t.row[m.key])}</strong><em>{m.key===t.measures[0].key?`${(t.row.lancamentos||0).toLocaleString("pt-BR")} lançamentos`:`${t.row[t.measures[0].key]?((100*t.row[m.key]/t.row[t.measures[0].key]).toLocaleString("pt-BR",{maximumFractionDigits:1})+"% de "+t.measures[0].label.toLowerCase()):""}`}</em></div>)}
    <div className="kpi"><small>Cubo</small><strong>{t.cube.dimensions} dim.</strong><em>{t.cube.name} · {t.cube.measures} medidas</em></div>
   </div>:<div className="kpiRow">
-   {status.steps.slice(0,4).map(s=><div key={s.name} className="kpi"><small>{s.name}</small><strong>{s.done?"Pronto":"Pendente"}</strong><em>{s.detail}</em></div>)}
+   {status.steps.slice(0,3).map(s=><div key={s.name} className="kpi"><small>{s.name}</small><strong>{s.done?"Pronto":"Pendente"}</strong><em>{s.detail}</em></div>)}
   </div>}
 
   <div className="overviewBody">

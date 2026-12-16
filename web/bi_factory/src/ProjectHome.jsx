@@ -25,7 +25,7 @@ export default function ProjectHome({projects,loading,onRefresh,onOpen}){
     <div className="card hero">
       <div className="eyebrow">PLATAFORMA DE INTELIGÊNCIA DE NEGÓCIOS</div>
       <h2>Da compreensão do negócio à publicação dos dados</h2>
-      <p>Crie ou abra um projeto. O BI Factory organiza o conhecimento, as fontes, a modelagem, os produtos de informação e as publicações em um único ambiente.</p>
+      <p>Crie ou abra um projeto. O BI Factory segue uma jornada única: ensinar o assunto (planilhas, documentos e contexto), modelar o cubo, criar os produtos e publicar.</p>
       <div className="actions"><button onClick={()=>{setCreating(true);setError("")}}>+ Novo projeto</button></div>
     </div>
     {creating&&<form className="card catalogForm" onSubmit={save} style={{padding:20}}>

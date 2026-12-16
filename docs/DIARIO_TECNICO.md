@@ -1009,3 +1009,13 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Defeitos encontrados no ensaio e corrigidos: "Nome"/"Data" perguntados como siglas; Contrato_Mestre tratado como valor (agora: zeros à esquerda e nomes de identificação não são valor); trechos de documentos repetidos/irrelevantes (agora definições primeiro, sem repetir página).
 - Limitações: medidas calculadas e hierarquias sugeridas pelo Claude ficam como proposta (não entram no cubo ainda); uma tabela por sessão; DDL ainda não lido; API da Anthropic não ligada (modo manual).
 - Suíte: 498 passed, 5 skipped.
+
+## 2026-12-16 — Jornada única: Ensinar o assunto → Modelagem → Produtos → Publicações
+
+- Pedido do usuário: módulos desconexos. O menu tinha dois caminhos paralelos: o novo (Ensinar o assunto → cubo) e o anterior (Conhecimento → Entrada de dados → Modelagem com cubo por CSV). Um cubo montado na Modelagem por CSV não passava pelo ensino, e o Ensinar o assunto não mostrava o que existia no projeto, parecendo "zerado".
+- Jornada passou a ter 4 passos: Ensinar o assunto, Modelagem, Produtos, Publicações. Conhecimento e Entrada de dados continuam acessíveis numa linha "Fluxo anterior", com aviso de que tradução, limpeza, contexto e catálogo são feitos no Ensinar o assunto. Mesmos dados e documentos (mesma biblioteca e registro de fontes).
+- Modelagem: novo bloco "Cubos do projeto" (`ProjectCubes.jsx`) que lista os cubos, mostra a origem (Ensinar o assunto ou CSV direto, via `teach_session` no `cube.listar`) e aprova para produtos. Cubo por CSV, modelagem por domínio e motores originais ficam recolhidos em "Ferramentas do fluxo anterior".
+- Ensinar o assunto: sem sessão, mostra quantas planilhas e documentos o projeto já tem e explica que cubos feitos por CSV não aparecem ali.
+- Painel do projeto e jornada calculados pelo nome do passo; "Enviar documentos" leva ao Ensinar o assunto.
+- e2e `test_unified_react_workspace.py` abre "Ferramentas do fluxo anterior" após clicar em Modelagem.
+- Suíte: 498 passed, 5 skipped; build OK; teste do editor com cubo OK; telas conferidas em navegador local (dados de exemplo, não os do usuário).
