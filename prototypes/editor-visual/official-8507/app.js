@@ -3,7 +3,7 @@
  */
 (()=>{
 "use strict";
-const LAB_BUILD="bi-factory-editor-oficial-8507-r2-cubo";
+const LAB_BUILD="bi-factory-editor-oficial-8507-r3-pergunta";
 const OFFICIAL_PARAMS=new URLSearchParams(location.search);
 let OFFICIAL_PRODUCT_ID=OFFICIAL_PARAMS.get("product")||null;
 const OFFICIAL_PREVIEW=OFFICIAL_PARAMS.get("mode")==="preview";
@@ -163,7 +163,8 @@ function addObject(type,details={},edit=false){
  checkpoint();
  const obj={...defaults(type),...details};
  if(type==="chart"){
-   obj.chart=obj.chart||E.createChart(obj.id,{title:obj.title||"Novo gráfico",type:"BAR"});
+   // no cubo, gráfico novo já nasce com a "Pergunta do gráfico"
+   obj.chart=obj.chart||E.createChart(obj.id,{title:obj.title||"Novo gráfico",type:"BAR",question:!E.isLegacy()});
    obj.chart.id=obj.id;
    obj.title=obj.title||obj.chart.title;
  }
@@ -348,16 +349,61 @@ function configureOptions(select,values,chosen){
  for(const [key,label] of values){const opt=new Option(label,key);select.add(opt)}
  select.value=String(chosen??values[0]?.[0]??"");
 }
+// ---------------------------------------------------------------- Pergunta do gráfico (consulta no cubo)
+async function postJSON(path,body){
+ const response=await fetch(path,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(body)});
+ let payload;try{payload=await response.json()}catch(_){throw Error("Resposta não JSON (HTTP "+response.status+")")}
+ if(!response.ok)throw Error(payload?.error||"HTTP "+response.status);
+ return payload;
+}
+const askCache=new Map();
+function askRaw(payload){
+ if(!activeCube)return Promise.reject(Error("Nenhum cubo ligado a este produto"));
+ const key=JSON.stringify(payload);
+ if(!askCache.has(key)){
+  if(askCache.size>200)askCache.delete(askCache.keys().next().value);
+  askCache.set(key,postJSON("/api/projects/"+encodeURIComponent(activeCube.project_id)+"/cubes/"+encodeURIComponent(activeCube.id)+"/ask",payload)
+   .catch(error=>{askCache.delete(key);throw error}));
+ }
+ return askCache.get(key);
+}
+function renderQuestionIn(host,chart,filterState={},onView=null){
+ const issues=E.validateQuestion(chart);
+ const note=text=>{const n=node("div",text,"filter-locked");n.style.margin="12px";host.replaceChildren(n)};
+ if(issues.length){note("Pergunta incompleta: "+issues.join("; "));onView?.({error:issues.join("; ")});return}
+ const token={};host._askToken=token;
+ note("Consultando o cubo…");
+ askRaw(E.questionPayload(chart,filterState)).then(res=>{
+  if(host._askToken!==token)return;
+  const view=E.buildQuestion(chart,res);
+  renderView(host,view);onView?.(view);
+  const avisos=[...(view.warnings||[]),view.truncated?"Resultado cortado em 5.000 linhas: use filtros ou limite.":""].filter(Boolean);
+  if(avisos.length&&!view.error&&!view.empty)host.append(node("div",avisos.join(" "),"chart-note"));
+ }).catch(error=>{if(host._askToken===token){note("Não foi possível consultar o cubo: "+error.message);onView?.({error:error.message})}});
+}
 function renderChartIn(host,chart,filterState={},selectedMeasure=""){
- const view=E.build(chart,rows,filterState,selectedMeasure);
+ if(E.isQuestion(chart)){renderQuestionIn(host,chart,filterState);return}
+ renderView(host,E.build(chart,rows,filterState,selectedMeasure));
+}
+function renderView(host,view){
  if(view.error||view.empty){
   const note=node("div",view.error||view.empty,"filter-locked");note.style.margin="12px";host.replaceChildren(note);return;
  }
  if(view.kind==="kpi"){
   host.replaceChildren();
-  const value=node("div",E.isLegacy()?formatNumber(view.value):E.formatValue(view.fields[0],view.value),"kpi-value");
+  const value=node("div",view.text??(E.isLegacy()?formatNumber(view.value):E.formatValue(view.fields[0],view.value)),"kpi-value");
   const sub=node("div",(view.metric||"Medida")+" · "+view.period,"kpi-sub");
   host.append(value,sub);return;
+ }
+ if(view.kind==="table"&&view.columns){
+  host.replaceChildren();const wrap=node("div");wrap.style.cssText="max-height:100%;overflow:auto";
+  const table=node("table");table.style.cssText="width:100%;font-size:12px;border-collapse:collapse";
+  const head=node("tr");for(const c of view.columns){const th=node("th",c.label);th.style.cssText="text-align:"+(c.num?"right":"left")+";padding:7px;border-bottom:1px solid #ddd;position:sticky;top:0;background:#fff";head.append(th)}
+  table.append(head);
+  for(const record of view.rows){const tr=node("tr");
+   for(const c of view.columns){const td=node("td",String(record[c.key]??""));td.style.cssText="font-size:11px;padding:6px 7px;border-bottom:1px solid #eee;text-align:"+(c.num?"right":"left");tr.append(td)}
+   table.append(tr)}
+  wrap.append(table);host.append(wrap);return;
  }
  if(view.kind==="table"){
   host.replaceChildren();const table=node("table");table.style.cssText="width:100%;font-size:12px;border-collapse:collapse";
@@ -398,6 +444,12 @@ function previewChart(chart){
  disposeAll();
  const host=$("chart-preview"),fallback=$("preview-fallback");
  host.replaceChildren();host.dataset.chartHeight="405";host.style.height="405px";
+ if(E.isQuestion(chart)){
+  fallback.hidden=true;$("preview-heading").textContent=chart.title;
+  $("binding-summary").textContent=E.describeQuestion(chart.question);
+  renderQuestionIn(host,chart,{},view=>{if(view?.header)$("preview-heading").textContent=view.header});
+  return;
+ }
  const view=E.build(chart,rows);
  $("preview-heading").textContent=view.header||chart.title;
  if(view.error||view.empty){
@@ -809,8 +861,8 @@ function renderProperties(){
    field("Nome do gráfico","title","input",[],value=>{
     o.chart.title=value;return value
    });
-   root.append(propButton("Editar KPI, medidas, X, Y, Z e Cabeçalho no ECharts",()=>openChart(o.id),"primary"));
-   root.append(node("p",E.scopeDims().map(d=>E.fixedBadge(o.chart,d)).join(" · "),"small muted"));
+   root.append(propButton(E.isQuestion(o.chart)?"Editar a pergunta e o visual no ECharts":"Editar KPI, medidas, X, Y, Z e Cabeçalho no ECharts",()=>openChart(o.id),"primary"));
+   root.append(node("p",E.isQuestion(o.chart)?E.describeQuestion(o.chart.question):E.scopeDims().map(d=>E.fixedBadge(o.chart,d)).join(" · "),"small muted"));
  }else if(TEXT_TYPES.has(o.type)){
    const textField=propertiesField("Texto (edição também direto no canvas)",o.text||"",v=>{
     checkpoint();o.text=v;renderCanvas()
@@ -906,6 +958,7 @@ function renderProperties(){
 }
 function fillChartEditor(spec){
  if(!spec)return;
+ renderQuestionUI(spec);
  configureOptions($("chart-type"),Object.entries(E.TYPES),spec.type);
  const axisChoices=Object.entries(E.AXES);
  configureOptions($("axis-x"),axisChoices,spec.axes.x);
@@ -971,6 +1024,12 @@ function updateScopeVisibility(){
 function renderContract(chart){
  const root=$("chart-contract");root.replaceChildren();
  const show=(text,style)=>root.append(node("div",text,style));
+ if(E.isQuestion(chart)){
+  show("Pergunta: "+E.describeQuestion(chart.question),"locked");
+  show("Filtros da página: "+(chart.question.pageFilters!==false?"aplicados (exceto nas dimensões filtradas no próprio gráfico)":"ignorados"),chart.question.pageFilters!==false?"editable":"locked");
+  show("O cubo responde a pergunta no servidor; o ECharts só desenha. Qualquer dimensão do cubo pode ser usada, inclusive as de muitos valores (contrato, empenho).","");
+  return;
+ }
  show("X: "+(E.AXES[chart.axes.x]||"?")+" · Y: "+(E.AXES[chart.axes.y]||"?"),"");
  show("Z (rótulo): "+({medida:"Nome da medida",valor:"Valor numérico",rotulo:"Categoria",nenhum:"Nenhum"}[E.zMode(chart)]||"?")+
       " · Cabeçalho: "+(E.DIMENSIONS[chart.axes.header]||{medida:"Medida",nenhum:"Nenhum"}[chart.axes.header]||"?"),"");
@@ -992,6 +1051,11 @@ function renderPreview(){
 function updateBinding(){
  if(!editing)return;
  editing.type=$("chart-type").value;
+ if(E.isQuestion(editing)){
+  editing.title=$("chart-title").value.trim()||"Gráfico sem nome";
+  const obj=object(state.selected);if(obj&&obj.chart===editing)obj.title=editing.title;
+  renderQuestionPanel(editing);renderPreview();return;
+ }
  editing.axes.x=$("axis-x").value;
  editing.axes.y=$("axis-y").value;
  editing.axes.z=$("axis-z").value;
@@ -1010,6 +1074,156 @@ function updateBinding(){
  const obj=object(state.selected);
  if(obj&&obj.chart===editing)obj.title=editing.title;
  updateScopeVisibility();renderPreview();
+}
+// Painel "Pergunta do gráfico": o que medir, por quais dimensões, séries, filtros, ordem e limite.
+function renderQuestionUI(spec){
+ const cube=!E.isLegacy();
+ $("question-mode").hidden=!cube;
+ for(const radio of document.querySelectorAll('input[name="chart-mode"]')){
+  radio.checked=(radio.value==="question")===Boolean(spec.question);
+  radio.onchange=()=>{if(!editing||!radio.checked)return;checkpoint();
+   if(radio.value==="question"){editing.question=editing._question||E.newQuestion({measures:[{calc:"measure",key:editing.measures?.[0]||E.MEASURES[0]?.[0]}]});
+    editing.axes.z=editing.axes.z||"nenhum";}
+   else{editing._question=editing.question;delete editing.question}
+   fillChartEditor(editing);renderPreview()};
+ }
+ $("classic-panel").hidden=cube&&Boolean(spec.question);
+ $("question-panel").hidden=!(cube&&spec.question);
+ $("question-hints").hidden=!(cube&&spec.question);$("classic-hints").hidden=cube&&Boolean(spec.question);
+ if(cube&&spec.question)renderQuestionPanel(spec);
+}
+function questionDimOptions(extra=[]){
+ const fmtN=n=>n==null?"":" ("+Number(n).toLocaleString("pt-BR")+")";
+ return [...extra,...E.allDims().map(d=>[d.key,d.label+fmtN(d.cardinality)])];
+}
+const QSEL=(label,options,value,onchange,aria)=>{const wrap=node("label",label);const sel=node("select");sel.setAttribute("aria-label",aria||label);
+ for(const [k,t] of options)sel.add(new Option(t,k));sel.value=value??"";sel.onchange=()=>onchange(sel.value);wrap.append(sel);return wrap};
+function measureCode(m){if(!m)return "";if(m.calc==="count")return "count";if(m.calc==="distinct")return "distinct:"+(m.of?.[0]||"");
+ return (m.share?"share":m.calc==="avg"?"avg":"measure")+":"+m.key}
+function measureFromCode(code,prev){
+ if(!code)return null;
+ const [kind,key]=code.split(":");
+ if(kind==="count")return {calc:"count"};
+ if(kind==="distinct"){const keep=(prev?.calc==="distinct"?(prev.of||[]).slice(1):[]).filter(d=>d!==key);
+  const yr=E.yearDim();const of=[key,...(keep.length?keep:(yr&&yr!==key&&!/(_ano|_mes)$/.test(key)?[yr]:[]))];return {calc:"distinct",of}}
+ return {calc:kind==="avg"?"avg":"measure",key,...(kind==="share"?{share:true}:{})};
+}
+function applyQuestionTemplate(spec,name){
+ const q=spec.question,dims=E.allDims(),time=E.yearDim();
+ const cat=(dims.find(d=>d.kind==="dimensao"&&d.part==="codigo"&&dims.some(x=>x.group===d.group&&x.part==="descricao"))||
+  dims.find(d=>d.kind==="dimensao"&&d.part==="descricao")||dims.find(d=>!/^tempo$/.test(d.kind)))?.key;
+ const set=(type,patch)=>{spec.type=type;Object.assign(q,{splitBy:null,filters:q.filters||{},sort:{by:"m0",desc:true},limit:{n:0,within:[],others:false}},patch)};
+ if(name==="evolucao")set("BAR",{groupBy:[time||cat],sort:{by:null,desc:false}});
+ if(name==="maiores")set("RANKING",{groupBy:[cat],limit:{n:10,desc:true,within:[],others:false},skipBlank:true});
+ if(name==="maiores_dentro")set("TABLE",{groupBy:[time||cat,cat===time?dims[1]?.key:cat].filter(Boolean),limit:{n:5,desc:true,within:[time||cat],others:false},skipBlank:true});
+ if(name==="composicao")set("BAR",{groupBy:[time||cat],splitBy:cat!==time?cat:null,sort:{by:null,desc:false},limit:{n:10,desc:true,within:[],others:true},stack:true});
+ if(name==="indicador")set("KPI",{groupBy:[],sort:{by:null,desc:true}});
+ configureOptions($("chart-type"),Object.entries(E.TYPES),spec.type);
+}
+function renderQuestionPanel(spec){
+ const root=$("question-panel"),q=spec.question;root.replaceChildren();
+ const changed=()=>{renderQuestionPanel(spec);renderPreview()};
+ const dims=E.allDims();
+ // perguntas prontas
+ root.append(node("h3","Pergunta do gráfico"));
+ root.append(QSEL("Pergunta pronta (preenche os campos abaixo)",[["","Escolha para preencher…"],["evolucao","Evolução no tempo"],["maiores","Os N maiores de…"],
+  ["maiores_dentro","Os N maiores dentro de cada…"],["composicao","Composição: eixo quebrado em séries"],["indicador","Um número (indicador)"]],"",
+  v=>{if(!v)return;checkpoint();applyQuestionTemplate(spec,v);changed()}));
+ // medidas
+ root.append(node("h3","O que medir"));
+ const mopts=[];
+ for(const [k,l] of E.MEASURES){mopts.push(["measure:"+k,l+" (soma)"]);mopts.push(["avg:"+k,l+" (média por lançamento)"]);mopts.push(["share:"+k,l+" (% do total)"])}
+ mopts.push(["count","Lançamentos (contagem de linhas)"]);
+ for(const d of dims)mopts.push(["distinct:"+d.key,"Nº de "+d.label+" (distintos)"]);
+ q.measures=q.measures||[];
+ for(const i of [0,1]){
+  const m=q.measures[i];
+  root.append(QSEL(i?"Segunda medida (opcional)":"Medida",i?[["","Nenhuma"],...mopts]:mopts,measureCode(m),v=>{
+   const nm=measureFromCode(v,m);if(nm)q.measures[i]=nm;else q.measures.splice(i,1);q.measures=q.measures.filter(Boolean);changed()},i?"Segunda medida":"Medida"));
+  if(m?.calc==="distinct"){
+   const box=node("div",undefined,"qof");box.append(node("span","Contar a combinação com:"));
+   for(const d of dims.filter(d=>d.key!==m.of[0])){const l=node("label");const c=node("input");c.type="checkbox";c.checked=(m.of||[]).includes(d.key);
+    c.onchange=()=>{m.of=[m.of[0],...dims.filter(x=>x.key!==m.of[0]&&(x.key===d.key?c.checked:(m.of||[]).includes(x.key))).map(x=>x.key)];changed()};
+    l.append(c,node("span",d.label));box.append(l)}
+   root.append(box,node("div","Ex.: o número do empenho recomeça a cada ano, então conte “Empenho + Ano”.","hint"));
+   if(i===0&&q.measures.length<2&&!m)break;
+  }
+  if(i===0&&!q.measures.length)break;
+ }
+ // eixo e séries
+ root.append(node("h3","Por quais dimensões"));
+ q.groupBy=q.groupBy||[];
+ const g=q.groupBy;
+ const lv=node("div",undefined,"qlevels");
+ for(const i of [0,1,2]){
+  if(i>g.filter(Boolean).length)break;
+  lv.append(QSEL(i?"Depois por":"Eixo (agrupar por)",questionDimOptions([["",i?"—":(spec.type==="KPI"?"Nenhum (total)":"Escolha…")]]),g[i]||"",v=>{
+   if(v)g[i]=v;else g.splice(i);q.groupBy=g.filter(Boolean);
+   if(q.limit?.within?.length)q.limit.within=q.limit.within.filter(d=>q.groupBy.includes(d));changed()},"Nível "+(i+1)+" do eixo"));
+ }
+ root.append(lv);
+ {const l=node("label",undefined,"checkline");const c=node("input");c.type="checkbox";c.checked=Boolean(q.skipBlank);c.onchange=()=>{q.skipBlank=c.checked;changed()};
+  l.append(c,node("span"," Ignorar valores em branco (não informado)"));root.append(l)}
+ root.append(QSEL("Séries / cor por (o “Z”)",questionDimOptions([["","Nenhuma (uma cor por medida)"]]),q.splitBy||"",v=>{q.splitBy=v||null;
+  if(q.splitBy&&!q.limit?.n)q.limit={...(q.limit||{}),n:10,others:true};changed()},"Séries por"));
+ if(q.splitBy){const l=node("label",undefined,"checkline");const c=node("input");c.type="checkbox";c.checked=q.stack!==false;c.onchange=()=>{q.stack=c.checked;changed()};
+  l.append(c,node("span"," Empilhar as séries (colunas, barras e área)"));root.append(l)}
+ // filtros fixos
+ root.append(node("h3","Filtros deste gráfico"));
+ q.filters=q.filters||{};
+ const chips=node("div",undefined,"qchips");
+ for(const [d,v] of Object.entries(q.filters)){const vals=E.filterValues(v);if(!vals.length)continue;
+  const c=node("span",undefined,"qchip");c.append(node("span",E.dimLabel(d)+" = "+(vals.length>3?vals.slice(0,3).join(", ")+" +"+(vals.length-3):vals.join(", "))));
+  const x=node("button","×");x.title="Remover filtro";x.onclick=()=>{delete q.filters[d];changed()};c.append(x);chips.append(c)}
+ if(chips.childNodes.length)root.append(chips);else root.append(node("div","Nenhum filtro fixo.","hint"));
+ const add=QSEL("Filtrar por",questionDimOptions([["","Escolha a dimensão…"]]),"",v=>{if(v)openFilterValues(spec,v,root,changed)},"Adicionar filtro");
+ root.append(add);
+ const pf=node("label",undefined,"checkline");const pc=node("input");pc.type="checkbox";pc.checked=q.pageFilters!==false;pc.onchange=()=>{q.pageFilters=pc.checked;changed()};
+ pf.append(pc,node("span"," Obedecer aos filtros da página"));root.append(pf);
+ // ordenar e limitar
+ root.append(node("h3","Ordenar e limitar"));
+ q.limit=q.limit||{n:0,within:[],others:false};
+ const lim=q.limit,menores=lim.desc!==undefined?lim.desc===false:Boolean(q.sort?.by&&q.sort.desc===false),show=lim.n>0?(menores?"bottom":"top"):"all";
+ const row=node("div",undefined,"qrow");
+ row.append(QSEL("Mostrar",[["all","Todos"],["top","Os N maiores"],["bottom","Os N menores"]],show,v=>{
+  if(v==="all"){lim.n=0}else{lim.n=lim.n||10;lim.desc=v==="top";if(!q.splitBy)q.sort={by:"m0",desc:v==="top"}}changed()},"Mostrar"));
+ if(lim.n>0){const l=node("label","N");const n=node("input");n.type="number";n.min="1";n.max="100";n.value=String(lim.n);n.setAttribute("aria-label","Quantidade N");
+  n.onchange=()=>{lim.n=Math.max(1,Math.min(100,Number(n.value)||10));changed()};l.append(n);row.append(l)}
+ else row.append(QSEL("Ordem",[["natural","Natural do eixo (tempo, nome)"],["desc","Maior valor primeiro"],["asc","Menor valor primeiro"]],
+  !q.sort?.by?"natural":q.sort.desc===false?"asc":"desc",v=>{q.sort=v==="natural"?{by:null,desc:false}:{by:"m0",desc:v==="desc"};changed()},"Ordem"));
+ root.append(row);
+ if(lim.n>0){
+  const gb=q.groupBy.filter(Boolean),opts=[["total",q.splitBy?"nas séries: as N maiores "+E.dimLabel(q.splitBy):"no total"]];
+  for(let i=1;i<gb.length;i++)opts.push(["w"+i,"dentro de cada "+gb.slice(0,i).map(E.dimLabel).join(" › ")]);
+  const cur=(lim.within||[]).length?"w"+lim.within.length:"total";
+  root.append(QSEL("Onde contar o limite",opts,cur,v=>{lim.within=v==="total"?[]:gb.slice(0,Number(v.slice(1)));changed()},"Onde contar o limite"));
+  const l=node("label",undefined,"checkline");const c=node("input");c.type="checkbox";c.checked=Boolean(lim.others);c.onchange=()=>{lim.others=c.checked;changed()};
+  l.append(c,node("span"," Juntar o restante em “Demais”"));root.append(l);
+ }
+ // rótulo (antigo Z)
+ root.append(node("h3","Visual"));
+ root.append(QSEL("Rótulo sobre os dados",[["nenhum","Nenhum"],["valor","Valor"],["rotulo","Nome da categoria"],["medida","Nome da série/medida"]],E.zMode(spec),v=>{spec.axes.z=v;spec.labelSchema=2;changed()},"Rótulo sobre os dados"));
+ root.append(node("div","Em palavras: "+E.describeQuestion(q),"qwords"));
+}
+function openFilterValues(spec,dim,root,changed){
+ const q=spec.question,box=node("div",undefined,"qvalues");
+ const search=node("input");search.type="search";search.placeholder="Procurar valor…";search.setAttribute("aria-label","Procurar valor de "+E.dimLabel(dim));
+ const list=node("div");box.append(search,list);
+ const ok=node("button","Aplicar filtro","primary");const cancel=node("button","Cancelar","secondary");
+ const bar=node("div",undefined,"inline-actions");bar.append(ok,cancel);
+ root.append(node("div",E.dimLabel(dim)+": marque os valores","small"),box,bar);
+ const chosen=new Set(E.filterValues(q.filters[dim]));let values=[];
+ const draw=()=>{list.replaceChildren();const t=search.value.trim().toLowerCase();
+  for(const v of values.filter(v=>!t||v.label.toLowerCase().includes(t)).slice(0,300)){const l=node("label");const c=node("input");c.type="checkbox";
+   c.checked=chosen.has(v.key);c.onchange=()=>{c.checked?chosen.add(v.key):chosen.delete(v.key)};l.append(c,node("span",v.label));list.append(l)}};
+ search.oninput=draw;
+ list.append(node("div","Carregando valores…","small muted"));
+ askRaw({measures:[{calc:"count"}],groupBy:[dim],sort:{by:null,desc:false}}).then(res=>{
+  const info=res.dimensions[0];
+  values=res.rows.map(r=>({key:String(r[dim]??""),label:String(r[dim]??"")+(info?.desc&&r[info.desc]?" — "+r[info.desc]:"")}));
+  if(/(_ano|_mes)$/.test(dim))values.reverse();draw()}).catch(e=>{list.replaceChildren(node("div","Erro: "+e.message,"small"))});
+ ok.onclick=()=>{checkpoint();if(chosen.size)q.filters[dim]=[...chosen];else delete q.filters[dim];changed()};
+ cancel.onclick=()=>changed();
 }
 function exampleChart(title,type,measures,width,opts={}){
  const chart=E.createChart(newId(),{title,type,measures,width,
@@ -1030,21 +1244,39 @@ function syncSourceTexts(){
  const bt=document.getElementById("add-example");if(bt)bt.textContent=legacy?"Montar painel fiscal de exemplo":"Montar painel de exemplo com este cubo";
 }
 function buildCubeExample(){
- const m=E.MEASURES.map(x=>x[0]),dims=Object.keys(E.DIMENSIONS);
- const time=dims.find(d=>/(^|_)mes(_|$)/.test(d))||dims.find(d=>/(^|_)(ano|exercicio)(_|$)/.test(d));
- const cats=dims.filter(d=>d!==time&&!/(^|_)(ano|exercicio)(_|$)/.test(d)).slice(0,2);
- const mk=(title,type,measures,width,axes,extra={})=>{const c=E.createChart(newId(),{title,type,measures,width,axes,...extra});
-   return {id:c.id,type:"chart",title,width,height:c.height,chart:c}};
- state.objects=m.slice(0,3).map(k=>mk(E.byKey[k],"KPI",[k],4,{x:dims[0],y:"valor"}));
- // contagens não dividem o eixo com valores monetários
- const vals=m.filter(k=>k!=="lancamentos");
- if(time)state.objects.push(mk("Evolução","LINE",(vals.length?vals:m).slice(0,3),12,{x:time,y:"valor"},{measureFilterable:vals.length>1}));
- for(const d of cats)state.objects.push(mk("Por "+E.DIMENSIONS[d].toLowerCase(),"RANKING",[m[0]],6,{x:"valor",y:d},{topN:10}));
+ // Painel inicial com perguntas: indicador, evolução, composição por séries e rankings.
+ const dims=E.allDims(),meds=E.MEASURES.map(x=>x[0]);
+ const valor=meds.find(k=>k!=="lancamentos")||meds[0];
+ const time=E.yearDim(),mes=dims.find(d=>/_mes$/.test(d.key))?.key;
+ const acha=re=>dims.find(d=>d.part!=="descricao"&&(re.test(d.group||"")||re.test(d.label)))?.key;
+ const cat=acha(/unidade|gestora|\bug\b|órgão|orgao|secretaria/i)||
+   (dims.find(d=>d.kind==="dimensao"&&d.part==="codigo"&&dims.some(x=>x.group===d.group&&x.part==="descricao"))||dims.find(d=>d.kind==="dimensao"))?.key;
+ const contrato=acha(/contrato/i),empenho=acha(/empenho/i);
+ const V=[{calc:"measure",key:valor}];
+ const mk=(title,type,width,question,height=4)=>{const c=E.createChart(newId(),{title,type,width,height,measures:[valor],question:E.newQuestion(question)});
+   c.axes.z=type==="KPI"?"nenhum":"nenhum";return {id:c.id,type:"chart",title,width,height:c.height,chart:c}};
+ const objs=[mk(E.byKey[valor],"KPI",4,{measures:V,groupBy:[]},2)];
+ if(empenho)objs.push(mk("Quantidade de empenhos","KPI",4,{measures:[{calc:"distinct",of:[empenho,...(cat?[cat]:[]),...(time?[time]:[])]}],groupBy:[]},2));
+ if(time)objs.push(mk("Evolução por "+E.dimLabel(mes||time).toLowerCase(),"LINE",mes?12:4,{measures:V,groupBy:[mes||time],sort:{by:null,desc:false}}));
+ if(time&&cat)objs.push(mk("Valor por ano, por "+E.dimLabel(cat).replace(/ \(código\)$/,"")+" (10 maiores)","BAR",12,
+   {measures:V,groupBy:[time],splitBy:cat,sort:{by:null,desc:false},limit:{n:10,desc:true,others:true},stack:true},5));
+ if(contrato)objs.push(mk("Maiores contratos"+(time?" — último ano":""),"RANKING",6,{measures:V,groupBy:[contrato],limit:{n:10},skipBlank:true,
+   filters:time?{[time]:[]}:{}},5));
+ if(cat&&empenho)objs.push(mk(E.dimLabel(cat).replace(/ \(código\)$/,"")+" com mais empenhos","RANKING",6,
+   {measures:[{calc:"distinct",of:[empenho,...(time?[time]:[])]}],groupBy:[cat],limit:{n:10},skipBlank:true},5));
+ if(time&&cat&&contrato)objs.push(mk("Maior contrato de cada ano","TABLE",12,{measures:V,groupBy:[time,cat,contrato],limit:{n:1,within:[time]},skipBlank:true},4));
+ state.objects=objs;
  state.objects.unshift({id:newId(),type:"filter_panel",title:"Filtros do painel",dimensions:E.scopeDims().slice(0,4),width:12,height:2});
  state.filters={};
  state.selected=state.objects.find(o=>o.type==="chart")?.id||null;
  showScreen("visual");
- status("Painel inicial criado a partir do cubo "+(activeCube?.name||"")+". Ajuste cada gráfico no ECharts e salve o produto.");
+ // "último ano" do ranking de contratos: pergunta ao cubo quais anos existem
+ const rk=objs.find(o=>o.chart?.question?.filters&&time in o.chart.question.filters);
+ if(rk&&time)askRaw({measures:[{calc:"count"}],groupBy:[time],sort:{by:null,desc:false}}).then(r=>{
+   const anos=r.rows.map(x=>String(x[time])).filter(a=>/^\d{4}$/.test(a));
+   if(anos.length){rk.chart.question.filters[time]=[anos[anos.length-1]];rk.title=rk.chart.title="Maiores contratos — "+anos[anos.length-1];renderCanvas()}
+ }).catch(()=>{});
+ status("Painel inicial criado com perguntas ao cubo "+(activeCube?.name||"")+". Abra um gráfico no ECharts para ver e mudar a pergunta.");
 }
 async function importPreviousLab(){
  if(OFFICIAL_PREVIEW)return;

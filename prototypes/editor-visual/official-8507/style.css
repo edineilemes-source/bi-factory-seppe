@@ -864,3 +864,21 @@ body.lab-chart-expanded #visual-page .main-area{
 /* Escopos por dimensão do cubo genérico */
 .scope-generic{display:grid;gap:6px}
 .scope-generic label{margin-top:6px}
+/* Pergunta do gráfico */
+.question-mode{display:grid;gap:4px;margin:8px 0;padding:8px 10px;border:1px solid #d9e3ea;border-radius:8px;background:#f7fafc}
+.question-mode label,.question-panel label.checkline{display:flex!important;gap:8px;align-items:center;justify-content:flex-start;text-align:left;margin:2px 0;font-weight:500}
+.question-mode input,.question-panel label.checkline input{width:auto;margin:0;flex:none}
+.question-panel .qlevels{display:grid;gap:4px}
+.question-panel{display:grid;gap:4px}
+.question-panel h3{margin:12px 0 2px}
+.question-panel .qrow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.question-panel .qrow.three{grid-template-columns:1fr 1fr 1fr}
+.question-panel select,.question-panel input[type=number],.question-panel input[type=search]{width:100%;min-width:0}
+.question-panel .qwords{background:#eef6f7;border:1px solid #cfe6e8;border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.45}
+.question-panel .qchips{display:flex;flex-wrap:wrap;gap:6px}
+.question-panel .qchip{display:inline-flex;gap:6px;align-items:center;background:#eef2f6;border-radius:999px;padding:3px 10px;font-size:12px}
+.question-panel .qchip button{border:none;background:none;cursor:pointer;padding:0;font-size:13px}
+.question-panel .qvalues{max-height:170px;overflow:auto;border:1px solid #d9e3ea;border-radius:6px;padding:4px 8px;background:#fff}
+.question-panel .qvalues label{display:flex;gap:6px;align-items:center;font-size:12px;margin:2px 0}
+.question-panel .qof{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px}
+.chart-note{font-size:11px;color:#7a5a12;margin:4px 8px}

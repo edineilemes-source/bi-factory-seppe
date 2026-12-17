@@ -10,6 +10,7 @@ POST /api/projects/<pid>/cubes/<cid>/build             {"mapping":[...]} (opcion
 POST /api/projects/<pid>/cubes/<cid>/approve           {"confirm":true,"by":"nome"} -> status aprovado
 POST /api/projects/<pid>/cubes/<cid>/query             {"dimensions":[],"measures":[],"filters":{},"limit":100}
 GET  /api/projects/<pid>/cubes/<cid>/editor-rows       base do Editor Visual (somente cubo aprovado)
+POST /api/projects/<pid>/cubes/<cid>/ask               pergunta do gráfico (medidas, eixo, séries, filtros, ordem, top N)
 """
 from __future__ import annotations
 
@@ -223,6 +224,8 @@ def dispatch(handler, method: str) -> bool:
                 if body.get("confirm") is not True:
                     raise ValueError("Aprovação exige confirmação explícita")
                 send(cube.aprovar(pid, cid, str(body.get("by") or "")))
+            elif acao == "ask":
+                send(cube.perguntar(pid, cid, _json_body(handler)))
             elif acao == "query":
                 b = _json_body(handler)
                 send(cube.consultar(pid, cid, b.get("dimensions"), b.get("measures"), b.get("filters"),

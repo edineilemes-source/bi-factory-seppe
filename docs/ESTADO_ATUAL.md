@@ -917,3 +917,6 @@ Menu com 4 passos (Ensinar o assunto → Modelagem → Produtos → Publicaçõe
 
 ### 2026-12-17 — Etapa 6: desenho do cubo e correção
 Etapa 6 do Ensinar mostra o esquema estrela (fato com chaves e medidas; dimensões com chave e descrição; Tempo) e permite corrigir e reconstruir o mesmo cubo repetidamente; o Ensinar reabre na etapa em que parou. Próxima ação: homologação do usuário na 8511 com a planilha real de empenho.
+
+### 2026-12-17 — Pergunta do gráfico
+Gráficos de produtos ligados a cubo definem a pergunta (medida, eixo, séries, filtros, ordem, top N no total/séries/dentro de cada) e o cubo responde no servidor; contrato e empenho passam a ser usáveis. Próxima ação: homologação do usuário na 8511 com o cubo real de empenho.

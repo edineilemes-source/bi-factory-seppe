@@ -1029,3 +1029,12 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Corrigido: a dimensão de data usava o nome técnico ("DT EMP") em vez do nome claro do catálogo.
 - Ao voltar ao Ensinar, reabre o último ensino na etapa em que parou; link "trocar de ensino ou começar outro".
 - Testes: `test_teach_flow` cobre correções repetidas no mesmo cubo; `scripts/test_cube_schema.mjs` (no CI) cobre a separação fato/dimensões/Tempo. Suíte 498 passed, 5 skipped; build OK; tela conferida em navegador local com planilha fictícia de mesmas colunas (sem dados reais).
+
+## 2026-12-17 — Pergunta do gráfico no Editor Visual 8507
+
+- Pedido do usuário: o ECharts estava preso (X, Y, Z); não dava para ver Ano × valor por UG, os maiores contratos do ano, as 10 UGs com mais empenhos nem o maior contrato por ano/UG.
+- Diagnóstico: Z era só o rótulo dos dados; cada gráfico aceitava uma dimensão; dimensões com mais de 400 valores (contrato, empenho) não chegavam ao editor; Top N só no total; não havia contagem distinta.
+- Entrega: `core/cube/query.py::perguntar` + rota `POST /cubes/<cid>/ask` (séries por dimensão, top N/bottom N no total, nas séries ou dentro de cada grupo via ROW_NUMBER, "Demais", contagem distinta de uma ou mais dimensões, média, % do total, ignorar em branco, descrição junto do código); `modelo_editor` expõe `allDimensions`; `engine.js` (questionPayload, buildQuestion, validateQuestion, describeQuestion); `app.js` (painel "Pergunta do gráfico", perguntas prontas, filtros com busca de valores no cubo, alternância com o modelo anterior, painel de exemplo com os 4 casos). Versão do editor: r3-pergunta. Doc: `docs/PERGUNTA_DO_GRAFICO.md`.
+- Corrigido durante o ensaio: o limite "maiores" pegava as menores séries quando o eixo estava em ordem natural (limite e ordem de exibição agora são independentes).
+- Testes: `tests/test_cube_question.py` (8), `scripts/test_editor_pergunta.js` (CI). Suíte 506 passed, 5 skipped; build OK; navegador local com cubo fictício (14 UGs, 3.000 linhas): os 4 exemplos conferidos. `test_editor_oficial_8507_integracao.js` continua falhando como antes desta entrega (porta no vite.config.js).
+- Limitações: até 2 medidas por gráfico; "Demais" dentro de cada grupo só para somas/contagens; resultado limitado a 5.000 linhas.

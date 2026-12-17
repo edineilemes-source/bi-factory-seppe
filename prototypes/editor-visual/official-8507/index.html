@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BI Factory SEPPE — Editor Visual Oficial</title>
-<meta name="bi-lab-build" content="bi-factory-editor-oficial-8507-r2-cubo">
-<link rel="stylesheet" href="/visual-editor/official-8507/style.css?v=bi-factory-editor-oficial-8507-r2-cubo">
+<meta name="bi-lab-build" content="bi-factory-editor-oficial-8507-r3-pergunta">
+<link rel="stylesheet" href="/visual-editor/official-8507/style.css?v=bi-factory-editor-oficial-8507-r3-pergunta">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js" defer></script>
-<script src="/visual-editor/official-8507/engine.js?v=bi-factory-editor-oficial-8507-r2-cubo" defer></script>
-<script src="/visual-editor/official-8507/legacy-migration.js?v=bi-factory-editor-oficial-8507-r2-cubo" defer></script>
-<script src="/visual-editor/official-8507/app.js?v=bi-factory-editor-oficial-8507-r2-cubo" defer></script>
+<script src="/visual-editor/official-8507/engine.js?v=bi-factory-editor-oficial-8507-r3-pergunta" defer></script>
+<script src="/visual-editor/official-8507/legacy-migration.js?v=bi-factory-editor-oficial-8507-r3-pergunta" defer></script>
+<script src="/visual-editor/official-8507/app.js?v=bi-factory-editor-oficial-8507-r3-pergunta" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -96,6 +96,12 @@
   <div class="small muted">Cada gráfico define seus próprios campos e seus limites. O Editor Visual respeita essas regras.</div>
   <label for="chart-type">Tipo de gráfico</label>
   <select id="chart-type"></select>
+  <div id="question-mode" class="question-mode" hidden>
+   <label class="checkline"><input type="radio" name="chart-mode" value="question"> Pergunta do gráfico</label>
+   <label class="checkline"><input type="radio" name="chart-mode" value="classic"> Eixos X / Y (modelo anterior)</label>
+  </div>
+  <div id="question-panel" class="question-panel" hidden></div>
+  <div id="classic-panel">
   <h3>Papéis visuais</h3>
   <div class="axis-grid">
    <label>Eixo X<select id="axis-x"></select></label>
@@ -120,6 +126,7 @@
   <input type="checkbox" id="show-values" hidden aria-hidden="true" tabindex="-1">
   <label for="top-n">Ranking</label>
   <select id="top-n"><option value="5">Top 5</option><option value="10">Top 10</option><option value="15">Top 15</option><option value="0">Todas as categorias</option></select>
+  </div>
  </aside>
  <section class="main-area chart-main">
   <div class="area-title"><div><span class="section-kicker">ECharts · MODELO EXPERIMENTAL</span><h2>Construtor de gráfico</h2></div><div class="inline-actions"><button id="back-to-visual" class="primary">Aplicar e voltar ao Editor Visual</button></div></div>
@@ -134,8 +141,11 @@
  <aside class="sidebar right">
   <div class="section-kicker">CONTRATO DO GRÁFICO</div><h2>O que poderá variar?</h2>
   <div id="chart-contract" class="contract"></div>
+  <div id="question-hints" class="small" hidden><h3>Como montar a pergunta</h3><p><b>Eixo:</b> a dimensão das categorias (Ano, Mês, UG, Contrato…). “Depois por” detalha (ex.: Ano › UG › Contrato).</p><p><b>Séries / cor:</b> quebra cada categoria por outra dimensão (ex.: Ano no eixo, uma cor para cada UG).</p><p><b>Limite:</b> os N maiores ou menores — no total, nas séries ou dentro de cada Ano.</p><p><b>Nº de… (distintos):</b> conta itens diferentes, como empenhos (Empenho + Ano).</p></div>
+  <div id="classic-hints">
   <h3>Organização sugerida</h3>
   <div class="small"><p><b>X:</b> tempo, categoria ou valor.</p><p><b>Y:</b> valor ou categoria.</p><p><b>Z:</b> rótulos numéricos ou identificação da medida.</p><p><b>Cabeçalho:</b> contexto do gráfico (como Ano 2025).</p></div>
+  </div>
   <div class="note" id="legacy-note">Não é possível selecionar Unidade Gestora, Fonte, Mês, Dia ou Elemento de Despesa usando somente o RREO agregado. Essas opções serão habilitadas quando houver base com tais campos.</div>
  </aside>
 </div>

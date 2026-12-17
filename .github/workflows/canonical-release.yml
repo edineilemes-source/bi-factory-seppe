@@ -82,6 +82,8 @@ jobs:
         run: node scripts/test_editor_oficial_8507_cubo.js
       - name: Ensinar o assunto — esquema do cubo (fato, dimensões e Tempo)
         run: node scripts/test_cube_schema.mjs
+      - name: Editor 8507 — pergunta do gráfico
+        run: node scripts/test_editor_pergunta.js
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefix web/bi_factory
       - run: npm run build --prefix web/bi_factory
 
