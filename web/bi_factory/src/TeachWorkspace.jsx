@@ -1,5 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {sendDocument} from "./KnowledgeSourceSearch.jsx";
+import CubeDiagram from "./CubeDiagram.jsx";
+import {esquema,destino} from "./cubeSchema.js";
 
 /* Ensinar o assunto: dados + conhecimento num só fluxo.
  * 1 Enviar · 2 Traduzir · 3 Limpar · 4 Contar o contexto · 5 Catálogo (Claude) · 6 Cubo
@@ -29,8 +31,15 @@ export default function TeachWorkspace({project,onGo}){
   setInfo(i);setReg(r);setDocs((l.documents||[]).filter(d=>d.type==="document"&&!d.deleted_at));
  },[pid,base]);
  useEffect(()=>{refresh().catch(e=>setErr(e.message))},[refresh]);
+ const chaveUltima="bi-teach-ultima:"+pid;
+ const [retomado,setRetomado]=useState(false);
  const run=async(label,fn)=>{setBusy(label);setErr("");setMsg("");try{await fn()}catch(e){setErr(e.message)}finally{setBusy("")}};
- const open=sid=>run("Abrindo…",async()=>{const x=await call(base+"/ensino/"+sid);setS(x);setView(x.etapa||"traducao")});
+ const open=sid=>run("Abrindo…",async()=>{const x=await call(base+"/ensino/"+sid);setS(x);setView(x.etapa||"traducao");try{localStorage.setItem(chaveUltima,sid)}catch{}});
+ // ao voltar para o Ensinar, reabre o último ensino na etapa em que parou (não volta para a etapa 1)
+ useEffect(()=>{if(retomado||!info)return;setRetomado(true);const ses=info.sessoes||[];if(s||!ses.length)return;
+  let ult=null;try{ult=localStorage.getItem(chaveUltima)}catch{}
+  const alvo=ses.find(x=>x.id===ult)||[...ses].sort((a,b)=>String(b.atualizado_em||"").localeCompare(String(a.atualizado_em||"")))[0];
+  if(alvo)open(alvo.id)},[info]);// eslint-disable-line
  const save=(etapa,body,next)=>run("Salvando…",async()=>{const x=await call(base+"/ensino/"+s.id+"/"+etapa,{method:"POST",body});setS(x);if(next)setView(next)});
  if(!pid)return <div className="card">Selecione um projeto.</div>;
  const idx=ETAPAS.findIndex(([k])=>k===view);
@@ -39,7 +48,7 @@ export default function TeachWorkspace({project,onGo}){
   <div className="card teachIntro">
    <p>Envie as planilhas e os documentos do assunto. O sistema traduz os nomes, aponta o que precisa de limpeza, ouve o contexto contado por você e prepara tudo para o Claude montar o catálogo. Do catálogo aprovado sai o cubo para os painéis. O que você ensinar fica guardado para as próximas planilhas.</p>
    <ol className="teachSteps">{ETAPAS.map(([k,l],i)=><li key={k} className={(view===k?"on ":"")+(alcancada(k)?"ok":"")}><button disabled={!alcancada(k)} onClick={()=>setView(k)}><span>{i+1}</span>{l}</button></li>)}</ol>
-   {s&&<p className="hint">Sessão: <b>{s.nome}</b> · {fmt(s.linhas)} linhas · {s.origem.map(o=>o.file).join(", ")}</p>}
+   {s&&<p className="hint">Ensino aberto: <b>{s.nome}</b> · {fmt(s.linhas)} linhas · {s.origem.map(o=>o.file).join(", ")} · <button className="linkish" onClick={()=>{setS(null);setView("fontes");try{localStorage.removeItem(chaveUltima)}catch{}}}>trocar de ensino ou começar outro</button></p>}
   </div>
   {err&&<p role="alert" className="error">{err}</p>}{msg&&<p role="status">{msg}</p>}{busy&&<p role="status">{busy}</p>}
   {view==="fontes"&&<Fontes {...{base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project}} onStart={(ids,nome)=>run("Lendo as planilhas e preparando a tradução…",async()=>{const x=await call(base+"/ensino",{method:"POST",body:{analysis_ids:ids,nome}});setS(x);setView("traducao");await refresh()})}/>}
@@ -47,7 +56,7 @@ export default function TeachWorkspace({project,onGo}){
   {s&&view==="limpeza"&&<Limpeza s={s} busy={busy} onSave={b=>save("limpeza",b,"contexto")}/>}
   {s&&view==="contexto"&&<Contexto s={s} docs={docs} perguntas={info?.perguntas||[]} busy={busy} onSave={b=>save("contexto",b,"catalogo")}/>}
   {s&&view==="catalogo"&&<Catalogo {...{s,base,busy,run,setS,setMsg}} onApproved={x=>{setS(x);setView("cubo");refresh()}}/>}
-  {s&&view==="cubo"&&<Cubo {...{s,base,busy,run,setMsg,onGo}}/>}
+  {s&&view==="cubo"&&<Cubo {...{s,base,busy,run,setMsg,setS,onGo}}/>}
   {s&&idx>0&&<p className="hint">Tudo o que você preenche fica salvo na sessão; pode sair e voltar depois.</p>}
  </div>;
 }
@@ -194,23 +203,69 @@ function Catalogo({s,base,busy,run,setS,setMsg,onApproved}){
  </div>;
 }
 
-function Cubo({s,base,busy,run,setMsg,onGo}){
- const [man,setMan]=useState(null),[tot,setTot]=useState(null);
- const cbase=base+"/cubes";
- useEffect(()=>{if(s.cubo?.id)call(cbase+"/"+s.cubo.id).then(setMan).catch(()=>{})},[s.cubo?.id,cbase]);
- useEffect(()=>{if(man?.measures?.length)call(cbase+"/"+man.id+"/query",{method:"POST",body:{dimensions:[],measures:man.measures.map(m=>m.key).slice(0,4)}}).then(r=>setTot(r.rows?.[0]||null)).catch(()=>{})},[man,cbase]);
- const criar=()=>run("Construindo o cubo a partir do catálogo…",async()=>{setMan(await call(base+"/ensino/"+s.id+"/cubo",{method:"POST",body:{}}));setMsg("Cubo construído. Confira e aprove para usar nos produtos.")});
+function Cubo({s,base,busy,run,setMsg,setS,onGo}){
+ const [man,setMan]=useState(null),[tot,setTot]=useState(null),[aj,setAj]=useState({});
+ const cbase=base+"/cubes",cat=s.catalogo||{campos:[]};
+ useEffect(()=>{if(s.cubo?.id)call(cbase+"/"+s.cubo.id).then(setMan).catch(()=>{})},[s.cubo?.id,s.cubo?.atualizado_em,cbase]);
+ useEffect(()=>{setTot(null);if(man?.measures?.length)call(cbase+"/"+man.id+"/query",{method:"POST",body:{dimensions:[],measures:man.measures.map(m=>m.key).slice(0,4)}}).then(r=>setTot(r.rows?.[0]||null)).catch(()=>{})},[man,cbase]);
+ const campos=useMemo(()=>cat.campos.map(c=>({...c,...(aj[c.coluna]||{})})),[cat.campos,aj]);
+ const esq=useMemo(()=>esquema(campos,man),[campos,man]);
+ const nomesDim=[...new Set(campos.map(c=>c.dimensao).filter(Boolean))];
+ const pend=Object.keys(aj).length;
+ const muda=(col,p)=>setAj(a=>{const c0=cat.campos.find(c=>c.coluna===col);const n={...(a[col]||{}),...p};
+  if(p.tipo&&!["codigo","descricao","documento"].includes(p.tipo))n.dimensao="";
+  const igual=Object.entries(n).every(([k,v])=>(c0[k]||"")===(v||""));const r={...a};if(igual)delete r[col];else r[col]={...n,coluna:col};return r});
+ const faltaDim=campos.find(c=>["codigo","descricao","documento"].includes(c.tipo)&&!(c.dimensao||"").trim());
+ const reconstruir=()=>{
+  if(faltaDim)return setMsg(`Informe a dimensão de ${faltaDim.coluna}.`);
+  if(!esq.ok)return setMsg("O cubo precisa de ao menos um campo como valor a somar.");
+  run(man?"Salvando as correções e reconstruindo o cubo…":"Construindo o cubo a partir do catálogo…",async()=>{
+   if(pend){const r=await call(base+"/ensino/"+s.id+"/corrigir",{method:"POST",body:{campos:Object.values(aj)}});setS(r.sessao);setMan(r.cubo)}
+   else{setMan(await call(base+"/ensino/"+s.id+"/cubo",{method:"POST",body:{}}));setS(await call(base+"/ensino/"+s.id))}
+   setAj({});setMsg(pend?"Correções salvas e cubo reconstruído. Confira o desenho e aprove quando estiver certo.":"Cubo construído. Confira o desenho; se algo estiver errado, corrija abaixo.")})};
  const aprovar=()=>{if(!window.confirm("Aprovar este cubo para os produtos?"))return;run("Aprovando…",async()=>{setMan(await call(cbase+"/"+man.id+"/approve",{method:"POST",body:{confirm:true,by:""}}));setMsg("Cubo aprovado. Em Produtos ele já aparece como fonte de dados.")})};
+ const desc=x=>x?<>{x.nome}<br/><small>coluna {x.coluna}</small></>:"—";
  return <div className="card"><h3>6. Cubo</h3>
-  {!man&&<><p className="hint">O cubo é montado com o catálogo aprovado e as decisões de limpeza.</p><button className="primary" disabled={!!busy} onClick={criar}>Construir o cubo</button></>}
-  {man&&<>
-   <p><b>{man.name}</b> · {fmt(man.source?.rows)} linhas · situação: {man.status}</p>
-   {man.source?.cleaning?.length>0&&<p className="hint">Limpeza aplicada: {man.source.cleaning.join("; ")}.</p>}
-   {tot&&<div className="kpiRow">{man.measures.slice(0,4).map(m=><div key={m.key} className="kpi"><small>{m.label}</small><b>{brl(tot[m.key])}</b></div>)}</div>}
-   <h4>Dimensões</h4><ul>{man.dimensions.map(d=><li key={d.key}><b>{d.label}</b> — {fmt(d.cardinality)} valores{d.editor?"":" (fica para tabelas de detalhe)"}</li>)}</ul>
-   <div className="row">{man.status!=="aprovado"&&<button className="primary" disabled={!!busy} onClick={aprovar}>Aprovar para produtos</button>}
-    <button disabled={!!busy} onClick={criar}>Reconstruir</button>
-    <button onClick={()=>onGo?.(man.status==="aprovado"?"Produtos":"Modelagem")}>{man.status==="aprovado"?"Ir para Produtos":"Ver na Modelagem"}</button></div>
-  </>}
+  <p className="hint">{man?<>Cubo <b>{man.name}</b> · {fmt(man.source?.rows)} linhas · situação: <b>{man.status}</b>{s.cubo?.reconstrucoes?` · corrigido ${s.cubo.reconstrucoes} vez(es)`:""}</>
+   :"O cubo ainda não foi construído. Este é o desenho que sai do catálogo aprovado; corrija abaixo o que estiver errado e construa."}</p>
+  {man?.source?.cleaning?.length>0&&<p className="hint">Limpeza aplicada: {man.source.cleaning.join("; ")}.</p>}
+  {tot&&!pend&&<div className="kpiRow">{man.measures.slice(0,4).map(m=><div key={m.key} className="kpi"><small>{m.label}</small><b>{brl(tot[m.key])}</b></div>)}</div>}
+
+  <h4>Desenho do cubo{pend?<span className="chip warn"> prévia com {pend} correção(ões) ainda não salva(s)</span>:""}</h4>
+  <div className="cubeLegend"><span className="lg fato">Tabela fato</span> chaves que ligam às dimensões + medidas (valores somados) · <span className="lg dim">Dimensão</span> chave + descrição · <span className="lg tempo">Tempo</span> data → Ano › Mês › Data{esq.dimensoes.some(d=>d.tipo==="documento")&&<> · <span className="lg doc">CPF/CNPJ</span> mascarado</>}</div>
+  <div className="cubeDiagram"><CubeDiagram esq={esq} titulo={cat.assunto||s.nome}/></div>
+  {cat.grao&&<p className="hint"><b>Grão da tabela fato (cada linha é):</b> {cat.grao}</p>}
+  {esq.avisos.length>0&&<div className="teachFinding"><b>Pontos de atenção</b><ul>{esq.avisos.map((a,i)=><li key={i}>{a}</li>)}</ul></div>}
+
+  <div className="cubeTables">
+   <div><h4>Tabela fato</h4><table><thead><tr><th>Chave da fato</th><th>Liga à dimensão</th></tr></thead><tbody>
+    {esq.fato.chaves.map(k=><tr key={k.dimensao}><td>{desc(k)}</td><td>{k.dimensao}</td></tr>)}</tbody></table>
+    <table><thead><tr><th>Medida</th><th>Cálculo</th></tr></thead><tbody>
+    {esq.fato.medidas.map(m=><tr key={m.nome}><td>{m.coluna?desc(m):m.nome}</td><td>{m.agg==="soma"?"Soma":"Contagem de linhas"}</td></tr>)}</tbody></table></div>
+   <div><h4>Dimensões</h4><table><thead><tr><th>Dimensão</th><th>Chave</th><th>Descrição</th><th>Valores</th></tr></thead><tbody>
+    {esq.dimensoes.map(d=><tr key={d.nome}><td><b>{d.nome}</b>{d.niveis&&<><br/><small>{d.niveis.join(" › ")}</small></>}</td><td>{desc(d.chave)}</td>
+     <td>{d.descricoes.length?d.descricoes.map(x=><div key={x.coluna}>{desc(x)}</div>):d.atributos?.length?<small>{d.atributos.join(", ")}</small>:"—"}</td><td>{d.valores!=null?fmt(d.valores):"—"}</td></tr>)}</tbody></table>
+    {esq.fora.length>0&&<p className="hint">Fora do cubo: {esq.fora.map(f=>f.coluna).join(", ")}.</p>}</div>
+  </div>
+
+  <h4>Corrigir o cubo</h4>
+  <p className="hint">Mude o que cada campo é e a que dimensão pertence. O desenho acima muda na hora; nada é gravado até você clicar em “Salvar correções e reconstruir”. Pode corrigir quantas vezes quiser: o mesmo cubo é reconstruído e o que você corrigir fica ensinado para as próximas planilhas.{man?.status==="aprovado"?" Se o cubo já estava aprovado, depois da correção ele volta para revisão e precisa ser aprovado de novo.":""}</p>
+  <datalist id="teachDims">{nomesDim.map(n=><option key={n} value={n}/>)}</datalist>
+  <div style={{overflowX:"auto"}}><table className="cubeMap"><thead><tr><th>Campo</th><th>O que é</th><th>Dimensão / nome</th><th>Fica no cubo como</th></tr></thead><tbody>
+   {campos.map(c=>{const dim=["codigo","descricao","documento"].includes(c.tipo);return <tr key={c.coluna} className={aj[c.coluna]?"changed":""}>
+    <td><b>{c.coluna}</b><br/><small>{c.nome_claro}</small></td>
+    <td><select aria-label={"O que é "+c.coluna} value={c.tipo} onChange={e=>muda(c.coluna,{tipo:e.target.value})}>{TIPOS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></td>
+    <td>{dim?<input list="teachDims" aria-label={"Dimensão de "+c.coluna} value={c.dimensao||""} placeholder="Nome da dimensão" onChange={e=>muda(c.coluna,{dimensao:e.target.value})}/>
+     :["valor","data"].includes(c.tipo)?<input aria-label={"Nome de "+c.coluna} value={c.nome_claro||""} onChange={e=>muda(c.coluna,{nome_claro:e.target.value})}/>:"—"}</td>
+    <td><small>{destino(c)}</small></td></tr>})}
+  </tbody></table></div>
+
+  <div className="row">
+   <button className="primary" disabled={!!busy||(man&&!pend)} onClick={reconstruir}>{man?"Salvar correções e reconstruir":"Construir o cubo"}</button>
+   {pend>0&&<button disabled={!!busy} onClick={()=>setAj({})}>Descartar correções</button>}
+   {man&&man.status!=="aprovado"&&<button className="primary" disabled={!!busy||pend>0} title={pend?"Salve as correções antes de aprovar":""} onClick={aprovar}>Aprovar para produtos</button>}
+   {man&&<button onClick={()=>onGo?.(man.status==="aprovado"?"Produtos":"Modelagem")}>{man.status==="aprovado"?"Ir para Produtos":"Ver na Modelagem"}</button>}
+  </div>
+  {pend>0&&man&&<p className="hint">Há correções não salvas: salve e reconstrua antes de aprovar.</p>}
  </div>;
 }

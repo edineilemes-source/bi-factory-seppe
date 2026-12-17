@@ -666,50 +666,90 @@ def aprovar_catalogo(pid: str, sid: str, body: dict) -> dict:
 
 
 # ---------------------------------------------------------------- 6. cubo a partir do catálogo
-def criar_cubo(pid: str, sid: str, body: dict) -> dict:
-    import bi_cube_api as api
-    from core import cube
-    from core.cube import builder
+def _aplicar_catalogo(man: dict, cat: dict) -> None:
+    """Traduz o catálogo aprovado em mapeamento do cubo (papel, chave, grupo e parte de cada coluna)."""
     from core.cube.profile import agrupar, chave
-    s = carregar(pid, sid)
-    cat = s.get("catalogo") or {}
-    if cat.get("status") != "aprovado":
-        raise ValueError("Aprove o catálogo antes de criar o cubo")
-    man = api.de_fonte(pid, {"analysis_ids": [o["analysis_id"] for o in s["origem"]], "name": body.get("name") or s["nome"],
-                             "pack": body.get("pack") or None, "regras": s.get("regras") or {}})
     por_col = {c["coluna"]: c for c in cat["campos"]}
+    # colunas ignoradas numa construção anterior saem do mapeamento; voltam para poder ser corrigidas
+    presentes = {m["coluna"] for m in man["mapping"]}
+    da_fonte = [p.get("coluna") for p in (man.get("profile") or [])]
+    for col in da_fonte:
+        if col in por_col and col not in presentes:
+            man["mapping"].append({"coluna": col, "key": "", "label": por_col[col].get("nome_claro") or col, "papel": "ignorar"})
+    ordem = {c: i for i, c in enumerate(da_fonte)}
+    man["mapping"].sort(key=lambda m: ordem.get(m["coluna"], len(ordem)))
     usados = set()
     for m in man["mapping"]:
         c = por_col.get(m["coluna"])
         if not c:
+            usados.add(m["key"])
             continue
         t = c["tipo"]
         papel = {"valor": "medida", "data": "tempo", "codigo": "dimensao", "descricao": "dimensao",
                  "documento": "chave", "nao_usar": "ignorar"}[t]
-        if papel != m["papel"] or not m.get("conceito"):
-            m["conceito"] = m.get("conceito") if papel == m["papel"] else None
-            if not m["conceito"]:
-                base = chave(c["nome_claro"] if t in ("valor", "data") else (c["dimensao"] + ("_codigo" if t == "codigo" else "")))
-                k, n = base, 2
-                while k in usados:
-                    k, n = f"{base}_{n}", n + 1
-                m["key"] = k
+        # conceito do pacote de domínio só vale se o papel não mudou; senão, chave nova pelo catálogo
+        m["conceito"] = m.get("conceito") if papel == m.get("papel") else None
+        if not m["conceito"]:
+            base = chave(c["nome_claro"] if t in ("valor", "data", "nao_usar") else (c["dimensao"] + ("_codigo" if t == "codigo" else "")))
+            k, n = base, 2
+            while k in usados:
+                k, n = f"{base}_{n}", n + 1
+            m["key"] = k
         usados.add(m["key"])
         m["papel"] = papel
         m["grupo"] = c["dimensao"] or None
         m["parte"] = "codigo" if t in ("codigo", "documento") else "descricao" if t == "descricao" else None
         m["editor"] = papel in ("dimensao", "tempo")
-        if t == "valor":
+        if t in ("valor", "data"):
             m["label"] = c["nome_claro"]
         m["confianca"] = None
-        m["motivo"] = ("catálogo: " + (c["definicao"] or c["conceito"]) + (f" [{c['evidencia']}]" if c.get("evidencia") else ""))[:200]
+        m["motivo"] = ("catálogo: " + (c.get("definicao") or c.get("conceito") or "") + (f" [{c['evidencia']}]" if c.get("evidencia") else ""))[:200]
     agrupar(man["mapping"], man.get("profile"))
+    for m in man["mapping"]:  # agrupar refaz o rótulo da data pelo nome técnico; vale o nome claro do catálogo
+        c = por_col.get(m["coluna"])
+        if c and c["tipo"] == "data" and c.get("nome_claro"):
+            m["label"] = c["nome_claro"]
+
+
+def criar_cubo(pid: str, sid: str, body: dict) -> dict:
+    """Monta o cubo do catálogo aprovado. Se a sessão já tem cubo e a limpeza não mudou,
+    reconstrói o MESMO cubo (mesmo id) com o catálogo corrigido, sem criar cópias."""
+    import bi_cube_api as api
+    from core import cube
+    from core.cube import builder
+    s = carregar(pid, sid)
+    cat = s.get("catalogo") or {}
+    if cat.get("status") != "aprovado":
+        raise ValueError("Aprove o catálogo antes de criar o cubo")
+    anterior = (s.get("cubo") or {}).get("id")
+    man = None
+    if anterior and not body.get("novo") and (s.get("cubo") or {}).get("regras", s.get("regras") or {}) == (s.get("regras") or {}):
+        try:
+            man = builder.carregar(pid, anterior)
+        except (KeyError, FileNotFoundError, ValueError):
+            man = None
+    if man is None:
+        man = api.de_fonte(pid, {"analysis_ids": [o["analysis_id"] for o in s["origem"]], "name": body.get("name") or s["nome"],
+                                 "pack": body.get("pack") or None, "regras": s.get("regras") or {}})
+    _aplicar_catalogo(man, cat)
     man["teach_session"] = sid
     builder._gravar_json(builder.pasta(pid, man["id"]) / "manifest.json", man)
     if body.get("build", True):
-        man = cube.construir(pid, man["id"])
+        man = cube.construir(pid, man["id"], man["mapping"])
     with LOCK:
         s = carregar(pid, sid)
-        s["cubo"] = {"id": man["id"], "criado_em": _agora()}
+        s["cubo"] = {"id": man["id"], "criado_em": (s.get("cubo") or {}).get("criado_em") if (s.get("cubo") or {}).get("id") == man["id"] else _agora(),
+                     "atualizado_em": _agora(), "regras": s.get("regras") or {},
+                     "reconstrucoes": ((s.get("cubo") or {}).get("reconstrucoes", 0) + 1) if (s.get("cubo") or {}).get("id") == man["id"] else 0}
         _salvar(pid, s)
     return man
+
+
+def corrigir_cubo(pid: str, sid: str, body: dict) -> dict:
+    """Correção feita na etapa 6: grava os ajustes no catálogo (e na memória do projeto)
+    e reconstrói o mesmo cubo. Pode ser repetida quantas vezes for preciso."""
+    if not (body.get("campos") or []):
+        raise ValueError("Nenhuma correção informada")
+    s = aprovar_catalogo(pid, sid, {"campos": body.get("campos"), "confirm": True, "by": body.get("by")})
+    man = criar_cubo(pid, sid, {})
+    return {"sessao": carregar(pid, sid), "cubo": man}

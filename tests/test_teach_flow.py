@@ -80,3 +80,21 @@ class TeachFlowTests(unittest.TestCase):
             c2 = {c["coluna"]: c for c in s2["colunas"]}
             self.assertTrue(c2["VL_TOT"]["aprendido"]); self.assertEqual(c2["VL_TOT"]["nome_claro"], "Valor empenhado")
             self.assertIn("Valor empenhado", t.montar_prompt(self.pid, s2["id"])["prompt"])
+            # etapa 6: data com o nome claro; correção reconstrói o MESMO cubo, quantas vezes for preciso
+            self.assertIn("Data do empenho", {d["label"] for d in man["dimensions"]})
+            cube.aprovar(self.pid, man["id"], "teste")
+            r1 = t.corrigir_cubo(self.pid, s["id"], {"campos": [{"coluna": "NR_EMP", "tipo": "nao_usar"},
+                                                                {"coluna": "NM_UG", "tipo": "descricao", "dimensao": "Órgão"},
+                                                                {"coluna": "CD_UG", "tipo": "codigo", "dimensao": "Órgão"}]})
+            m1 = r1["cubo"]
+            self.assertEqual(m1["id"], man["id"])
+            self.assertEqual(m1["status"], "proposta")  # voltou para revisão
+            labels = {d["label"] for d in m1["dimensions"]}
+            self.assertNotIn("Empenho", labels); self.assertTrue({"Órgão", "Órgão (código)"} <= labels, labels)
+            self.assertEqual(r1["sessao"]["cubo"]["reconstrucoes"], 1)
+            r2 = t.corrigir_cubo(self.pid, s["id"], {"campos": [{"coluna": "NR_EMP", "tipo": "codigo", "dimensao": "Empenho"}]})
+            self.assertEqual(r2["cubo"]["id"], man["id"])
+            self.assertIn("Empenho", {d["label"] for d in r2["cubo"]["dimensions"]})
+            self.assertEqual(len([c for c in cube.listar(self.pid) if c.get("teach_session") == s["id"]]), 1)
+            with self.assertRaises(ValueError):
+                t.corrigir_cubo(self.pid, s["id"], {"campos": []})

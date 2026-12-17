@@ -914,3 +914,6 @@ Fluxo enviar → traduzir → limpar → contar o contexto → catálogo (Claude
 
 ### 2026-12-16 — Jornada única
 Menu com 4 passos (Ensinar o assunto → Modelagem → Produtos → Publicações); Conhecimento e Entrada de dados como "Fluxo anterior"; Modelagem lista os cubos com a origem e recolhe as ferramentas antigas. Próxima ação: homologação do usuário na 8511.
+
+### 2026-12-17 — Etapa 6: desenho do cubo e correção
+Etapa 6 do Ensinar mostra o esquema estrela (fato com chaves e medidas; dimensões com chave e descrição; Tempo) e permite corrigir e reconstruir o mesmo cubo repetidamente; o Ensinar reabre na etapa em que parou. Próxima ação: homologação do usuário na 8511 com a planilha real de empenho.

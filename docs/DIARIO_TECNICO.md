@@ -1019,3 +1019,13 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Painel do projeto e jornada calculados pelo nome do passo; "Enviar documentos" leva ao Ensinar o assunto.
 - e2e `test_unified_react_workspace.py` abre "Ferramentas do fluxo anterior" após clicar em Modelagem.
 - Suíte: 498 passed, 5 skipped; build OK; teste do editor com cubo OK; telas conferidas em navegador local (dados de exemplo, não os do usuário).
+
+## 2026-12-17 — Etapa 6 do Ensinar: desenho do cubo e correção repetível
+
+- Pedido do usuário: na etapa 6 não dava para saber o que era dimensão e o que era medida (Tempo e a medida apareciam como "dimensão"), e não havia como corrigir o cubo; ao voltar ao Ensinar, a tela abria na etapa 1.
+- Desenho do cubo em esquema estrela (`CubeDiagram.jsx`): TABELA FATO no centro com as chaves que ligam a cada dimensão e as medidas (Σ soma, # contagem); DIMENSÃO com chave (código) e descrição; DIMENSÃO TEMPO com chave (data) e níveis Ano › Mês › Data; CPF/CNPJ como dimensão mascarada. Abaixo, as mesmas informações em tabelas ("Tabela fato" e "Dimensões"), grão, campos fora do cubo e pontos de atenção (dimensão só com código, mais de 400 valores, sem medida).
+- O esquema sai do catálogo (`cubeSchema.js`, função pura) e aparece antes de construir, como prévia.
+- "Corrigir o cubo": a tabela de campos fica editável na etapa 6; o desenho muda na hora; "Salvar correções e reconstruir" grava no catálogo e na memória do projeto e reconstrói o MESMO cubo (mesmo id, sem cópias), quantas vezes for preciso. Cubo aprovado volta para "proposta" após correção. Nova rota `POST /ensino/<sid>/corrigir`; `criar_cubo` reaproveita o cubo da sessão quando a limpeza não mudou; colunas que estavam "Não usar" voltam a poder ser usadas.
+- Corrigido: a dimensão de data usava o nome técnico ("DT EMP") em vez do nome claro do catálogo.
+- Ao voltar ao Ensinar, reabre o último ensino na etapa em que parou; link "trocar de ensino ou começar outro".
+- Testes: `test_teach_flow` cobre correções repetidas no mesmo cubo; `scripts/test_cube_schema.mjs` (no CI) cobre a separação fato/dimensões/Tempo. Suíte 498 passed, 5 skipped; build OK; tela conferida em navegador local com planilha fictícia de mesmas colunas (sem dados reais).

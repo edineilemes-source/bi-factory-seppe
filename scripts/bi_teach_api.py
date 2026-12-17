@@ -9,7 +9,8 @@ POST /api/projects/<pid>/ensino/<sid>/contexto       {"origem","grao","valores",
 GET  /api/projects/<pid>/ensino/<sid>/prompt         prompt para executar no Claude (modo manual)
 POST /api/projects/<pid>/ensino/<sid>/resposta       {"texto": resposta do Claude}
 POST /api/projects/<pid>/ensino/<sid>/aprovar        {"confirm":true, "by", "campos":[ajustes]}
-POST /api/projects/<pid>/ensino/<sid>/cubo           {"pack","name"} cria e constrói o cubo
+POST /api/projects/<pid>/ensino/<sid>/cubo           {"pack","name"} cria e constrói o cubo (reconstrói o mesmo se já existir)
+POST /api/projects/<pid>/ensino/<sid>/corrigir       {"campos":[ajustes]} corrige o catálogo e reconstrói o mesmo cubo
 """
 from __future__ import annotations
 
@@ -49,7 +50,8 @@ def dispatch(handler, method: str) -> bool:
             send(teach.montar_prompt(pid, parts[4]))
         elif len(parts) == 6 and method == "POST":
             fn = {"traducao": teach.salvar_traducao, "limpeza": teach.salvar_limpeza, "contexto": teach.salvar_contexto,
-                  "resposta": teach.receber_resposta, "aprovar": teach.aprovar_catalogo, "cubo": teach.criar_cubo}.get(parts[5])
+                  "resposta": teach.receber_resposta, "aprovar": teach.aprovar_catalogo, "cubo": teach.criar_cubo,
+                  "corrigir": teach.corrigir_cubo}.get(parts[5])
             if not fn:
                 send({"error": "Rota de ensino inexistente"}, 404)
             else:
