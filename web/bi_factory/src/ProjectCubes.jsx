@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useState} from "react";
+import CubeMerge from "./CubeMerge.jsx";
 
 /* Modelagem centrada no cubo: lista os cubos do projeto, diz de onde cada um veio
  * (Ensinar o assunto ou fluxo anterior) e permite aprovar para os produtos. */
@@ -23,9 +24,9 @@ export default function ProjectCubes({projectId,onGo}){
    .catch(e=>setErr(e.message)).finally(()=>setBusy(""));
  };
  if(cubes===null)return <p>Carregando os cubos do projeto…</p>;
- const ensinados=cubes.filter(c=>c.teach_session),antigos=cubes.filter(c=>!c.teach_session);
+ const ensinados=cubes.filter(c=>c.teach_session),integrados=cubes.filter(c=>c.integrado),antigos=cubes.filter(c=>!c.teach_session&&!c.integrado);
  const linha=c=><tr key={c.id}>
-  <td><b>{c.name}</b><br/><small>{c.teach_session?"Ensinar o assunto":"Fluxo anterior (CSV direto)"}</small></td>
+  <td><b>{c.name}</b><br/><small>{c.integrado?`Integrado: ${c.integracao?.principal?.name} + ${c.integracao?.ligado?.name}`:c.teach_session?"Ensinar o assunto":"Fluxo anterior (CSV direto)"}</small></td>
   <td>{fmt(c.rows)}</td><td>{c.dimensions}</td><td>{c.measures}</td>
   <td><span className={"chip "+(c.status==="aprovado"?"ok":"")}>{c.status||"rascunho"}</span></td>
   <td>{c.status!=="aprovado"&&<button disabled={!!busy} onClick={()=>aprovar(c)}>{busy===c.id?"Aprovando…":"Aprovar para produtos"}</button>}
@@ -39,7 +40,8 @@ export default function ProjectCubes({projectId,onGo}){
    <button className="primary" onClick={()=>onGo?.("Ensinar o assunto")}>Ir para Ensinar o assunto</button>
   </div>}
   {cubes.length>0&&<table><thead><tr><th>Cubo</th><th>Linhas</th><th>Dimensões</th><th>Medidas</th><th>Situação</th><th></th></tr></thead>
-   <tbody>{ensinados.map(linha)}{antigos.map(linha)}</tbody></table>}
+   <tbody>{ensinados.map(linha)}{integrados.map(linha)}{antigos.map(linha)}</tbody></table>}
+  <CubeMerge projectId={projectId} onBuilt={()=>refresh().catch(()=>{})}/>
   {antigos.length>0&&<p className="hint">Cubos do fluxo anterior foram montados por CSV direto, sem tradução, limpeza, contexto nem catálogo. Para refazer um deles com o ensino, use “Ensinar o assunto” com a mesma planilha.</p>}
  </div>;
 }

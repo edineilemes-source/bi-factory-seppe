@@ -363,7 +363,8 @@ def listar(project_id: str | None = None, somente_aprovados: bool = False) -> li
             if somente_aprovados and m.get("status") != "aprovado":
                 continue
             out.append({k: m.get(k) for k in ("id", "project_id", "name", "status", "pack", "created_at", "approved_at", "teach_session")}
-                       | {"rows": (m.get("source") or {}).get("rows"),
+                       | {"rows": (m.get("source") or {}).get("rows"), "integrado": bool(m.get("integracao")),
+                          "integracao": {k: (m.get("integracao") or {}).get(k) for k in ("principal", "ligado")} if m.get("integracao") else None,
                           "dimensions": len(m.get("dimensions") or []), "measures": len(m.get("measures") or [])})
     return out
 

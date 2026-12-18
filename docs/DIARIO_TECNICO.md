@@ -1046,3 +1046,11 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Entrega: rota `POST /api/projects/<pid>/domains/intake-file` com o corpo binário da planilha (até 80 MB; o corpo é sempre lido e o erro diz o tamanho e o limite); Ensinar envia por ela, confere o tamanho antes de enviar e mostra o progresso por arquivo. Botão "＋ Novo assunto" sempre visível: fecha o assunto aberto e começa do zero (nome do assunto + tema + planilhas), sem marcar planilhas de outros assuntos; as planilhas recém-enviadas ficam destacadas e o nome do ensino vem do assunto; "Trocar de assunto" e a lista "Assuntos já ensinados neste projeto" (Abrir). O que já foi ensinado (glossário, regras, catálogos) continua valendo para o novo assunto.
 - Medido aqui (planilha fictícia de 200 mil linhas, 12,8 MB): envio 9–11 s, abertura do ensino 13 s, cubo 24 s, memória da API ~330 MB.
 - Testes: `tests/test_intake_file.py` (novo assunto, reaproveitamento do mesmo nome, limite com corpo consumido, vazio). Suíte completa e build OK; fluxo conferido no navegador local.
+
+## 2026-12-18 — Cubo integrado (Empenho + Liquidação)
+
+- Pedido do usuário: juntar os cubos de assuntos diferentes (datamarts) numa fato só, pela chave do empenho; liquidação nunca sem empenho; empenho pode não ter liquidação; cuidado com os totais.
+- Entrega: `core/cube/integrar.py` (sugerir chave, diagnosticar, construir), rotas `cubes/integrar/*`, tela "Juntar cubos" na Modelagem (`CubeMerge.jsx`), lista de cubos mostra os integrados. Doc: `docs/CUBO_INTEGRADO.md`.
+- Desenho: fato de eventos com "Tipo de lançamento" (cada linha de origem uma vez), dimensões do principal herdadas pela chave, ligado sem principal fora e conciliado, saldo como medida `sum_expr`, Ano/Mês do lançamento e do empenho separados. Chave normalizada (espaços, zeros à esquerda, caixa).
+- Testes: `tests/test_cube_integrar.py` (sugestão, diagnóstico, conciliação, ano do empenho com restos a pagar, herança de contrato/UG, "(não se aplica)", avisos, validações). Navegador local com cubos fictícios (3.000 empenhos × 200.000 liquidações): diagnóstico 2 s, construção 2 s, conciliação conferida.
+- Limitações: dois cubos por vez (para Pagamento, integrar o cubo integrado com o novo assunto exige nova entrega); medidas de soma; o cubo integrado é uma cópia (reconstruir quando os cubos de origem mudarem).

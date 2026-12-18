@@ -923,3 +923,6 @@ Gráficos de produtos ligados a cubo definem a pergunta (medida, eixo, séries, 
 
 ### 2026-12-18 — Novo assunto e planilhas grandes
 Ensinar tem "＋ Novo assunto" (outro assunto no mesmo projeto, do zero) e envia planilhas em binário até 80 MB. Próxima ação: usuário ensinar Liquidação na 8511.
+
+### 2026-12-18 — Cubo integrado
+Modelagem → "Juntar cubos": dois assuntos numa fato só pela chave, com conciliação de totais. Próxima ação: usuário integrar Empenho + Liquidação reais na 8511.

@@ -10,6 +10,7 @@ POST /api/projects/<pid>/cubes/<cid>/build             {"mapping":[...]} (opcion
 POST /api/projects/<pid>/cubes/<cid>/approve           {"confirm":true,"by":"nome"} -> status aprovado
 POST /api/projects/<pid>/cubes/<cid>/query             {"dimensions":[],"measures":[],"filters":{},"limit":100}
 GET  /api/projects/<pid>/cubes/<cid>/editor-rows       base do Editor Visual (somente cubo aprovado)
+POST /api/projects/<pid>/cubes/integrar/sugerir|diagnostico|construir  cubo integrado (dois assuntos pela chave)
 POST /api/projects/<pid>/cubes/<cid>/ask               pergunta do gráfico (medidas, eixo, séries, filtros, ordem, top N)
 """
 from __future__ import annotations
@@ -205,6 +206,19 @@ def dispatch(handler, method: str) -> bool:
                 send(man, 201)
             else:
                 send({"error": "Método não permitido"}, 405)
+        elif len(parts) == 6 and parts[4] == "integrar" and method == "POST":
+            # cubo integrado: junta dois cubos de assuntos diferentes pela chave (ex.: empenho + liquidação)
+            from core.cube import integrar
+            _projeto_existe(parts[2])
+            body = _json_body(handler)
+            if parts[5] == "sugerir":
+                send(integrar.sugerir(parts[2], body.get("principal"), body.get("ligado")))
+            elif parts[5] == "diagnostico":
+                send(integrar.diagnosticar(parts[2], body))
+            elif parts[5] == "construir":
+                send(integrar.construir_integrado(parts[2], body), 201)
+            else:
+                raise KeyError("Ação desconhecida")
         elif len(parts) == 5 and parts[4] == "from-source" and method == "POST":
             _projeto_existe(parts[2])
             send(de_fonte(parts[2], _json_body(handler)), 201)

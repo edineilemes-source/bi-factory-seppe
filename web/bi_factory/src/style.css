@@ -205,3 +205,10 @@ button.linkish{background:none;border:none;padding:0;color:var(--accent,#2347e8)
 .teachAssunto .row{display:flex;gap:8px;align-items:center}
 .teachNovo{border:2px solid var(--accent,#2347e8)}
 fieldset.teachRecem{border-color:var(--accent,#2347e8);background:#f4f7ff}
+/* Juntar cubos */
+.mergeBox{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.mergeKeys td{padding:4px 6px}
+.mergeDiag{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:12px;background:#fbfcfe}
+.mergeDiag.ok{border-color:#86c79b;background:#f3fbf5}
+.mergeDiag tr.warn td,.mergeDiag tr.warn th{background:#fff8e6}
+.mergeDiag table{width:100%}
