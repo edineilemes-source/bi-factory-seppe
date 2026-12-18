@@ -4,6 +4,7 @@ Existing registry, folders and dashboard files are preserved. Writes are atomic.
 import json
 import os
 import tempfile
+import re
 import uuid
 from pathlib import Path
 
@@ -67,6 +68,11 @@ def create_product(data):
             "code": "PRD-" + uuid.uuid4().hex[:10].upper(), "description": str(data.get("description") or "").strip(),
             "status": "Rascunho", "technical_owner": str(data.get("technical_owner") or "").strip(),
             "project": str(data.get("project") or "").strip()}
+    cube_ref = str(data.get("cube_ref") or "").strip()
+    if cube_ref:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,90}/cub-[a-f0-9]{12}", cube_ref):
+            raise ValueError("Fonte de dados (cubo) inválida")
+        item["cube_ref"] = cube_ref
     products.append(item)
     write(REGISTRY, products)
     return item

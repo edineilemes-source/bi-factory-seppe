@@ -67,9 +67,9 @@ export function SourceCatalog({registry,selected,onSelect}){
  }
  return <section className="catalogForm">
   <h3>Acervo de fontes do projeto</h3>
-  <p>{registry.sources.length} análise(s) cadastrada(s). Cada arquivo mantém seu original e sua análise.</p>
+  <p>{registry.sources.length} arquivo(s) já enviado(s) e analisado(s), agrupados por tema. Cada linha é um arquivo: use <b>Ver análise</b> para exibir abaixo os campos, o dicionário semântico e a modelagem daquele arquivo. O original nunca é alterado.</p>
   <label>Filtrar fontes<input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Tema, assunto, arquivo ou período"/></label>
-  {[...groups].map(([theme,rows])=><details key={theme} open><summary><b>{theme}</b> · {rows.length} fonte(s)</summary><div className="table-scroll"><table><thead><tr><th>Assunto</th><th>Fonte / arquivo</th><th>Período informado</th><th>Campos temporais</th><th>Selecionar</th></tr></thead><tbody>{rows.map(({s,d})=><tr key={s.analysis_id}><td>{d?.provisional?"A classificar":d?.subject||d?.name}</td><td>{s.source_label&&<b>{s.source_label}<br/></b>}{s.name}</td><td>{s.period_hint||"Não informado"}</td><td>{s.date_fields?.map(f=>f.field).join(", ")||"Não identificado / não analisado"}</td><td><button disabled={selected===s.analysis_id} onClick={()=>onSelect(s.analysis_id)}>{selected===s.analysis_id?"Selecionada":"Abrir"}</button></td></tr>)}</tbody></table></div></details>)}
+  {[...groups].map(([theme,rows])=><details key={theme} open><summary><b>{theme}</b> · {rows.length} fonte(s)</summary><div className="table-scroll"><table><thead><tr><th>Assunto</th><th>Fonte / arquivo</th><th>Período (informado no envio)</th><th>Campos de data no arquivo</th><th>Exibir</th></tr></thead><tbody>{rows.map(({s,d})=><tr key={s.analysis_id}><td>{d?.provisional?"A classificar":d?.subject||d?.name}</td><td>{s.source_label&&<b>{s.source_label}<br/></b>}{s.name}</td><td>{s.period_hint||"Não informado"}</td><td>{s.date_fields?.map(f=>f.field).join(", ")||"Não identificado / não analisado"}</td><td><button disabled={selected===s.analysis_id} onClick={()=>onSelect(s.analysis_id)}>{selected===s.analysis_id?"Em exibição":"Ver análise"}</button></td></tr>)}</tbody></table></div></details>)}
   {!groups.size&&<p>Nenhuma fonte encontrada.</p>}
  </section>
 }

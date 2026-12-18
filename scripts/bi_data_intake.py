@@ -83,7 +83,7 @@ def intake(pid,data):
         dom=None
     # The original engine validates/retains the file. No domain is created on
     # a failed upload. The registry is re-read under lock before publishing.
-    result=analytics.upload({"filename":data.get("filename"),"base64":data.get("base64"),
+    result=analytics.upload({"filename":data.get("filename"),"base64":data.get("base64"),"data":data.get("data"),
         "context":{"project_name":project["name"],"business_domain":name,"purpose":purpose}})
     meta=metadata(result["profile"],{"source_label":source_label,"period_hint":period_hint})
     with p.LOCK:

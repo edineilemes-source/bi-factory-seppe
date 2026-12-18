@@ -179,10 +179,43 @@ def model(pid,data):
         p._write(path.parent/"domain-model-drafts"/(result["id"]+".json"),result)
     return result
 
+def _intake_file(handler,pid):
+    """POST /api/projects/<pid>/domains/intake-file?filename=&mode=&theme=&subject=&domain_id=
+    Corpo = bytes da planilha (application/octet-stream). Sem base64: aceita planilhas grandes
+    (até 80 MB). O corpo é sempre lido por inteiro antes de responder, para o navegador e o
+    proxy receberem a mensagem de erro em vez de uma conexão cortada."""
+    from urllib.parse import parse_qs,urlsplit
+    import bi_factory_analytics_adapter as analytics
+    import bi_data_intake as intake
+    q={k:v[0] for k,v in parse_qs(urlsplit(handler.path).query).items()}
+    length=int(handler.headers.get("Content-Length","0") or 0)
+    limite=analytics.MAX_RAW_FILE_BYTES
+    if length>limite:
+        restante=length
+        while restante>0:
+            bloco=handler.rfile.read(min(restante,1<<20))
+            if not bloco:break
+            restante-=len(bloco)
+        raise ValueError(f"A planilha tem {length/1048576:.0f} MB; o limite é {limite//1048576} MB. Divida por período (ex.: um arquivo por ano) ou salve em CSV.")
+    if length<1:raise ValueError("Arquivo vazio.")
+    data=handler.rfile.read(length)
+    body={"project_id":pid,"filename":q.get("filename"),"mode":q.get("mode") or "new","theme":q.get("theme"),
+          "subject":q.get("subject"),"domain_id":q.get("domain_id"),"data":data}
+    return intake.intake(pid,body)
+
 def dispatch(handler,method):
     parts=handler.path.split("?")[0].strip("/").split("/")
     if len(parts)!=5 or parts[:2]!=["api","projects"] or parts[3]!="domains":return False
     pid,action=parts[2],parts[4]
+    if method=="POST" and action=="intake-file":
+        try:
+            result=_intake_file(handler,pid)
+            payload=json.dumps(result,ensure_ascii=False).encode("utf-8");status=200
+        except (ValueError,KeyError,OSError) as e:
+            payload=json.dumps({"error":str(e)},ensure_ascii=False).encode("utf-8");status=400
+        handler.send_response(status);handler.send_header("Content-Type","application/json; charset=utf-8")
+        handler.send_header("Cache-Control","no-store");handler.send_header("Content-Length",str(len(payload)));handler.end_headers()
+        handler.wfile.write(payload);return True
     try:
         if method=="GET" and action=="list":result=listing(pid)
         elif method=="POST" and action in ("create","documents","bind","adopt","upload","snapshot","answer","model","fields","interpret-field","decide-field","pipeline-status","prepare","grain","confirm-grain","dimensional","star","intake","classify-source","intake-review","structure-preview","structure-normalize"):

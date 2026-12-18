@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -22,7 +23,8 @@ LAYOUTS = ROOT / "storage" / "information_products" / "layouts"
 VISUAL_8507 = ROOT / "storage" / "information_products" / "visual_8507"
 LEGACY_LAB_8507 = ROOT / "storage" / "labs" / "echarts-axes-8507" / "state.json"
 EXTRA = ROOT / "storage" / "information_products" / "metadata"
-FIELDS = ("owner", "technical_owner", "audience", "project", "notes")
+FIELDS = ("owner", "technical_owner", "audience", "project", "notes", "cube_ref")
+CUBE_REF = re.compile(r"^$|^[a-z0-9][a-z0-9-]{2,90}/cub-[a-f0-9]{12}$")
 MAX_BODY = 12_000_000
 
 
@@ -175,6 +177,12 @@ class Handler(SimpleHTTPRequestHandler):
                             or not isinstance(data.get("filters"), dict)
                             or len(data["objects"]) > 100):
                             raise ValueError("Formato do Editor Visual oficial 8507 inválido")
+                        cube = data.get("cube")
+                        if cube is not None and not (
+                                isinstance(cube, dict) and set(cube) == {"project_id", "id"}
+                                and re.fullmatch(r"[a-z0-9][a-z0-9-]{2,90}", str(cube["project_id"]))
+                                and re.fullmatch(r"cub-[a-f0-9]{12}", str(cube["id"]))):
+                            raise ValueError("Vínculo de cubo inválido")
                         seen = set()
                         allowed = {"chart","text","title","image","filter","filter_panel",
                                    "measure_filter","rectangle","square","diamond",
@@ -227,6 +235,8 @@ class Handler(SimpleHTTPRequestHandler):
     def _save_extra(self, identifier, data):
         path = EXTRA / (identifier + ".json")
         current = _read_json(path, {})
+        if "cube_ref" in data and not CUBE_REF.fullmatch(str(data["cube_ref"] or "")):
+            raise ValueError("Fonte de dados (cubo) inválida")
         current.update({k: str(data[k])[:500] for k in FIELDS if k in data})
         _write_json(path, current)
 
