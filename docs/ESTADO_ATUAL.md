@@ -920,3 +920,6 @@ Etapa 6 do Ensinar mostra o esquema estrela (fato com chaves e medidas; dimensõ
 
 ### 2026-12-17 — Pergunta do gráfico
 Gráficos de produtos ligados a cubo definem a pergunta (medida, eixo, séries, filtros, ordem, top N no total/séries/dentro de cada) e o cubo responde no servidor; contrato e empenho passam a ser usáveis. Próxima ação: homologação do usuário na 8511 com o cubo real de empenho.
+
+### 2026-12-18 — Novo assunto e planilhas grandes
+Ensinar tem "＋ Novo assunto" (outro assunto no mesmo projeto, do zero) e envia planilhas em binário até 80 MB. Próxima ação: usuário ensinar Liquidação na 8511.

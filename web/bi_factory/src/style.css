@@ -200,3 +200,8 @@ aside.side{background:none;color:inherit;padding:0}
 .cubeMap tr.changed td{background:#fff8e6}
 .chip.warn{background:#fde68a;color:#7c2d12}
 button.linkish{background:none;border:none;padding:0;color:var(--accent,#2347e8);text-decoration:underline;cursor:pointer;font:inherit}
+/* Ensinar: assunto aberto / novo assunto */
+.teachAssunto{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px;margin-top:6px}
+.teachAssunto .row{display:flex;gap:8px;align-items:center}
+.teachNovo{border:2px solid var(--accent,#2347e8)}
+fieldset.teachRecem{border-color:var(--accent,#2347e8);background:#f4f7ff}

@@ -1038,3 +1038,11 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Corrigido durante o ensaio: o limite "maiores" pegava as menores séries quando o eixo estava em ordem natural (limite e ordem de exibição agora são independentes).
 - Testes: `tests/test_cube_question.py` (8), `scripts/test_editor_pergunta.js` (CI). Suíte 506 passed, 5 skipped; build OK; navegador local com cubo fictício (14 UGs, 3.000 linhas): os 4 exemplos conferidos. `test_editor_oficial_8507_integracao.js` continua falhando como antes desta entrega (porta no vite.config.js).
 - Limitações: até 2 medidas por gráfico; "Demais" dentro de cada grupo só para somas/contagens; resultado limitado a 5.000 linhas.
+
+## 2026-12-18 — Novo assunto no mesmo projeto e planilhas grandes
+
+- Pedido do usuário: depois do Empenho, começar outro assunto (Liquidação) no mesmo projeto; ao enviar a nova planilha, a tela "travou".
+- Causa do travamento: o envio era JSON com base64, limitado a 8 MB por arquivo (12 MB por requisição). Uma planilha de liquidação fictícia de 200 mil linhas e 11 colunas tem 13 MB; o servidor recusava sem ler o corpo, o proxy do Vite cortava a conexão (EPIPE) e a tela mostrava só "Erro HTTP 500" ou ficava parada. Além disso, o Ensinar reabria o último assunto e o caminho para outro era um link pequeno.
+- Entrega: rota `POST /api/projects/<pid>/domains/intake-file` com o corpo binário da planilha (até 80 MB; o corpo é sempre lido e o erro diz o tamanho e o limite); Ensinar envia por ela, confere o tamanho antes de enviar e mostra o progresso por arquivo. Botão "＋ Novo assunto" sempre visível: fecha o assunto aberto e começa do zero (nome do assunto + tema + planilhas), sem marcar planilhas de outros assuntos; as planilhas recém-enviadas ficam destacadas e o nome do ensino vem do assunto; "Trocar de assunto" e a lista "Assuntos já ensinados neste projeto" (Abrir). O que já foi ensinado (glossário, regras, catálogos) continua valendo para o novo assunto.
+- Medido aqui (planilha fictícia de 200 mil linhas, 12,8 MB): envio 9–11 s, abertura do ensino 13 s, cubo 24 s, memória da API ~330 MB.
+- Testes: `tests/test_intake_file.py` (novo assunto, reaproveitamento do mesmo nome, limite com corpo consumido, vazio). Suíte completa e build OK; fluxo conferido no navegador local.

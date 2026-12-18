@@ -18,7 +18,17 @@ async function call(url,{method="GET",body}={}){
  if(!r.ok)throw Error(d.error||"Erro HTTP "+r.status);
  return d;
 }
-const b64=file=>new Promise((ok,fail)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]);fr.onerror=()=>fail(fr.error);fr.readAsDataURL(file)});
+const MAX_PLANILHA_MB=80;
+const mb=n=>(n/1048576).toLocaleString("pt-BR",{maximumFractionDigits:1})+" MB";
+/* Planilha vai em binário (sem base64): aceita arquivos grandes, até 80 MB. */
+async function enviarPlanilha(base,file,params){
+ if(file.size>MAX_PLANILHA_MB*1048576)throw Error(`${file.name} tem ${mb(file.size)}; o limite é ${MAX_PLANILHA_MB} MB. Divida por período (um arquivo por ano) ou salve em CSV.`);
+ const q=new URLSearchParams({filename:file.name,...Object.fromEntries(Object.entries(params).filter(([,v])=>v))});
+ const r=await fetch(base+"/domains/intake-file?"+q,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/octet-stream"},body:file});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(d.error||`Não foi possível enviar ${file.name} (erro ${r.status}).`);
+ return d;
+}
 
 export default function TeachWorkspace({project,onGo}){
  const pid=project?.id,base="/api/projects/"+encodeURIComponent(pid||"");
@@ -32,9 +42,11 @@ export default function TeachWorkspace({project,onGo}){
  },[pid,base]);
  useEffect(()=>{refresh().catch(e=>setErr(e.message))},[refresh]);
  const chaveUltima="bi-teach-ultima:"+pid;
- const [retomado,setRetomado]=useState(false);
+ const [retomado,setRetomado]=useState(false),[novo,setNovo]=useState(false);
+ // outro assunto no mesmo projeto: fecha o assunto aberto e começa do zero (o que já foi ensinado fica guardado)
+ const novoAssunto=()=>{setS(null);setView("fontes");setNovo(true);setErr("");setMsg("");try{localStorage.removeItem(chaveUltima)}catch{}};
  const run=async(label,fn)=>{setBusy(label);setErr("");setMsg("");try{await fn()}catch(e){setErr(e.message)}finally{setBusy("")}};
- const open=sid=>run("Abrindo…",async()=>{const x=await call(base+"/ensino/"+sid);setS(x);setView(x.etapa||"traducao");try{localStorage.setItem(chaveUltima,sid)}catch{}});
+ const open=sid=>run("Abrindo…",async()=>{const x=await call(base+"/ensino/"+sid);setS(x);setNovo(false);setView(x.etapa||"traducao");try{localStorage.setItem(chaveUltima,sid)}catch{}});
  // ao voltar para o Ensinar, reabre o último ensino na etapa em que parou (não volta para a etapa 1)
  useEffect(()=>{if(retomado||!info)return;setRetomado(true);const ses=info.sessoes||[];if(s||!ses.length)return;
   let ult=null;try{ult=localStorage.getItem(chaveUltima)}catch{}
@@ -48,10 +60,17 @@ export default function TeachWorkspace({project,onGo}){
   <div className="card teachIntro">
    <p>Envie as planilhas e os documentos do assunto. O sistema traduz os nomes, aponta o que precisa de limpeza, ouve o contexto contado por você e prepara tudo para o Claude montar o catálogo. Do catálogo aprovado sai o cubo para os painéis. O que você ensinar fica guardado para as próximas planilhas.</p>
    <ol className="teachSteps">{ETAPAS.map(([k,l],i)=><li key={k} className={(view===k?"on ":"")+(alcancada(k)?"ok":"")}><button disabled={!alcancada(k)} onClick={()=>setView(k)}><span>{i+1}</span>{l}</button></li>)}</ol>
-   {s&&<p className="hint">Ensino aberto: <b>{s.nome}</b> · {fmt(s.linhas)} linhas · {s.origem.map(o=>o.file).join(", ")} · <button className="linkish" onClick={()=>{setS(null);setView("fontes");try{localStorage.removeItem(chaveUltima)}catch{}}}>trocar de ensino ou começar outro</button></p>}
+   <div className="teachAssunto">
+    {s?<span>Assunto aberto: <b>{s.nome}</b> · {fmt(s.linhas)} linhas · {s.origem.map(o=>o.file).join(", ")}</span>
+     :<span>{novo?<b>Novo assunto</b>:"Nenhum assunto aberto"} — envie as planilhas ou escolha um assunto já ensinado.</span>}
+    <span className="row">
+     {s&&<button disabled={!!busy} onClick={()=>{setS(null);setView("fontes");setNovo(false)}}>Trocar de assunto</button>}
+     <button className="primary" disabled={!!busy} onClick={novoAssunto}>＋ Novo assunto</button>
+    </span>
+   </div>
   </div>
   {err&&<p role="alert" className="error">{err}</p>}{msg&&<p role="status">{msg}</p>}{busy&&<p role="status">{busy}</p>}
-  {view==="fontes"&&<Fontes {...{base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project}} onStart={(ids,nome)=>run("Lendo as planilhas e preparando a tradução…",async()=>{const x=await call(base+"/ensino",{method:"POST",body:{analysis_ids:ids,nome}});setS(x);setView("traducao");await refresh()})}/>}
+  {view==="fontes"&&<Fontes key={novo?"novo":"fontes"} {...{base,pid,info,reg,docs,busy,run,refresh,setMsg,setBusy,open,project,novo}} onStart={(ids,nome)=>run("Lendo as planilhas e preparando a tradução…",async()=>{const x=await call(base+"/ensino",{method:"POST",body:{analysis_ids:ids,nome}});setS(x);setNovo(false);setView("traducao");try{localStorage.setItem(chaveUltima,x.id)}catch{};await refresh()})}/>}
   {s&&view==="traducao"&&<Traducao s={s} gloss={info?.glossario||{}} busy={busy} onSave={b=>save("traducao",b,"limpeza")}/>}
   {s&&view==="limpeza"&&<Limpeza s={s} busy={busy} onSave={b=>save("limpeza",b,"contexto")}/>}
   {s&&view==="contexto"&&<Contexto s={s} docs={docs} perguntas={info?.perguntas||[]} busy={busy} onSave={b=>save("contexto",b,"catalogo")}/>}
@@ -61,21 +80,28 @@ export default function TeachWorkspace({project,onGo}){
  </div>;
 }
 
-function Fontes({base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project,onStart}){
+function Fontes({base,pid,info,reg,docs,busy,run,refresh,setMsg,setBusy,open,project,onStart,novo}){
  const [files,setFiles]=useState([]),[tema,setTema]=useState(project?.theme||""),[assunto,setAssunto]=useState("");
- const [marcadas,setMarcadas]=useState([]),[nome,setNome]=useState("");
+ const [marcadas,setMarcadas]=useState([]),[nome,setNome]=useState(""),[recemAssunto,setRecemAssunto]=useState(null);
  const grupos=useMemo(()=>[...(reg.sources||[]).reduce((g,x)=>g.set(x.domain_id,[...(g.get(x.domain_id)||[]),x]),new Map())],[reg]);
- useEffect(()=>{if(!marcadas.length&&grupos.length)setMarcadas(grupos[grupos.length-1][1].map(x=>x.analysis_id))},[grupos]);// eslint-disable-line
+ // em "Novo assunto" nada vem marcado: o usuário envia/escolhe as planilhas do assunto novo
+ useEffect(()=>{if(!novo&&!marcadas.length&&grupos.length)setMarcadas(grupos[grupos.length-1][1].map(x=>x.analysis_id))},[grupos]);// eslint-disable-line
  const enviar=()=>run("Enviando…",async()=>{
   const planilhas=files.filter(f=>PLANILHA.test(f.name)),documentos=files.filter(f=>DOCUMENTO.test(f.name));
-  if(planilhas.length&&(!tema.trim()||!assunto.trim()))throw Error("Informe o tema e o assunto das planilhas.");
+  if(planilhas.length&&(!tema.trim()||!assunto.trim()))throw Error("Informe o tema e o nome do assunto das planilhas (ex.: Liquidação).");
+  const grande=planilhas.find(f=>f.size>MAX_PLANILHA_MB*1048576);
+  if(grande)throw Error(`${grande.name} tem ${mb(grande.size)}; o limite é ${MAX_PLANILHA_MB} MB. Divida por período (um arquivo por ano) ou salve em CSV.`);
   let dominio=(reg.domains||[]).find(d=>(d.subject||d.name||"").toLowerCase()===assunto.trim().toLowerCase())?.id||null;
   const novas=[],lidos=[];
-  for(const f of planilhas){
-   const body={project_id:pid,filename:f.name,base64:await b64(f),...(dominio?{mode:"existing",domain_id:dominio}:{mode:"new",theme:tema.trim(),subject:assunto.trim()})};
-   const r=await call(base+"/domains/intake",{method:"POST",body});
+  for(const [i,f] of planilhas.entries()){
+   const t0=Date.now();
+   setBusy(`Enviando e lendo ${f.name} (${mb(f.size)}) — planilha ${i+1} de ${planilhas.length}. Planilhas grandes levam de 1 a 2 minutos; não feche a página.`);
+   const r=await enviarPlanilha(base,f,dominio?{mode:"existing",domain_id:dominio}:{mode:"new",theme:tema.trim(),subject:assunto.trim()});
    dominio=dominio||r.intake?.domain?.id;novas.push(r.analysis_id);
+   setMsg(`${f.name} recebida em ${Math.round((Date.now()-t0)/1000)} s.`);
   }
+  if(planilhas.length){setRecemAssunto(dominio);if(!nome)setNome(assunto.trim())}
+  if(documentos.length)setBusy(`Enviando ${documentos.length} documento(s) de apoio…`);
   for(const f of documentos){
    const d=await sendDocument(base,f,{project_id:pid,filename:f.name,title:f.name.replace(/\.[^.]+$/,""),document_kind:"outro"},()=>{});
    lidos.push(d.id||d.document?.id);
@@ -83,9 +109,13 @@ function Fontes({base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project,onS
   for(let i=0;i<lidos.filter(Boolean).length;i+=6)await call(base+"/read-documents",{method:"POST",body:{project_id:pid,document_ids:lidos.filter(Boolean).slice(i,i+6)}});
   setFiles([]);await refresh();
   if(novas.length)setMarcadas(novas);
-  setMsg(`${planilhas.length} planilha(s) e ${documentos.length} documento(s) recebidos${documentos.length?" e lidos":""}.`);
+  setMsg(`${planilhas.length} planilha(s) e ${documentos.length} documento(s) recebidos${documentos.length?" e lidos":""}.${novas.length?" Agora clique em “Começar a ensinar”.":""}`);
  });
  const nSessoes=(info?.sessoes||[]).length,nPlan=(reg.sources||[]).length;
+ const sessoesCard=<>
+  {nSessoes>0&&<div className="card"><h3>Assuntos já ensinados neste projeto</h3><p className="hint">Cada assunto (Empenho, Liquidação, Pagamento…) tem o seu ensino e o seu cubo. Para continuar um deles, clique em Abrir. Para um assunto novo, use o quadro abaixo.</p><table><thead><tr><th>Assunto</th><th>Planilhas</th><th>Etapa</th><th>Catálogo</th><th></th></tr></thead><tbody>
+   {info.sessoes.map(x=><tr key={x.id}><td><b>{x.nome}</b></td><td>{x.fontes.join(", ")}</td><td>{ETAPAS.find(([k])=>k===x.etapa)?.[1]||x.etapa}</td><td>{x.catalogo||"—"}</td><td><button disabled={!!busy} onClick={()=>open(x.id)}>Abrir</button></td></tr>)}</tbody></table></div>}
+  </>;
  return <>
   {!nSessoes&&<div className="card legacyNote" role="note">
    <b>Nenhum ensino iniciado neste projeto.</b>{" "}
@@ -93,25 +123,25 @@ function Fontes({base,pid,info,reg,docs,busy,run,refresh,setMsg,open,project,onS
     :<>Este projeto ainda não tem planilhas nem documentos. Comece enviando a planilha e os documentos de apoio.</>}
    {" "}Cubos montados direto na Modelagem (por CSV) não passam pelo ensino e não aparecem aqui.
   </div>}
-  {nSessoes>0&&<div className="card"><h3>Continuar um ensino</h3><table><thead><tr><th>Sessão</th><th>Fontes</th><th>Etapa</th><th>Catálogo</th><th></th></tr></thead><tbody>
-   {info.sessoes.map(x=><tr key={x.id}><td>{x.nome}</td><td>{x.fontes.join(", ")}</td><td>{ETAPAS.find(([k])=>k===x.etapa)?.[1]||x.etapa}</td><td>{x.catalogo||"—"}</td><td><button disabled={!!busy} onClick={()=>open(x.id)}>Continuar</button></td></tr>)}</tbody></table></div>}
-  <div className="card"><h3>1. Enviar planilhas e documentos</h3>
-   <p className="hint">Planilhas (Excel ou CSV) são os dados; PDFs e Word são o apoio (leis, manuais, regras). Pode mandar tudo junto.</p>
+  {!novo&&sessoesCard}
+  <div className={"card"+(novo?" teachNovo":"")}><h3>{novo?"Novo assunto: enviar planilhas e documentos":"1. Enviar planilhas e documentos"}</h3>
+   <p className="hint">Dê um nome ao assunto (ex.: Liquidação) e envie as planilhas dele. Planilhas (Excel ou CSV, até {MAX_PLANILHA_MB} MB cada) são os dados; PDFs e Word são o apoio (leis, manuais, regras). Pode mandar tudo junto. Se o nome do assunto já existir no projeto, as planilhas entram nele.</p>
+   <div className="row"><label>Assunto da planilha<input value={assunto} onChange={e=>setAssunto(e.target.value)} placeholder="Ex.: Liquidação"/></label><label>Tema<input value={tema} onChange={e=>setTema(e.target.value)} placeholder="Ex.: Prestação de contas"/></label></div>
    <input key={files.length?"com":"vazio"} type="file" multiple accept=".xlsx,.xlsm,.csv,.txt,.pdf,.docx,.json,.xml" aria-label="Planilhas e documentos" onChange={e=>setFiles(Array.from(e.target.files||[]))}/>
-   {files.length>0&&<ul>{files.map(f=><li key={f.name}>{f.name} — {PLANILHA.test(f.name)?"planilha":DOCUMENTO.test(f.name)?"documento de apoio":"formato não suportado"}</li>)}</ul>}
-   {files.some(f=>PLANILHA.test(f.name))&&<div className="row"><label>Tema<input value={tema} onChange={e=>setTema(e.target.value)} placeholder="Ex.: Prestação de contas"/></label><label>Assunto da planilha<input value={assunto} onChange={e=>setAssunto(e.target.value)} placeholder="Ex.: Empenho"/></label></div>}
+   {files.length>0&&<ul>{files.map(f=><li key={f.name}>{f.name} ({mb(f.size)}) — {PLANILHA.test(f.name)?(f.size>MAX_PLANILHA_MB*1048576?<b className="error">planilha acima de {MAX_PLANILHA_MB} MB: divida por período ou salve em CSV</b>:"planilha"):DOCUMENTO.test(f.name)?"documento de apoio":"formato não suportado"}</li>)}</ul>}
    <button disabled={!files.length||!!busy} onClick={enviar}>Enviar</button>
   </div>
-  <div className="card"><h3>Escolher a tabela que vai ensinar</h3>
+  <div className="card"><h3>{novo?"Escolher as planilhas do novo assunto":"Escolher a tabela que vai ensinar"}</h3>
    {!grupos.length?<p>Nenhuma planilha no projeto ainda.</p>:<>
     <p className="hint">Marque as planilhas da mesma tabela (mesmas colunas, períodos diferentes). Elas são ensinadas juntas.</p>
-    {grupos.map(([did,list])=><fieldset key={did}><legend>{reg.domains.find(d=>d.id===did)?.name||"Fontes"}</legend>
+    {grupos.map(([did,list])=><fieldset key={did} className={did===recemAssunto?"teachRecem":""}><legend>Assunto: {reg.domains.find(d=>d.id===did)?.subject||reg.domains.find(d=>d.id===did)?.name||"Fontes"}{did===recemAssunto?" (acabou de enviar)":""}</legend>
      {list.map(x=><label key={x.analysis_id} className="check"><input type="checkbox" checked={marcadas.includes(x.analysis_id)} onChange={e=>setMarcadas(m=>e.target.checked?[...m,x.analysis_id]:m.filter(y=>y!==x.analysis_id))}/>{x.name}</label>)}</fieldset>)}
-    <label>Nome do ensino (opcional)<input value={nome} onChange={e=>setNome(e.target.value)} placeholder="Ex.: Empenhos 2021–2026"/></label>
+    <label>Nome do assunto neste ensino<input value={nome} onChange={e=>setNome(e.target.value)} placeholder="Ex.: Liquidação 2022–2026"/></label>
     <button className="primary" disabled={!marcadas.length||!!busy} onClick={()=>onStart(marcadas,nome)}>Começar a ensinar com {marcadas.length} planilha(s)</button>
    </>}
    <p className="hint">Documentos de apoio no projeto: {docs.length} ({docs.filter(d=>d.read_at).length} lidos).</p>
   </div>
+  {novo&&sessoesCard}
  </>;
 }
 
