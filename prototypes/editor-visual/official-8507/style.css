@@ -882,3 +882,18 @@ body.lab-chart-expanded #visual-page .main-area{
 .question-panel .qvalues label{display:flex;gap:6px;align-items:center;font-size:12px;margin:2px 0}
 .question-panel .qof{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px}
 .chart-note{font-size:11px;color:#7a5a12;margin:4px 8px}
+/* Roteiro do gráfico */
+.question-panel .qmodels{display:grid;grid-template-columns:1fr;gap:6px}
+.question-panel .qmodel{display:grid;gap:2px;text-align:left;padding:8px 10px;border:1px solid #d9e3ea;border-radius:8px;background:#fff;cursor:pointer;font:inherit}
+.question-panel .qmodel small{color:#6b7a88;font-size:11.5px}
+.question-panel .qmodel.on{border:2px solid #1f6fae;background:#eef6fc}
+.question-panel .qvals{display:grid;gap:4px}
+.question-panel .qval{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px}
+.question-panel .qval label{display:flex!important;gap:6px;align-items:center;margin:0;font-weight:500}
+.question-panel .qval input{width:auto;margin:0}
+.question-panel .qval select{width:auto;max-width:55%;font-size:12px}
+.question-panel .qtypes{display:flex;flex-wrap:wrap;gap:6px}
+.question-panel .qtype{padding:6px 10px;border:1px solid #d9e3ea;border-radius:999px;background:#fff;cursor:pointer;font:inherit;font-size:12.5px}
+.question-panel .qtype.on{border-color:#1f6fae;background:#1f6fae;color:#fff}
+.question-panel details.qmore{margin-top:10px;border-top:1px solid #d9e3ea;padding-top:8px}
+.question-panel details.qmore>summary{cursor:pointer;font-weight:600;font-size:13px}

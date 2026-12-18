@@ -505,6 +505,7 @@
  // ---------------------------------------------------------------- Pergunta do gráfico
  // O gráfico guarda a PERGUNTA (medidas, eixo, séries, filtros, ordem, limite); o cubo responde
  // no servidor (/cubes/<id>/ask) e aqui só se desenha a resposta. ECharts = só o visual.
+ const MESES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
  const allDims=()=>(MODEL.allDimensions&&MODEL.allDimensions.length?MODEL.allDimensions:MODEL.dimensions);
  const dimLabel=k=>allDims().find(d=>d.key===k)?.label||DIMENSIONS[k]||k;
  const isQuestion=chart=>!isLegacy()&&Boolean(chart?.question);
@@ -514,7 +515,7 @@
   return {measures:opts.measures||[{calc:"measure",key:MEASURES[0]?.[0]}],groupBy:opts.groupBy||(time?[time]:[]),
    splitBy:opts.splitBy||null,filters:opts.filters||{},sort:opts.sort||{by:"m0",desc:true},
    limit:{n:0,within:[],others:false,...(opts.limit||{})},pageFilters:opts.pageFilters!==false,stack:opts.stack!==false,
-   skipBlank:Boolean(opts.skipBlank)};
+   skipBlank:Boolean(opts.skipBlank),...(opts.model?{model:opts.model}:{})};
  }
  function questionPayload(chart,pageFilters={}){
   const q=chart.question,filters={};
@@ -571,6 +572,8 @@
   const header=[chart.title,...filtros].join(" · ");
   if(!rows.length)return {empty:"Sem dados para esta pergunta (verifique os filtros)."};
   const lab=(r,d)=>{const info=res.dimensions.find(x=>x.key===d);const v=r[d]==null||r[d]===""?"(não informado)":String(r[d]);
+   if(/_mesdoano$/.test(d)&&MESES[Number(v)-1])return MESES[Number(v)-1];
+   if(/_mes$/.test(d)&&/^\d{4}-\d{2}$/.test(v))return MESES[Number(v.slice(5))-1]+"/"+v.slice(0,4);
    return info?.desc&&r[info.desc]&&v!=="Demais"?v+" — "+r[info.desc]:v};
   const g=res.groupBy||[],sp=res.splitBy,m0=meds[0],fmt0=v=>fmtBy(m0.format,v);
   const catOf=r=>g.map(d=>lab(r,d)).join(" · ");
@@ -600,8 +603,10 @@
   if(sp){
    const order=[...(res.series||[])];
    for(const r of rows){const s=String(r[sp]);if(!order.includes(s))order.push(s)}
+   if(!(res.series||[]).length&&/_(ano|mes|mesdoano)$/.test(sp))order.sort();  // anos e meses em ordem
    if(order.includes("Demais"))order.push(order.splice(order.indexOf("Demais"),1)[0]);
    const names=order.map(s=>{const r=rows.find(x=>String(x[sp])===s);return r?lab(r,sp):s});
+   // ordem natural de séries de tempo (2024, 2025, 2026) quando não há limite por tamanho
    if(chart.type==="HEATMAP"){
     const vals=rows.map(r=>[cats.indexOf(catOf(r)),order.indexOf(String(r[sp])),r[m0.id]]).filter(v=>v[2]!=null);
     const all=vals.map(v=>v[2]);
@@ -610,13 +615,16 @@
      visualMap:{min:Math.min(...all),max:Math.max(...all),calculable:true,orient:"horizontal",left:"center",bottom:4,inRange:{color:["#eaf4f7","#27a0a7"]}},
      series:[{type:"heatmap",data:vals,label:{show:z!=="nenhum",formatter:p=>lbl(m0.label,cats[p.value[0]],p.value[2],m0.format)}}]}};
    }
-   const stack=q.stack!==false&&["BAR","HORIZONTAL","RANKING","AREA"].includes(chart.type)?"total":undefined;
-   const series=order.map((s,i)=>({name:names[i],type:kind,stack,barMaxWidth:44,areaStyle:chart.type==="AREA"?{}:undefined,
+   const empilha=q.stack!==false&&["BAR","HORIZONTAL","RANKING","AREA"].includes(chart.type);
+   // vários valores + séries: uma série por (valor × série); cada valor empilha na sua própria coluna
+   const idx=new Map(rows.map(r=>[catOf(r)+"\u0001"+String(r[sp]),r]));
+   const series=meds.flatMap((m,mi)=>order.map((s,i)=>{const nome=meds.length>1?m.label+" · "+names[i]:names[i];
+    return {name:nome,type:kind,stack:empilha?"s"+mi:undefined,barMaxWidth:44,areaStyle:chart.type==="AREA"?{}:undefined,
     emphasis:{focus:"series"},itemStyle:s==="Demais"?{color:"#b8c2cc"}:undefined,
-    data:cats.map(c=>{const r=rows.find(x=>catOf(x)===c&&String(x[sp])===s);return r?r[m0.id]:null}),
-    label:{show:z!=="nenhum",position:stack?"inside":horizontal?"right":"top",formatter:p=>lbl(names[i],p.name,p.value,m0.format)}}));
+    data:cats.map(c=>{const r=idx.get(c+"\u0001"+s);return r?r[m.id]:null}),
+    label:{show:z!=="nenhum",position:empilha?"inside":horizontal?"right":"top",formatter:p=>lbl(nome,p.name,p.value,m.format)}}}));
    const catAxis={type:"category",data:cats,inverse:horizontal,axisLabel:{hideOverlap:true,width:140,overflow:"truncate"}};
-   return {...base,options:{color:pal,legend:autoLegend(names),tooltip:{trigger:"axis",axisPointer:{type:"shadow"},valueFormatter:tooltipFmt},
+   return {...base,options:{color:pal,legend:autoLegend(series.map(x=>x.name)),tooltip:{trigger:"axis",axisPointer:{type:"shadow"},valueFormatter:tooltipFmt},
     grid:{left:20,right:28,top:60,bottom:40,containLabel:true},xAxis:horizontal?valueAxis:catAxis,yAxis:horizontal?catAxis:valueAxis,series}};
   }
   const series=meds.map((m,i)=>({name:m.label,type:kind,barMaxWidth:40,areaStyle:chart.type==="AREA"?{}:undefined,
@@ -639,7 +647,8 @@
   const fixed=scopeDims().filter(d=>chart.scope?.[d]?.mode==="fixed").map(d=>DIMENSIONS[d]+" "+chart.scope[d].fixed);
   return fixed.length?fixed.join(" · "):"Total do escopo";
  }
- return {isQuestion,newQuestion,questionPayload,validateQuestion,buildQuestion,describeQuestion,allDims,dimLabel,fmtBy,yearDim,
+ const somavel=k=>(MEASURE_INFO[k]?.agg||"sum")==="sum";
+ return {somavel,isQuestion,newQuestion,questionPayload,validateQuestion,buildQuestion,describeQuestion,allDims,dimLabel,fmtBy,yearDim,
    MEASURES,byKey,DIMENSIONS,AXES,TYPES,colors,money,compact,normalizedRows,
    createChart,validate,zMode,filterValues,allowedRows,allowedOptions,allowedMeasures,fixedBadge,build,
    configure,model,scopeDims,isLegacy,aggregate,formatValue,sortValues};

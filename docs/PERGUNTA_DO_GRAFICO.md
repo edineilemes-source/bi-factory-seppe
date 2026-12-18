@@ -22,3 +22,20 @@ contratos do último ano; UGs com mais empenhos (distintos por ano); maior contr
 
 Compatibilidade: gráficos sem `question` (antigos e o RREO) continuam no modelo X/Y/Z anterior; dá para
 alternar o modo no ECharts. "Demais" dentro de cada grupo só é calculado para somas e contagens.
+
+## Roteiro do gráfico (2026-12-18)
+O painel do ECharts virou um roteiro: **1. Que gráfico você quer?** (modelo) → **2. Quais valores?** (vários) →
+**3. Como organizar** (só o que o modelo pede) → **4. Como desenhar** (tipos compatíveis) → **Mais opções**
+(filtros, ordem, rótulos e ajuste livre das dimensões).
+
+| Modelo | Pergunta montada |
+|---|---|
+| Valores ao longo do tempo | vários valores (empenhado, liquidado, pago) por Ano ou Mês; linhas, colunas lado a lado ou área |
+| Comparar anos mês a mês | eixo "Mês (jan–dez)", uma série por ano (e por valor, se houver vários); anos lado a lado |
+| Comparar valores por categoria | vários valores por UG/contrato…, 10 maiores, lado a lado |
+| Os maiores (ranking) | um valor, N maiores, ignora em branco |
+| Composição ao longo do tempo | tempo no eixo, cores pelas N maiores categorias + Demais, empilhado |
+| Tabela detalhada / Indicador | níveis da tabela / um número |
+
+"Mês (jan–dez)" é uma dimensão calculada na consulta (`_virtuais` em `core/cube/query.py`), sem reconstruir
+cubos. Até 8 valores por gráfico; com valores + séries, cada valor tem a sua série por item ("Empenhado · 2025").

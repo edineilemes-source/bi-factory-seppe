@@ -26,7 +26,7 @@ const v1=E.buildQuestion(c1,r1);
 assert.deepEqual(v1.options.xAxis.data,["2024","2025"]);
 assert.deepEqual(v1.options.series.map(s=>s.name),["02 — Educação","01 — Saúde","Demais"]);
 assert.deepEqual(v1.options.series[0].data,[400,910]);
-assert.equal(v1.options.series[0].stack,"total");
+assert.equal(v1.options.series[0].stack,"s0");
 
 // a filtragem do próprio gráfico tem prioridade sobre a da página; pode-se ignorar a página
 c1.question.filters={data_ano:["2024"]};
@@ -56,6 +56,30 @@ const v4=E.buildQuestion(c4,{dimensions:[{key:"data_ano",label:"Ano"},{key:"ug",
  measures:[{id:"m0",label:"Valor empenhado",format:"currency"}],rows:[{data_ano:"2024",ug:"Educação",contrato:"C3",m0:400}]});
 assert.deepEqual(v4.columns.map(c=>c.label),["Ano","UG","Contrato","Valor empenhado"]);
 assert.match(v4.rows[0].m0,/400,00/);
+
+// vários valores no mesmo gráfico: empenhado, liquidado e pago lado a lado por ano (barras agrupadas)
+const c5=E.createChart("g8",{type:"BAR",question:E.newQuestion({measures:[{calc:"measure",key:"valor"},{calc:"measure",key:"liq"},{calc:"measure",key:"pago"}],groupBy:["data_ano"],sort:{by:null,desc:false}})});
+assert.deepEqual(E.validate(c5),[]);
+assert.equal(E.questionPayload(c5).measures.length,3);
+const v5=E.buildQuestion(c5,{dimensions:[{key:"data_ano",label:"Ano"}],groupBy:["data_ano"],splitBy:null,
+ measures:[{id:"m0",label:"Empenhado",format:"currency"},{id:"m1",label:"Liquidado",format:"currency"},{id:"m2",label:"Pago",format:"currency"}],
+ rows:[{data_ano:"2024",m0:10,m1:8,m2:6},{data_ano:"2025",m0:12,m1:9,m2:7}]});
+assert.deepEqual(v5.options.series.map(x=>x.name),["Empenhado","Liquidado","Pago"]);
+assert.ok(v5.options.series.every(x=>!x.stack));                 // lado a lado
+assert.deepEqual(v5.options.series[1].data,[8,9]);
+// comparar anos mês a mês: eixo = mês (jan–dez), uma linha por ano, em ordem
+const c6=E.createChart("g9",{type:"LINE",question:E.newQuestion({groupBy:["data_mesdoano"],splitBy:"data_ano",sort:{by:null,desc:false}})});
+const v6=E.buildQuestion(c6,{dimensions:[{key:"data_mesdoano",label:"Mês"},{key:"data_ano",label:"Ano"}],groupBy:["data_mesdoano"],splitBy:"data_ano",
+ measures:[{id:"m0",label:"Empenhado",format:"currency"}],rows:[{data_mesdoano:"01",data_ano:"2025",m0:5},{data_mesdoano:"01",data_ano:"2024",m0:4},{data_mesdoano:"02",data_ano:"2024",m0:3}]});
+assert.deepEqual(v6.options.xAxis.data,["jan","fev"]);
+assert.deepEqual(v6.options.series.map(x=>x.name),["2024","2025"]);
+assert.deepEqual(v6.options.series[1].data,[5,null]);
+// vários valores + séries: "Empenhado · 2024", "Liquidado · 2024"...; cada valor empilha na sua coluna
+const v7=E.buildQuestion({...c6,type:"BAR",question:{...c6.question,measures:[{calc:"measure",key:"valor"},{calc:"measure",key:"liq"}]}},
+ {dimensions:[{key:"data_mes",label:"Mês"},{key:"data_ano",label:"Ano"}],groupBy:["data_mes"],splitBy:"data_ano",
+ measures:[{id:"m0",label:"Empenhado",format:"currency"},{id:"m1",label:"Liquidado",format:"currency"}],rows:[{data_mes:"2025-03",data_ano:"2025",m0:1,m1:2}]});
+assert.deepEqual(v7.options.series.map(x=>[x.name,x.stack]),[["Empenhado · 2025","s0"],["Liquidado · 2025","s1"]]);
+assert.deepEqual(v7.options.xAxis.data,["mar/2025"]);
 
 // KPI e validações
 const k=E.createChart("g6",{type:"KPI",question:true});

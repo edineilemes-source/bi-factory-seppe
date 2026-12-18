@@ -3,7 +3,7 @@
  */
 (()=>{
 "use strict";
-const LAB_BUILD="bi-factory-editor-oficial-8507-r3-pergunta";
+const LAB_BUILD="bi-factory-editor-oficial-8507-r4-roteiro";
 const OFFICIAL_PARAMS=new URLSearchParams(location.search);
 let OFFICIAL_PRODUCT_ID=OFFICIAL_PARAMS.get("product")||null;
 const OFFICIAL_PREVIEW=OFFICIAL_PARAMS.get("mode")==="preview";
@@ -164,7 +164,7 @@ function addObject(type,details={},edit=false){
  const obj={...defaults(type),...details};
  if(type==="chart"){
    // no cubo, gráfico novo já nasce com a "Pergunta do gráfico"
-   obj.chart=obj.chart||E.createChart(obj.id,{title:obj.title||"Novo gráfico",type:"BAR",question:!E.isLegacy()});
+   obj.chart=obj.chart||E.createChart(obj.id,{title:obj.title||"Novo gráfico",type:"LINE",question:E.isLegacy()?false:{...E.newQuestion(),model:"evolucao"}});
    obj.chart.id=obj.id;
    obj.title=obj.title||obj.chart.title;
  }
@@ -1054,7 +1054,8 @@ function updateBinding(){
  if(E.isQuestion(editing)){
   editing.title=$("chart-title").value.trim()||"Gráfico sem nome";
   const obj=object(state.selected);if(obj&&obj.chart===editing)obj.title=editing.title;
-  renderQuestionPanel(editing);renderPreview();return;
+  // não redesenha o painel aqui: mudar o nome não altera a pergunta, e redesenhar no meio de um clique o perderia
+  renderPreview();return;
  }
  editing.axes.x=$("axis-x").value;
  editing.axes.y=$("axis-y").value;
@@ -1090,6 +1091,8 @@ function renderQuestionUI(spec){
  $("classic-panel").hidden=cube&&Boolean(spec.question);
  $("question-panel").hidden=!(cube&&spec.question);
  $("question-hints").hidden=!(cube&&spec.question);$("classic-hints").hidden=cube&&Boolean(spec.question);
+ const emPergunta=cube&&Boolean(spec.question);
+ document.querySelector('label[for="chart-type"]').hidden=emPergunta;$("chart-type").hidden=emPergunta;
  if(cube&&spec.question)renderQuestionPanel(spec);
 }
 function questionDimOptions(extra=[]){
@@ -1120,55 +1123,136 @@ function applyQuestionTemplate(spec,name){
  if(name==="indicador")set("KPI",{groupBy:[],sort:{by:null,desc:true}});
  configureOptions($("chart-type"),Object.entries(E.TYPES),spec.type);
 }
+// ---------------------------------------------------------------- Roteiro do gráfico
+// 1 Que gráfico? (modelo) · 2 Quais valores? (vários) · 3 Eixo / séries (só o que o modelo pede) · 4 Tipo · Mais opções
+const MODELOS=[
+ ["evolucao","Valores ao longo do tempo","Ex.: empenhado, liquidado e pago por ano ou por mês"],
+ ["anos","Comparar anos mês a mês","Ex.: empenhado de jan a dez, uma linha para cada ano"],
+ ["categoria","Comparar valores por categoria","Ex.: empenhado × liquidado por UG, lado a lado"],
+ ["ranking","Os maiores (ranking)","Ex.: os 10 maiores contratos"],
+ ["composicao","Composição ao longo do tempo","Ex.: valor por ano dividido pelas 10 maiores UGs"],
+ ["tabela","Tabela detalhada","Ex.: ano › UG › contrato com os valores"],
+ ["indicador","Um número (indicador)","Ex.: total empenhado"],
+];
+const TIPOS_DO_MODELO={evolucao:[["LINE","Linhas"],["BAR","Colunas lado a lado"],["AREA","Área"]],anos:[["LINE","Linhas"],["BAR","Colunas"]],
+ categoria:[["BAR","Colunas lado a lado"],["HORIZONTAL","Barras horizontais"]],ranking:[["RANKING","Barras horizontais"],["BAR","Colunas"]],
+ composicao:[["BAR","Colunas empilhadas"],["AREA","Área empilhada"],["LINE","Linhas"]],tabela:[["TABLE","Tabela"]],indicador:[["KPI","Indicador"]]};
+const dimsTempo=()=>E.allDims().filter(d=>d.kind==="tempo"&&!d.virtual&&/_(ano|mes)$/.test(d.key));
+const dimsMesDoAno=()=>E.allDims().filter(d=>d.virtual&&/_mesdoano$/.test(d.key));
+const dimsCategoria=()=>E.allDims().filter(d=>d.kind!=="tempo"&&d.part!=="descricao"||(d.part==="descricao"&&!E.allDims().some(x=>x.group===d.group&&x.part==="codigo")));
+function aplicarModelo(spec,modelo){
+ const q=spec.question,tempo=dimsTempo()[0]?.key||E.yearDim(),cat=dimsCategoria()[0]?.key,mesAno=dimsMesDoAno()[0]?.key;
+ const meds=q.measures?.length?q.measures:[{calc:"measure",key:E.MEASURES[0]?.[0]}];
+ const base={measures:meds,filters:q.filters||{},pageFilters:q.pageFilters!==false,skipBlank:false,splitBy:null,stack:true,
+  sort:{by:null,desc:false},limit:{n:0,within:[],others:false}};
+ const pick=(...xs)=>xs.find(x=>x&&E.allDims().some(d=>d.key===x));
+ const conf={
+  evolucao:{groupBy:[pick(q.groupBy?.[0]&&/_(ano|mes)$/.test(q.groupBy[0])?q.groupBy[0]:null,tempo)]},
+  anos:{groupBy:[mesAno],splitBy:mesAno?mesAno.replace(/_mesdoano$/,"_ano"):null,stack:false},  // anos lado a lado
+  categoria:{groupBy:[cat],sort:{by:"m0",desc:true},limit:{n:10,desc:true,within:[],others:false},skipBlank:true},
+  ranking:{measures:meds.slice(0,1),groupBy:[cat],sort:{by:"m0",desc:true},limit:{n:10,desc:true,within:[],others:false},skipBlank:true},
+  composicao:{measures:meds.slice(0,1),groupBy:[tempo],splitBy:cat,limit:{n:10,desc:true,within:[],others:true}},
+  tabela:{groupBy:[tempo,cat].filter(Boolean),sort:{by:null,desc:false}},
+  indicador:{measures:meds.slice(0,1),groupBy:[]},
+ }[modelo];
+ spec.question={...base,...conf,model:modelo};
+ spec.type=TIPOS_DO_MODELO[modelo][0][0];
+ configureOptions($("chart-type"),Object.entries(E.TYPES),spec.type);
+}
+function adivinharModelo(q,type){
+ if(q.model)return q.model;
+ const g=(q.groupBy||[]).filter(Boolean);
+ if(type==="KPI")return "indicador";if(type==="TABLE")return "tabela";
+ if(g.length===1&&/_mesdoano$/.test(g[0]))return "anos";
+ if(g.length===1&&/_(ano|mes)$/.test(g[0]))return q.splitBy?"composicao":"evolucao";
+ if(g.length===1)return type==="RANKING"?"ranking":"categoria";
+ return "";
+}
 function renderQuestionPanel(spec){
  const root=$("question-panel"),q=spec.question;root.replaceChildren();
  const changed=()=>{renderQuestionPanel(spec);renderPreview()};
- const dims=E.allDims();
- // perguntas prontas
- root.append(node("h3","Pergunta do gráfico"));
- root.append(QSEL("Pergunta pronta (preenche os campos abaixo)",[["","Escolha para preencher…"],["evolucao","Evolução no tempo"],["maiores","Os N maiores de…"],
-  ["maiores_dentro","Os N maiores dentro de cada…"],["composicao","Composição: eixo quebrado em séries"],["indicador","Um número (indicador)"]],"",
-  v=>{if(!v)return;checkpoint();applyQuestionTemplate(spec,v);changed()}));
- // medidas
- root.append(node("h3","O que medir"));
- const mopts=[];
- for(const [k,l] of E.MEASURES){mopts.push(["measure:"+k,l+" (soma)"]);mopts.push(["avg:"+k,l+" (média por lançamento)"]);mopts.push(["share:"+k,l+" (% do total)"])}
- mopts.push(["count","Lançamentos (contagem de linhas)"]);
- for(const d of dims)mopts.push(["distinct:"+d.key,"Nº de "+d.label+" (distintos)"]);
- q.measures=q.measures||[];
- for(const i of [0,1]){
-  const m=q.measures[i];
-  root.append(QSEL(i?"Segunda medida (opcional)":"Medida",i?[["","Nenhuma"],...mopts]:mopts,measureCode(m),v=>{
-   const nm=measureFromCode(v,m);if(nm)q.measures[i]=nm;else q.measures.splice(i,1);q.measures=q.measures.filter(Boolean);changed()},i?"Segunda medida":"Medida"));
-  if(m?.calc==="distinct"){
-   const box=node("div",undefined,"qof");box.append(node("span","Contar a combinação com:"));
-   for(const d of dims.filter(d=>d.key!==m.of[0])){const l=node("label");const c=node("input");c.type="checkbox";c.checked=(m.of||[]).includes(d.key);
-    c.onchange=()=>{m.of=[m.of[0],...dims.filter(x=>x.key!==m.of[0]&&(x.key===d.key?c.checked:(m.of||[]).includes(x.key))).map(x=>x.key)];changed()};
-    l.append(c,node("span",d.label));box.append(l)}
-   root.append(box,node("div","Ex.: o número do empenho recomeça a cada ano, então conte “Empenho + Ano”.","hint"));
-   if(i===0&&q.measures.length<2&&!m)break;
-  }
-  if(i===0&&!q.measures.length)break;
+ const modelo=adivinharModelo(q,spec.type);
+ // 1. modelo
+ root.append(node("h3","1. Que gráfico você quer?"));
+ const grid=node("div",undefined,"qmodels");
+ for(const [k,t,ex] of MODELOS){const b=node("button",undefined,"qmodel"+(modelo===k?" on":""));b.type="button";b.setAttribute("aria-pressed",String(modelo===k));
+  b.append(node("b",t),node("small",ex));b.onclick=()=>{checkpoint();aplicarModelo(spec,k);changed()};grid.append(b)}
+ root.append(grid);
+ if(!modelo)root.append(node("div","Este gráfico foi montado livremente; escolha um modelo acima ou ajuste em “Mais opções”.","hint"));
+ // 2. valores (vários)
+ const um=["ranking","composicao","indicador"].includes(modelo);
+ root.append(node("h3",um?"2. Qual valor?":"2. Quais valores? (pode marcar vários)"));
+ if(um&&q.measures.length>1)root.append(node("div","Este modelo mostra um valor; os demais foram ignorados.","hint"));
+ const lista=node("div",undefined,"qvals");
+ const calcDe=k=>q.measures.find(m=>m.key===k&&m.calc!=="count"&&m.calc!=="distinct");
+ for(const [k,l] of E.MEASURES){
+  const atual=calcDe(k),row=node("div",undefined,"qval");
+  const c=node("input");c.type=um?"radio":"checkbox";c.name="qval";c.checked=Boolean(atual);c.setAttribute("aria-label","Valor "+l);
+  c.onchange=()=>{checkpoint();if(um)q.measures=[{calc:"measure",key:k}];else if(c.checked)q.measures=[...q.measures,{calc:"measure",key:k}];
+   else q.measures=q.measures.filter(m=>m!==atual);if(!q.measures.length)q.measures=[{calc:"measure",key:k}];changed()};
+  const lab=node("label");lab.append(c,node("span",l));row.append(lab);
+  if(atual&&E.somavel(k)){const sel=node("select");sel.setAttribute("aria-label","Cálculo de "+l);
+   for(const [v,t] of [["soma","Soma"],["media","Média por lançamento"],["pct","% do total"]])sel.add(new Option(t,v));
+   sel.value=atual.share?"pct":atual.calc==="avg"?"media":"soma";
+   sel.onchange=()=>{atual.calc=sel.value==="media"?"avg":"measure";if(sel.value==="pct")atual.share=true;else delete atual.share;changed()};row.append(sel)}
+  lista.append(row);
  }
- // eixo e séries
- root.append(node("h3","Por quais dimensões"));
- q.groupBy=q.groupBy||[];
- const g=q.groupBy;
- const lv=node("div",undefined,"qlevels");
- for(const i of [0,1,2]){
-  if(i>g.filter(Boolean).length)break;
-  lv.append(QSEL(i?"Depois por":"Eixo (agrupar por)",questionDimOptions([["",i?"—":(spec.type==="KPI"?"Nenhum (total)":"Escolha…")]]),g[i]||"",v=>{
-   if(v)g[i]=v;else g.splice(i);q.groupBy=g.filter(Boolean);
-   if(q.limit?.within?.length)q.limit.within=q.limit.within.filter(d=>q.groupBy.includes(d));changed()},"Nível "+(i+1)+" do eixo"));
+ // contagens
+ const contagens=q.measures.filter(m=>m.calc==="count"||m.calc==="distinct");
+ for(const m of contagens){const row=node("div",undefined,"qval");
+  row.append(node("span",m.calc==="count"?"Quantidade de lançamentos":"Nº de "+(m.of||[]).map(E.dimLabel).join(" + ")+" (distintos)"));
+  const x=node("button","Remover","secondary");x.onclick=()=>{q.measures=q.measures.filter(y=>y!==m);if(!q.measures.length)q.measures=[{calc:"measure",key:E.MEASURES[0][0]}];changed()};row.append(x);lista.append(row)}
+ root.append(lista);
+ root.append(QSEL("Contar algo (quantidades)",[["","+ adicionar uma contagem…"],["count","Quantidade de lançamentos"],
+  ...E.allDims().filter(d=>d.kind!=="tempo").map(d=>["distinct:"+d.key,"Nº de "+d.label+" (distintos)"])],"",v=>{if(!v)return;checkpoint();
+  const m=measureFromCode(v);q.measures=um?[m]:[...q.measures,m];changed()},"Adicionar contagem"));
+ for(const m of contagens.filter(m=>m.calc==="distinct")){
+  const box=node("div",undefined,"qof");box.append(node("span","Nº de "+E.dimLabel(m.of[0])+": contar combinado com"));
+  for(const d of E.allDims().filter(d=>d.key!==m.of[0]&&!d.virtual&&(d.kind!=="tempo"||/_ano$/.test(d.key)))){const l=node("label");const c=node("input");c.type="checkbox";c.checked=(m.of||[]).includes(d.key);
+   c.onchange=()=>{m.of=[m.of[0],...E.allDims().filter(x=>x.key!==m.of[0]&&(x.key===d.key?c.checked:(m.of||[]).includes(x.key))).map(x=>x.key)];changed()};
+   l.append(c,node("span",d.label));box.append(l)}
+  root.append(box);
  }
- root.append(lv);
- {const l=node("label",undefined,"checkline");const c=node("input");c.type="checkbox";c.checked=Boolean(q.skipBlank);c.onchange=()=>{q.skipBlank=c.checked;changed()};
-  l.append(c,node("span"," Ignorar valores em branco (não informado)"));root.append(l)}
- root.append(QSEL("Séries / cor por (o “Z”)",questionDimOptions([["","Nenhuma (uma cor por medida)"]]),q.splitBy||"",v=>{q.splitBy=v||null;
-  if(q.splitBy&&!q.limit?.n)q.limit={...(q.limit||{}),n:10,others:true};changed()},"Séries por"));
- if(q.splitBy){const l=node("label",undefined,"checkline");const c=node("input");c.type="checkbox";c.checked=q.stack!==false;c.onchange=()=>{q.stack=c.checked;changed()};
-  l.append(c,node("span"," Empilhar as séries (colunas, barras e área)"));root.append(l)}
- // filtros fixos
+ // 3. eixo e séries, conforme o modelo
+ const opt=(list,extra=[])=>[...extra,...list.map(d=>[d.key,d.label])];
+ if(modelo&&modelo!=="indicador")root.append(node("h3","3. Como organizar"));
+ if(modelo==="evolucao"||modelo==="composicao")root.append(QSEL("Tempo no eixo X",opt(dimsTempo()),q.groupBy[0]||"",v=>{q.groupBy=[v];changed()},"Tempo no eixo X"));
+ if(modelo==="anos"){
+  root.append(QSEL("Meses (jan–dez) de qual data",opt(dimsMesDoAno()),q.groupBy[0]||"",v=>{q.groupBy=[v];q.splitBy=v.replace(/_mesdoano$/,"_ano");changed()},"Meses de qual data"));
+  root.append(node("div","Cada ano vira uma linha (ou coluna). Com mais de um valor, cada valor tem uma linha por ano (ex.: “Empenhado · 2025”). Para comparar só alguns anos, use “Filtrar por” em Mais opções.","hint"));
+ }
+ if(modelo==="categoria"||modelo==="ranking")root.append(QSEL("Categoria no eixo",opt(dimsCategoria()),q.groupBy[0]||"",v=>{q.groupBy=[v];changed()},"Categoria no eixo"));
+ if(modelo==="composicao")root.append(QSEL("Dividir em cores por",opt(dimsCategoria()),q.splitBy||"",v=>{q.splitBy=v;changed()},"Dividir em cores por"));
+ if(modelo==="tabela"){
+  const g=q.groupBy;for(const i of [0,1,2]){if(i>g.filter(Boolean).length)break;
+   root.append(QSEL(i?"Depois por":"Linhas da tabela por",questionDimOptions([["",i?"—":"Escolha…"]]),g[i]||"",v=>{if(v)g[i]=v;else g.splice(i);q.groupBy=g.filter(Boolean);changed()},"Nível "+(i+1)+" da tabela"))}
+ }
+ if(["categoria","ranking","composicao"].includes(modelo)){
+  const row=node("div",undefined,"qrow");const lim=q.limit||(q.limit={n:0});
+  row.append(QSEL(modelo==="composicao"?"Quantas cores":"Quantos itens",[["5","5 maiores"],["10","10 maiores"],["15","15 maiores"],["20","20 maiores"],["0","Todos"]],String(lim.n||0),
+   v=>{lim.n=Number(v);lim.desc=true;if(modelo!=="composicao")q.sort={by:Number(v)?"m0":null,desc:true};changed()},"Quantos itens"));
+  root.append(row);
+  if(lim.n>0){const l=node("label",undefined,"checkline");const c=node("input");c.type="checkbox";c.checked=Boolean(lim.others);c.onchange=()=>{lim.others=c.checked;changed()};
+   l.append(c,node("span"," Juntar o restante em “Demais”"));root.append(l)}
+ }
+ // 4. tipo de gráfico compatível
+ if(modelo&&TIPOS_DO_MODELO[modelo].length>1){
+  root.append(node("h3","4. Como desenhar"));
+  const tipos=node("div",undefined,"qtypes");
+  for(const [t,l] of TIPOS_DO_MODELO[modelo]){const b=node("button",l,"qtype"+(spec.type===t&&(modelo!=="composicao"||(t==="LINE")===(q.stack===false)||t!=="LINE")?" on":""));b.type="button";
+   b.onclick=()=>{spec.type=t;if(modelo==="composicao")q.stack=t!=="LINE";configureOptions($("chart-type"),Object.entries(E.TYPES),t);changed()};tipos.append(b)}
+  root.append(tipos);
+ }
+ root.append(node("div","Em palavras: "+E.describeQuestion(q),"qwords"));
+ // mais opções (ajuste livre, filtros, ordem, rótulos)
+ const mais=node("details",undefined,"qmore");mais.append(node("summary","Mais opções: filtros, ordem, rótulos e ajuste livre"));
+ mais.open=Boolean(spec._maisAberto);mais.ontoggle=()=>{spec._maisAberto=mais.open};
+ renderQuestionFree(spec,mais,changed);
+ root.append(mais);
+}
+function renderQuestionFree(spec,root,changed){
+ const q=spec.question,dims=E.allDims();
+ // filtros
  root.append(node("h3","Filtros deste gráfico"));
  q.filters=q.filters||{};
  const chips=node("div",undefined,"qchips");
@@ -1176,16 +1260,30 @@ function renderQuestionPanel(spec){
   const c=node("span",undefined,"qchip");c.append(node("span",E.dimLabel(d)+" = "+(vals.length>3?vals.slice(0,3).join(", ")+" +"+(vals.length-3):vals.join(", "))));
   const x=node("button","×");x.title="Remover filtro";x.onclick=()=>{delete q.filters[d];changed()};c.append(x);chips.append(c)}
  if(chips.childNodes.length)root.append(chips);else root.append(node("div","Nenhum filtro fixo.","hint"));
- const add=QSEL("Filtrar por",questionDimOptions([["","Escolha a dimensão…"]]),"",v=>{if(v)openFilterValues(spec,v,root,changed)},"Adicionar filtro");
- root.append(add);
+ root.append(QSEL("Filtrar por",questionDimOptions([["","Escolha a dimensão…"]]),"",v=>{if(v)openFilterValues(spec,v,root,changed)},"Adicionar filtro"));
  const pf=node("label",undefined,"checkline");const pc=node("input");pc.type="checkbox";pc.checked=q.pageFilters!==false;pc.onchange=()=>{q.pageFilters=pc.checked;changed()};
  pf.append(pc,node("span"," Obedecer aos filtros da página"));root.append(pf);
- // ordenar e limitar
- root.append(node("h3","Ordenar e limitar"));
+ const sb=node("label",undefined,"checkline");const sc=node("input");sc.type="checkbox";sc.checked=Boolean(q.skipBlank);sc.onchange=()=>{q.skipBlank=sc.checked;changed()};
+ sb.append(sc,node("span"," Ignorar valores em branco (não informado)"));root.append(sb);
+ // rótulo
+ root.append(QSEL("Rótulo sobre os dados",[["nenhum","Nenhum"],["valor","Valor"],["rotulo","Nome da categoria"],["medida","Nome da série/valor"]],E.zMode(spec),v=>{spec.axes.z=v;spec.labelSchema=2;changed()},"Rótulo sobre os dados"));
+ // ajuste livre
+ root.append(node("h3","Ajuste livre das dimensões"));
+ root.append(node("div","Mexer aqui transforma o gráfico em “livre” (sem modelo).","hint"));
+ const livre=()=>{delete q.model};
+ q.groupBy=q.groupBy||[];const g=q.groupBy;
+ const lv=node("div",undefined,"qlevels");
+ for(const i of [0,1,2]){if(i>g.filter(Boolean).length)break;
+  lv.append(QSEL(i?"Depois por":"Eixo (agrupar por)",questionDimOptions([["",i?"—":(spec.type==="KPI"?"Nenhum (total)":"Escolha…")]]),g[i]||"",v=>{livre();
+   if(v)g[i]=v;else g.splice(i);q.groupBy=g.filter(Boolean);if(q.limit?.within?.length)q.limit.within=q.limit.within.filter(d=>q.groupBy.includes(d));changed()},"Nível "+(i+1)+" do eixo"))}
+ root.append(lv);
+ root.append(QSEL("Séries / cor por",questionDimOptions([["","Nenhuma (uma cor por valor)"]]),q.splitBy||"",v=>{livre();q.splitBy=v||null;changed()},"Séries por"));
+ if(q.splitBy){const l=node("label",undefined,"checkline");const c=node("input");c.type="checkbox";c.checked=q.stack!==false;c.onchange=()=>{q.stack=c.checked;changed()};
+  l.append(c,node("span"," Empilhar as séries"));root.append(l)}
  q.limit=q.limit||{n:0,within:[],others:false};
  const lim=q.limit,menores=lim.desc!==undefined?lim.desc===false:Boolean(q.sort?.by&&q.sort.desc===false),show=lim.n>0?(menores?"bottom":"top"):"all";
  const row=node("div",undefined,"qrow");
- row.append(QSEL("Mostrar",[["all","Todos"],["top","Os N maiores"],["bottom","Os N menores"]],show,v=>{
+ row.append(QSEL("Mostrar",[["all","Todos"],["top","Os N maiores"],["bottom","Os N menores"]],show,v=>{livre();
   if(v==="all"){lim.n=0}else{lim.n=lim.n||10;lim.desc=v==="top";if(!q.splitBy)q.sort={by:"m0",desc:v==="top"}}changed()},"Mostrar"));
  if(lim.n>0){const l=node("label","N");const n=node("input");n.type="number";n.min="1";n.max="100";n.value=String(lim.n);n.setAttribute("aria-label","Quantidade N");
   n.onchange=()=>{lim.n=Math.max(1,Math.min(100,Number(n.value)||10));changed()};l.append(n);row.append(l)}
@@ -1195,15 +1293,11 @@ function renderQuestionPanel(spec){
  if(lim.n>0){
   const gb=q.groupBy.filter(Boolean),opts=[["total",q.splitBy?"nas séries: as N maiores "+E.dimLabel(q.splitBy):"no total"]];
   for(let i=1;i<gb.length;i++)opts.push(["w"+i,"dentro de cada "+gb.slice(0,i).map(E.dimLabel).join(" › ")]);
-  const cur=(lim.within||[]).length?"w"+lim.within.length:"total";
-  root.append(QSEL("Onde contar o limite",opts,cur,v=>{lim.within=v==="total"?[]:gb.slice(0,Number(v.slice(1)));changed()},"Onde contar o limite"));
+  root.append(QSEL("Onde contar o limite",opts,(lim.within||[]).length?"w"+lim.within.length:"total",v=>{livre();lim.within=v==="total"?[]:gb.slice(0,Number(v.slice(1)));changed()},"Onde contar o limite"));
   const l=node("label",undefined,"checkline");const c=node("input");c.type="checkbox";c.checked=Boolean(lim.others);c.onchange=()=>{lim.others=c.checked;changed()};
   l.append(c,node("span"," Juntar o restante em “Demais”"));root.append(l);
  }
- // rótulo (antigo Z)
- root.append(node("h3","Visual"));
- root.append(QSEL("Rótulo sobre os dados",[["nenhum","Nenhum"],["valor","Valor"],["rotulo","Nome da categoria"],["medida","Nome da série/medida"]],E.zMode(spec),v=>{spec.axes.z=v;spec.labelSchema=2;changed()},"Rótulo sobre os dados"));
- root.append(node("div","Em palavras: "+E.describeQuestion(q),"qwords"));
+ void dims;
 }
 function openFilterValues(spec,dim,root,changed){
  const q=spec.question,box=node("div",undefined,"qvalues");
@@ -1257,7 +1351,12 @@ function buildCubeExample(){
    c.axes.z=type==="KPI"?"nenhum":"nenhum";return {id:c.id,type:"chart",title,width,height:c.height,chart:c}};
  const objs=[mk(E.byKey[valor],"KPI",4,{measures:V,groupBy:[]},2)];
  if(empenho)objs.push(mk("Quantidade de empenhos","KPI",4,{measures:[{calc:"distinct",of:[empenho,...(cat?[cat]:[]),...(time?[time]:[])]}],groupBy:[]},2));
- if(time)objs.push(mk("Evolução por "+E.dimLabel(mes||time).toLowerCase(),"LINE",mes?12:4,{measures:V,groupBy:[mes||time],sort:{by:null,desc:false}}));
+ const valores=meds.filter(k=>k!=="lancamentos"&&k!=="saldo").slice(0,3);
+ if(time&&valores.length>1)objs.push(mk(valores.map(k=>E.byKey[k]).join(" × ")+" por ano","BAR",12,
+   {measures:valores.map(k=>({calc:"measure",key:k})),groupBy:[time],sort:{by:null,desc:false},model:"evolucao"},5));
+ if(time)objs.push(mk("Evolução por "+E.dimLabel(mes||time).toLowerCase(),"LINE",mes?12:4,{measures:valores.length>1?valores.map(k=>({calc:"measure",key:k})):V,groupBy:[mes||time],sort:{by:null,desc:false},model:"evolucao"}));
+ const mesAno=dimsMesDoAno()[0]?.key;
+ if(mesAno)objs.push(mk("Comparar anos mês a mês — "+E.byKey[valor],"LINE",12,{measures:V,groupBy:[mesAno],splitBy:mesAno.replace(/_mesdoano$/,"_ano"),sort:{by:null,desc:false},model:"anos",stack:false},5));
  if(time&&cat)objs.push(mk("Valor por ano, por "+E.dimLabel(cat).replace(/ \(código\)$/,"")+" (10 maiores)","BAR",12,
    {measures:V,groupBy:[time],splitBy:cat,sort:{by:null,desc:false},limit:{n:10,desc:true,others:true},stack:true},5));
  if(contrato)objs.push(mk("Maiores contratos"+(time?" — último ano":""),"RANKING",6,{measures:V,groupBy:[contrato],limit:{n:10},skipBlank:true,

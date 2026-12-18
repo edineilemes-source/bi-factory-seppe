@@ -123,13 +123,34 @@ def modelo_editor(man: dict) -> dict:
         # todas as dimensões, inclusive as de muitos valores (contrato, empenho): usadas pela
         # "pergunta do gráfico", que é executada no servidor e não carrega o cubo inteiro no navegador
         "allDimensions": [{"key": d["key"], "label": d["label"], "kind": d.get("kind"), "group": d.get("group"),
-                           "part": d.get("part"), "cardinality": d.get("cardinality")}
-                          for d in man["dimensions"] if d.get("kind") != "chave"],
+                           "part": d.get("part"), "cardinality": d.get("cardinality"), **({"virtual": True} if d.get("virtual") else {})}
+                          for d in man["dimensions"] + _virtuais(man) if d.get("kind") != "chave"],
     }
 
 
 # ---------------------------------------------------------------- pergunta do gráfico
 LIMITE_PERGUNTA = 5000
+MAX_MEDIDAS = 8
+
+
+def _virtuais(man: dict) -> list[dict]:
+    """Dimensões calculadas na hora, sem reconstruir o cubo:
+    "Mês (jan–dez)" de cada data (para comparar anos mês a mês: eixo = mês, séries = ano)."""
+    out = []
+    for d in man["dimensions"]:
+        if d.get("kind") == "tempo" and d["key"].endswith("_mes"):
+            base = d["key"][:-4]
+            ano = next((x for x in man["dimensions"] if x["key"] == base + "_ano"), None)
+            sufixo = (" " + ano["label"][3:].strip()) if ano and ano["label"].lower().startswith("ano ") else ""
+            out.append({"key": base + "_mesdoano", "label": "Mês (jan–dez)" + sufixo, "kind": "tempo", "virtual": True,
+                        "sql": f'substr("{d["key"]}", 6, 2)', "cardinality": 12, "source": d.get("source")})
+    return out
+
+
+def _com_virtuais(con: sqlite3.Connection, man: dict) -> None:
+    v = _virtuais(man)
+    if v:  # a view temporária "fato" tem precedência sobre main.fato nesta conexão
+        con.execute("CREATE TEMP VIEW fato AS SELECT *, " + ", ".join(f'{x["sql"]} AS "{x["key"]}"' for x in v) + " FROM main.fato")
 DEMAIS = "Demais"
 SEP = "\x1f"
 
@@ -139,7 +160,7 @@ def _medidas_pergunta(man: dict, especs: list) -> list[dict]:
     calc: measure (agregação do manifesto) · avg (média por lançamento) · count (lançamentos)
           · distinct (quantidade distinta de uma ou mais dimensões). share=True → % do total."""
     mmap = {m["key"]: m for m in man["measures"]}
-    dmap = {d["key"]: d for d in man["dimensions"]}
+    dmap = {d["key"]: d for d in man["dimensions"] + _virtuais(man)}
     out = []
     for i, e in enumerate(especs or []):
         if not isinstance(e, dict):
@@ -192,7 +213,7 @@ def perguntar(project_id: str, cube_id: str, p: dict, exigir_aprovado: bool = Tr
     if exigir_aprovado and man.get("status") != "aprovado":
         raise PermissionError("Cubo ainda não aprovado para uso em produtos")
     p = p if isinstance(p, dict) else {}
-    dmap = {d["key"]: d for d in man["dimensions"]}
+    dmap = {d["key"]: d for d in man["dimensions"] + _virtuais(man)}
     grupo = [d for d in (p.get("groupBy") or []) if d]
     split = p.get("splitBy") or None
     for d in grupo + ([split] if split else []) + list((p.get("filters") or {}).keys()):
@@ -201,6 +222,8 @@ def perguntar(project_id: str, cube_id: str, p: dict, exigir_aprovado: bool = Tr
     if split in grupo:
         raise ValueError("A dimensão das séries não pode ser a mesma do eixo")
     meds = _medidas_pergunta(man, p.get("measures"))
+    if len(meds) > MAX_MEDIDAS:
+        raise ValueError(f"No máximo {MAX_MEDIDAS} valores por gráfico")
     lim = p.get("limit") or {}
     n = int(lim.get("n") or 0)
     if n < 0 or n > 1000:
@@ -251,6 +274,7 @@ def perguntar(project_id: str, cube_id: str, p: dict, exigir_aprovado: bool = Tr
     m0 = meds[0]["id"]
     aviso = []
     con = _conectar(man)
+    _com_virtuais(con, man)
     try:
         def run(sql, prm):
             return [dict(zip([c[0] for c in cur.description], r)) for cur in [con.execute(sql, prm)] for r in cur.fetchall()]

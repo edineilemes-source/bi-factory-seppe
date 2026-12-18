@@ -926,3 +926,6 @@ Ensinar tem "＋ Novo assunto" (outro assunto no mesmo projeto, do zero) e envia
 
 ### 2026-12-18 — Cubo integrado
 Modelagem → "Juntar cubos": dois assuntos numa fato só pela chave, com conciliação de totais. Próxima ação: usuário integrar Empenho + Liquidação reais na 8511.
+
+### 2026-12-18 — Roteiro do gráfico
+ECharts em roteiro (modelo → valores → organização → desenho), vários valores por gráfico e comparação de anos mês a mês. Próxima ação: homologação do usuário na 8511.

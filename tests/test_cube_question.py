@@ -129,3 +129,19 @@ def test_ignorar_em_branco(tmp_path, monkeypatch):
     assert r["rows"][0]["contrato"] == "(não informado)"
     r = mod.perguntar(PID, man["id"], {"measures": VALOR, "groupBy": ["contrato"], "limit": {"n": 5}, "skipBlank": True})
     assert [x["contrato"] for x in r["rows"]] == ["C2", "C1"]
+
+
+def test_varios_valores_e_meses_comparando_anos(cubo):
+    mod, cid = cubo
+    man = mod.carregar(PID, cid)
+    assert any(d["key"] == "data_mesdoano" and d["label"].startswith("Mês (jan–dez)") for d in mod.modelo_editor(man)["allDimensions"])
+    # vários valores no mesmo gráfico (empenhado, liquidado, pago...): aqui valor, lançamentos e distintos
+    r = _ask(cubo, measures=[{"key": "valor"}, {"calc": "count"}, {"calc": "distinct", "of": ["contrato"]}], groupBy=["data_ano"])
+    assert [m["id"] for m in r["measures"]] == ["m0", "m1", "m2"]
+    assert {x["data_ano"]: (x["m0"], x["m1"], x["m2"]) for x in r["rows"]}["2024"] == (870.0, 5, 4)
+    # mês a mês comparando anos: eixo = mês (jan–dez), séries = ano
+    r = _ask(cubo, measures=VALOR, groupBy=["data_mesdoano"], splitBy="data_ano", sort={"by": None, "desc": False})
+    tab = {(x["data_mesdoano"], x["data_ano"]): x["m0"] for x in r["rows"]}
+    assert tab[("01", "2024")] == 150 and tab[("01", "2025")] == 990 and tab[("02", "2025")] == 400
+    with pytest.raises(ValueError):
+        _ask(cubo, measures=[{"key": "valor"}] * 9, groupBy=["data_ano"])
