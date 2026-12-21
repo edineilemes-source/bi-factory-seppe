@@ -38,6 +38,7 @@ def test_react_workspaces_share_a_persisted_analysis():
             expect(page.get_by_role("heading", name="Domínios de conhecimento")).to_be_visible()
 
             page.get_by_role("button", name="Modelagem").click()
+            page.get_by_text("Ferramentas do fluxo anterior").click()  # ferramentas antigas ficam recolhidas
             expect(page.get_by_role("heading", name="Pipeline de modelagem recuperado")).to_be_visible()
             expect(page.get_by_text("Esquema estrela", exact=True).first).to_be_visible()
             page.get_by_label("Origem da modelagem", exact=True).select_option("data")
@@ -77,6 +78,7 @@ def test_domain_pipeline_executes_original_engines_in_browser():
                 page.get_by_role("button", name="Confirmar e memorizar associação").click()
                 expect(page.get_by_text("Decisão armazenada na memória do domínio.")).to_be_visible()
             page.get_by_role("button", name="Modelagem").click()
+            page.get_by_text("Ferramentas do fluxo anterior").click()  # ferramentas antigas ficam recolhidas
             expect(page.get_by_role("heading", name="Modelagem analítica — motores originais")).to_be_visible()
             page.get_by_role("button", name="Preparar dados completos").click()
             expect(page.get_by_text("20 linhas · 2 campos",exact=False)).to_be_visible(timeout=60000)
@@ -92,6 +94,7 @@ def test_domain_pipeline_executes_original_engines_in_browser():
             expect(page.get_by_role("heading", name="Contrato lógico estrela — candidato")).to_be_visible(timeout=60000)
             page.get_by_role("button", name="Entrada de dados").click()
             page.get_by_role("button", name="Modelagem").click()
+            page.get_by_text("Ferramentas do fluxo anterior").click()  # ferramentas antigas ficam recolhidas
             expect(page.get_by_role("heading", name="Contrato lógico estrela — candidato")).to_be_visible(timeout=30000)
         finally:
             browser.close()

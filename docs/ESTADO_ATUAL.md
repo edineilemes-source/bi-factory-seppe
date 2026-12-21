@@ -884,3 +884,54 @@ A pedido do usuário, o campo para perguntar aos PDFs foi movido para antes da l
 
 ## 2026-12-14 — Homologação documental sem IA
 Branch feat/bi-documental-sem-ia-20261214, baseada em cb001b2c0caa1f463f363237276d44121025d07d. Upload e biblioteca existentes preservados; nova pesquisa literal genérica por projeto e documento, sem geração; compilação automática e início do compilador suspensos. Motores tabulares, modelagem e editores não alterados nesta primeira entrega. Testes CI e Codespaces ainda pendentes; nenhum dado operacional alterado. Homologar em checkout independente (8509/8510), sem merge automático.
+### 2026-12-14 — Cubo genérico por projeto ligado ao Editor Visual 8507 (branch `feature/cubo-generico-editor`)
+- Objetivo do operador: aplicação única para qualquer assunto (contabilidade pública, folha, contratos), com fluxo Projeto → Conhecimento → Dados → Modelagem → Produtos, e o Editor Visual 8507 criando painéis, páginas, sites e PDFs a partir da matriz multidimensional. Primeira entrega escolhida: cubo genérico + editor ligado. IA: local por padrão, Claude opcional por projeto (ainda não implementado nesta entrega).
+- Novo `core/cube` (SQLite, sem dependência nova): perfil determinístico e proposta de papéis (dimensão, tempo, medida, chave mascarada, degenerada), pacotes de domínio (`generico`, `contabilidade_publica` com natureza → categoria/grupo/modalidade, grupo de fonte, hierarquias, a pagar, % pago), construção, aprovação explícita e consulta com identificadores somente do manifesto. CPF gravado apenas mascarado; amostras de documento mascaradas no manifesto.
+- API `scripts/bi_cube_api.py` registrada no início de `_projects_dispatch`; `editor-rows` recusa cubo não aprovado (409).
+- Editor 8507: `engine.configure(model)` troca dimensões/medidas; sem cubo, modelo RREO idêntico ao anterior (bateria `test_echarts_axes_8507.js` executada sobre o motor oficial). Agregação no navegador com razões recalculadas após a soma; escopos por dimensão; exemplo inicial a partir do cubo; vínculo `cube` gravado no layout e validado no servidor. Versão dos assets r2-cubo.
+- Produtos: campo `cube_ref` (validado) no cadastro e na ficha; seletor "Fonte de dados (cubo aprovado)". Modelagem: painel `CubeWorkspace` (enviar CSV, revisar papéis, construir, aprovar, consultar).
+- Evidências nesta sessão (fora do Codespaces): pytest 492 aprovados, 5 skipped, 10 deselected; scripts do CI OK; `node scripts/test_editor_oficial_8507_cubo.js` OK; build Vite OK; HTTP real da API em porta isolada com CSV de 43.639 linhas (proposta+construção ≈9 s; editor-rows 5.439 combinações em 0,3 s; total empenhado conferido); Chromium com editor carregando o cubo, KPIs e gráficos, e modo RREO sem cubo. `scripts/test_editor_oficial_8507_integracao.js` já falhava na main (regex `port:8506` vs vite.config.js) antes desta mudança — não corrigido aqui.
+- Não comprovado: execução no Codespaces 8509/8510, homologação do operador, layouts reais existentes (o modo RREO é o padrão quando não há cubo). Próxima ação: homologar na 8510; depois IA opcional na proposta de papéis, entrada XLSX e pacote de folha/contratos.
+
+
+### 2026-12-14 — Novo design da interface React (branch `feature/cubo-generico-editor`)
+- Proposta visual aprovada pelo operador (canvas de design com Painel do projeto, Modelagem e Editor de produto) aplicada à interface `web/bi_factory`: barra superior escura com marca e projeto ativo; navegação lateral substituída pela barra da jornada (Conhecimento → Entrada de dados → Modelagem → Produtos → Publicações) com situação de cada etapa; nova seção "Visão geral" (`ProjectOverview.jsx`) com indicadores do cubo aprovado, produtos do projeto, próxima etapa e jornada. Projeto existente abre na Visão geral; projeto recém-criado continua abrindo em Conhecimento.
+- Tema: Inter + Space Grotesk empacotadas localmente via @fontsource (OFL-1.1, sem chamada externa), cobalto #2346E8 para ação, verde para concluído, laranja para alerta. Botões das etapas mantêm nomes acessíveis exatos ("Conhecimento", "Modelagem"...).
+- Evidências: build OK; pytest 492/5/10; teste do editor com cubo OK; e2e Chromium com app real 8505/8506: knowledge upload e pipeline de domínio aprovados; `test_project_knowledge_onboarding` e `test_react_workspaces_share_a_persisted_analysis` já falhavam antes do redesign (mesma execução sobre a versão anterior), por textos que não existem mais na tela de Conhecimento; `test_data_first_multiple_files_and_catalog` passa em storage limpo e falha só com storage acumulado de execuções repetidas.
+- Pendente: aplicar o mesmo tema ao Editor Visual 8507 (estrutura de estúdio com tipo de produto Painel/Página/Site/PDF), homologação do operador na 8511.
+
+### 2026-12-14 — Campos × documentos
+Dicionário semântico mostra trechos dos documentos lidos que citam ou definem cada campo; o usuário associa o trecho com um clique. Requer documentos lidos em Conhecimento ("Ler documentos"). Próxima ação: homologação na 8511.
+
+### 2026-12-14 — Cubo direto da fonte cadastrada
+Modelagem cria o cubo a partir da planilha já enviada (CSV ou Excel), aproveitando o dicionário semântico. Próxima ação: homologação na 8511 com a planilha de empenho.
+
+### 2026-12-14 — Homologação com dados reais
+Fluxo completo validado com as planilhas de empenho 2021–2026 (450.923 linhas): conhecimento → dados → dicionário com trechos do MDF → cubo empilhado → aprovação → produto com 3 gráficos e filtros; totais idênticos às planilhas. Próxima ação: homologação do usuário na 8511 e merge.
+
+### 2026-12-15 — Ensinar o assunto
+Fluxo enviar → traduzir → limpar → contar o contexto → catálogo (Claude, modo manual copiar/colar) → cubo, validado com as planilhas reais de empenho. Próxima ação: homologação do usuário na 8511 executando o prompt no Claude; depois ligar a API e incluir medidas calculadas/hierarquias do catálogo no cubo.
+
+### 2026-12-16 — Jornada única
+Menu com 4 passos (Ensinar o assunto → Modelagem → Produtos → Publicações); Conhecimento e Entrada de dados como "Fluxo anterior"; Modelagem lista os cubos com a origem e recolhe as ferramentas antigas. Próxima ação: homologação do usuário na 8511.
+
+### 2026-12-17 — Etapa 6: desenho do cubo e correção
+Etapa 6 do Ensinar mostra o esquema estrela (fato com chaves e medidas; dimensões com chave e descrição; Tempo) e permite corrigir e reconstruir o mesmo cubo repetidamente; o Ensinar reabre na etapa em que parou. Próxima ação: homologação do usuário na 8511 com a planilha real de empenho.
+
+### 2026-12-17 — Pergunta do gráfico
+Gráficos de produtos ligados a cubo definem a pergunta (medida, eixo, séries, filtros, ordem, top N no total/séries/dentro de cada) e o cubo responde no servidor; contrato e empenho passam a ser usáveis. Próxima ação: homologação do usuário na 8511 com o cubo real de empenho.
+
+### 2026-12-18 — Novo assunto e planilhas grandes
+Ensinar tem "＋ Novo assunto" (outro assunto no mesmo projeto, do zero) e envia planilhas em binário até 80 MB. Próxima ação: usuário ensinar Liquidação na 8511.
+
+### 2026-12-18 — Cubo integrado
+Modelagem → "Juntar cubos": dois assuntos numa fato só pela chave, com conciliação de totais. Próxima ação: usuário integrar Empenho + Liquidação reais na 8511.
+
+### 2026-12-18 — Roteiro do gráfico
+ECharts em roteiro (modelo → valores → organização → desenho), vários valores por gráfico e comparação de anos mês a mês. Próxima ação: homologação do usuário na 8511.
+
+### 2026-12-21 — Cubo integrado por chave
+"Juntar cubos" monta, por padrão, uma linha por empenho com empenhado, liquidado, saldo e situação da mesma chave. Próxima ação: usuário reconstruir o cubo integrado real na 8511 e conferir.
+
+### 2026-12-21 — Cubo integrado genérico
+"Juntar cubos" junta até 10 cubos de qualquer assunto por chave comum e, opcionalmente, pelo tempo. Próxima ação: usuário testar com os cubos reais (Empenho × Liquidação; RH quando houver).

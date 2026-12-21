@@ -11,6 +11,7 @@ Aplicação integrada para construir produtos de informação, desde o conhecime
 | Entrada de dados | `core/ingestion`, `core/profiling`, `bi_data_intake`, `bi_structural_intake` |
 | Modelagem | `core/semantic`, `core/grain`, `core/dimensional`, `core/star`, `core/ddl`, `core/etl`, `bi_structural_model`, `bi_domain_*`, executor tabular determinístico |
 | Produtos e gráficos | Catálogo, fichas, layouts, ECharts e Editor Visual oficial integrado em `prototypes/editor-visual/official-8507` |
+| Cubo genérico | `core/cube` + `scripts/bi_cube_api.py`: qualquer tabela vira cubo aprovado (dimensões, hierarquias, medidas) usado pelo Editor Visual; ver `docs/CUBO_GENERICO.md` |
 | Persistência | SQLite e arquivos locais; PostgreSQL para as integrações explicitamente configuradas |
 
 A IA apresenta **candidatos para revisão**, não aprova fórmulas ou modelos automaticamente. A extração V6/V7 tem limitações de qualidade; o executor tabular é um motor separado cuja ligação automática com a IA não está homologada. A primeira inferência real do Qwen3 4B no Codespaces de 2 CPUs levou 156,89 s. Não confundir recuperação documental rápida com interpretação.

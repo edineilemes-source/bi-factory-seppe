@@ -28,6 +28,8 @@ from core.persistence.sqlite_repository import SQLiteAnalysisRepository
 from core.quality.engine import analyze_data_quality
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
+# Envio binário (Ensinar o assunto): planilhas grandes, sem base64 e sem JSON
+MAX_RAW_FILE_BYTES = 80 * 1024 * 1024
 SAFE_ANALYSIS_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f-]{27,40}$")
 DATABASE = ROOT / "storage" / "bi_factory.sqlite3"
 RAW_DIRECTORY = ROOT / "storage" / "working" / "react_analytics"
@@ -90,15 +92,22 @@ def upload(payload):
     if (not name or len(name) > 160 or name in {".", ".."}
             or "/" in name or "\\" in name or Path(name).suffix.lower() not in SUPPORTED_EXTENSIONS):
         raise ValueError("Nome de arquivo inválido; formatos XLSX, XLSM e CSV")
-    encoded = payload.get("base64")
-    if not isinstance(encoded, str) or len(encoded) > MAX_FILE_BYTES * 4 // 3 + 16:
-        raise ValueError("Arquivo excede o limite de 8 MB")
-    try:
-        data = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError) as error:
-        raise ValueError("Conteúdo base64 inválido") from error
-    if not data or len(data) > MAX_FILE_BYTES:
-        raise ValueError("Arquivo vazio ou maior que 8 MB")
+    raw = payload.get("data")
+    if isinstance(raw, (bytes, bytearray)):
+        # caminho interno (envio binário): o limite maior já foi conferido na leitura do corpo
+        data = bytes(raw)
+        if not data or len(data) > MAX_RAW_FILE_BYTES:
+            raise ValueError(f"Arquivo vazio ou maior que {MAX_RAW_FILE_BYTES // (1024 * 1024)} MB")
+    else:
+        encoded = payload.get("base64")
+        if not isinstance(encoded, str) or len(encoded) > MAX_FILE_BYTES * 4 // 3 + 16:
+            raise ValueError("Arquivo excede o limite de 8 MB")
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise ValueError("Conteúdo base64 inválido") from error
+        if not data or len(data) > MAX_FILE_BYTES:
+            raise ValueError("Arquivo vazio ou maior que 8 MB")
     business = payload.get("context") or {}
     if not isinstance(business, dict):
         raise ValueError("Contexto inválido")

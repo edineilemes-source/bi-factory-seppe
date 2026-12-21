@@ -933,3 +933,142 @@ A pedido do usuário, o campo para perguntar aos PDFs foi movido para antes da l
 
 ## 2026-12-14 — Homologação documental sem IA
 Branch feat/bi-documental-sem-ia-20261214, baseada em cb001b2c0caa1f463f363237276d44121025d07d. Upload e biblioteca existentes preservados; nova pesquisa literal genérica por projeto e documento, sem geração; compilação automática e início do compilador suspensos. Motores tabulares, modelagem e editores não alterados nesta primeira entrega. Testes CI e Codespaces ainda pendentes; nenhum dado operacional alterado. Homologar em checkout independente (8509/8510), sem merge automático.
+### 2026-12-14 — Cubo genérico por projeto ligado ao Editor Visual 8507 (branch `feature/cubo-generico-editor`)
+- Objetivo do operador: aplicação única para qualquer assunto (contabilidade pública, folha, contratos), com fluxo Projeto → Conhecimento → Dados → Modelagem → Produtos, e o Editor Visual 8507 criando painéis, páginas, sites e PDFs a partir da matriz multidimensional. Primeira entrega escolhida: cubo genérico + editor ligado. IA: local por padrão, Claude opcional por projeto (ainda não implementado nesta entrega).
+- Novo `core/cube` (SQLite, sem dependência nova): perfil determinístico e proposta de papéis (dimensão, tempo, medida, chave mascarada, degenerada), pacotes de domínio (`generico`, `contabilidade_publica` com natureza → categoria/grupo/modalidade, grupo de fonte, hierarquias, a pagar, % pago), construção, aprovação explícita e consulta com identificadores somente do manifesto. CPF gravado apenas mascarado; amostras de documento mascaradas no manifesto.
+- API `scripts/bi_cube_api.py` registrada no início de `_projects_dispatch`; `editor-rows` recusa cubo não aprovado (409).
+- Editor 8507: `engine.configure(model)` troca dimensões/medidas; sem cubo, modelo RREO idêntico ao anterior (bateria `test_echarts_axes_8507.js` executada sobre o motor oficial). Agregação no navegador com razões recalculadas após a soma; escopos por dimensão; exemplo inicial a partir do cubo; vínculo `cube` gravado no layout e validado no servidor. Versão dos assets r2-cubo.
+- Produtos: campo `cube_ref` (validado) no cadastro e na ficha; seletor "Fonte de dados (cubo aprovado)". Modelagem: painel `CubeWorkspace` (enviar CSV, revisar papéis, construir, aprovar, consultar).
+- Evidências nesta sessão (fora do Codespaces): pytest 492 aprovados, 5 skipped, 10 deselected; scripts do CI OK; `node scripts/test_editor_oficial_8507_cubo.js` OK; build Vite OK; HTTP real da API em porta isolada com CSV de 43.639 linhas (proposta+construção ≈9 s; editor-rows 5.439 combinações em 0,3 s; total empenhado conferido); Chromium com editor carregando o cubo, KPIs e gráficos, e modo RREO sem cubo. `scripts/test_editor_oficial_8507_integracao.js` já falhava na main (regex `port:8506` vs vite.config.js) antes desta mudança — não corrigido aqui.
+- Não comprovado: execução no Codespaces 8509/8510, homologação do operador, layouts reais existentes (o modo RREO é o padrão quando não há cubo). Próxima ação: homologar na 8510; depois IA opcional na proposta de papéis, entrada XLSX e pacote de folha/contratos.
+
+
+### 2026-12-14 — Novo design da interface React (branch `feature/cubo-generico-editor`)
+- Proposta visual aprovada pelo operador (canvas de design com Painel do projeto, Modelagem e Editor de produto) aplicada à interface `web/bi_factory`: barra superior escura com marca e projeto ativo; navegação lateral substituída pela barra da jornada (Conhecimento → Entrada de dados → Modelagem → Produtos → Publicações) com situação de cada etapa; nova seção "Visão geral" (`ProjectOverview.jsx`) com indicadores do cubo aprovado, produtos do projeto, próxima etapa e jornada. Projeto existente abre na Visão geral; projeto recém-criado continua abrindo em Conhecimento.
+- Tema: Inter + Space Grotesk empacotadas localmente via @fontsource (OFL-1.1, sem chamada externa), cobalto #2346E8 para ação, verde para concluído, laranja para alerta. Botões das etapas mantêm nomes acessíveis exatos ("Conhecimento", "Modelagem"...).
+- Evidências: build OK; pytest 492/5/10; teste do editor com cubo OK; e2e Chromium com app real 8505/8506: knowledge upload e pipeline de domínio aprovados; `test_project_knowledge_onboarding` e `test_react_workspaces_share_a_persisted_analysis` já falhavam antes do redesign (mesma execução sobre a versão anterior), por textos que não existem mais na tela de Conhecimento; `test_data_first_multiple_files_and_catalog` passa em storage limpo e falha só com storage acumulado de execuções repetidas.
+- Pendente: aplicar o mesmo tema ao Editor Visual 8507 (estrutura de estúdio com tipo de produto Painel/Página/Site/PDF), homologação do operador na 8511.
+
+## 2026-12-14 — Cruzamento campo da planilha × documentos do projeto
+
+- Causa do "0 associação(ões)": o dicionário semântico só comparava o nome do campo com conceitos gerados pelo compilador de IA (suspenso); nunca consultava o texto dos documentos lidos.
+- Entrega: `bi_domain_field_semantics.document_hits` consulta o índice de páginas da biblioteca (`query_document_text`) com termos do nome do campo (abreviações expandidas, genéricos como número/código/valor descartados, flexões simples empenhado→empenho), prioriza trechos com a expressão inteira (unidade gestora, modalidade de aplicação) e frases de definição ("O empenho é…"). Sem IA, sem valores das linhas, ~0,1 s por campo no MDF (669 p.).
+- `decide` aceita `document_evidence` {document_id, page}, validado contra os trechos atuais, e grava título/página/trecho na decisão.
+- Tela: trechos por campo, botão "Associar este trecho ao campo" (preenche o significado quando vazio), aviso quando há documentos não lidos. Lista de fontes: "Abrir/Selecionada" → "Ver análise/Em exibição"; colunas renomeadas.
+- Testes: `tests/test_field_document_cross.py` (texto sintético); suíte 495 passed, 5 skipped.
+- Limitação: busca lexical; trechos podem ser apenas citações. A associação continua exigindo confirmação humana.
+
+## 2026-12-14 — Cubo a partir de fonte já cadastrada (XLSX)
+
+- Modelagem → Cubo do projeto: "Fonte já cadastrada" + "Criar cubo desta fonte" (`POST /api/projects/<pid>/cubes/from-source`). Usa o original preservado pela análise (`storage/working/react_analytics/<analysis_id>/`), sem novo envio; valida que a análise pertence ao projeto.
+- O cubo aceita XLSX/XLSM (python-calamine, já dependência): maior aba ou aba informada, cabeçalho detectado (ignora títulos acima), datas em ISO. `source.sha256` é do arquivo original; `source.sheet` e `source.origin` registrados.
+- Decisões confirmadas no dicionário semântico (papel, significado e trecho documental) entram na proposta (measure→medida, date→tempo, category/code→dimensão, identifier→atributo de detalhe). Nada é aprovado automaticamente.
+- Modelo conceitual por documentos vazio passa a explicar a causa (compilação por IA desativada) e indicar o cubo.
+- Testes: `CubeFromRegisteredSourceTests` (XLSX sintético com título e duas abas); suíte 496 passed, 5 skipped; ensaio HTTP + navegador OK.
+
+## 2026-12-14 — Homologação ponta a ponta com as planilhas reais de empenho (fora do Git)
+
+Ensaio em instância limpa (API 8520/UI 8521, storage isolado), pelo navegador, com `empenho_2021_2022_2023.xlsx` (203.613 linhas) e `empenho_2024_2025_nov_2026.xlsx` (247.310 linhas), MDF 16ª ed. e RREO out/2026. Nenhum dado real foi versionado.
+
+| Etapa | Resultado |
+|---|---|
+| Projeto criado | ok |
+| Conhecimento: MDF + RREO enviados e lidos | 2 documentos indexados |
+| Entrada de dados: 2 XLSX | importados em 11 s |
+| Dicionário: 6 campos | 3 trechos por campo; "O empenho de despesa é o ato…" (MDF p. 191) associado a Número Empenho/Empenhado |
+| Cubo das 2 fontes empilhadas | 450.923 linhas; proposta 12 s; construção 14 s; 7 dimensões, 2 medidas; aprovado |
+| Conferência com a planilha | soma por ano idêntica (2021: 4.681.885.124,71 … 2026: 6.451.353.425,98; total 34.509.639.959,30) |
+| Produto + Editor Visual | 3 gráficos (ano, ranking de UG, mês) salvos com `cube_ref`; reabertura ok; painel de exemplo do cubo; filtro Ano=2025 → 6.265.020.721,84 / 95.384 lançamentos (igual à planilha) |
+
+Defeitos encontrados e corrigidos nesta rodada:
+- Casamento coluna × conceito: "Empenhado" virava "Pago" e "Número Empenho" virava "Empenhado" (atribuição gulosa por ordem). Agora atribuição global 1:1; o nome decide; conceito de medida nunca vai para Número/Código; conceito separado para número do empenho e contrato.
+- Papel confirmado no dicionário prevalece sobre o conceito do pacote.
+- Datas ausentes aparecem como "(sem data)".
+- Produto novo já vem ligado ao cubo aprovado do projeto e esconde Ano/Bimestre do RREO.
+- Jornada passa a contar fontes de dados (não cubos) e atualiza ao trocar de etapa.
+- Editor: textos/botões do RREO ocultos quando há cubo; gráfico novo começa por Ano; exemplo não mistura contagem com valor.
+- Revisão de campo: trecho do documento associado aparece como evidência; seletor de conceitos só quando houver conceitos.
+
+Observação dos dados: 45.898 linhas sem data e com valor 0 (unidades sem empenho) e 3.809 linhas de 2016–2020 com valor 0. O cubo as preserva; ficam em "(sem data)" e anos anteriores, filtráveis.
+Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces funciona; no ensaio foi servido localmente a partir do pacote npm).
+
+## 2026-12-15 — Revisão do cubo em linguagem simples
+
+- Pedido do usuário: a tabela de papéis (Dimensão, Atributo de detalhe, Chave, Rótulo, No editor) era confusa.
+- Agora cada campo responde "O que é este campo?": Valor a somar · Data → dimensão Tempo · Código de uma dimensão · Descrição de uma dimensão · CPF/CNPJ (mascarado) · Não usar. A segunda coluna diz a qual dimensão o campo pertence (Unidade Gestora, Empenho, Contrato...). Código e nome da mesma coisa ficam na mesma dimensão.
+- Proposta automática do grupo pelo nome do campo (`profile.grupo_de`: "Código/Nome Unidade Gestora" → Unidade Gestora; "Número Empenho" → Empenho, código). Rótulos derivados: "Unidade Gestora" e "Unidade Gestora (código)".
+- Quadro "Como o cubo vai ficar" mostra dimensões e valores antes de construir. Identificador interno foi para "Detalhes técnicos (opcional)"; a decisão de entrar nos filtros é automática (até 400 valores) e explicada depois da construção.
+- Manifesto: `grupo`/`parte` no mapeamento e `group`/`part` nas dimensões. Corrigido uso de hooks após retorno antecipado em CubeWorkspace.
+- Ensaio com as planilhas reais: construção 22 s; total 34.509.639.959,30 e 2025 = 6.265.020.721,84 (iguais às planilhas). Suíte 497 passed.
+
+## 2026-12-15 — Ensinar o assunto (dados + conhecimento + catálogo via Claude em modo manual)
+
+- Novo passo 1 da jornada: "Ensinar o assunto" (`TeachWorkspace.jsx`, `scripts/bi_teach.py`, `scripts/bi_teach_api.py`, doc `docs/ENSINAR_O_ASSUNTO.md`). Telas antigas preservadas.
+- Ensaio com as planilhas reais (fora do Git) + MDF/RREO, pela tela: envio conjunto em 20 s; sessão (450.923 linhas) em 17 s; nenhuma sigla perguntada indevidamente; achados reais: 304.489 linhas com valor zero (67%), 30.857 negativas (anulações), 194.916 duplicadas, 13 códigos de UG com mais de um nome; prompt de 6,8 mil caracteres com 6 trechos (definição do MDF p. 191).
+- Resposta do Claude produzida para o prompt gerado e colada na tela; validada e aprovada; cubo em 18 s: 146.434 linhas após excluir as sem valor, total 34.509.639.959,30 (inalterado), Ano com 6 valores (2021–2026), UG com 45 códigos e 45 nomes após padronização.
+- Defeitos encontrados no ensaio e corrigidos: "Nome"/"Data" perguntados como siglas; Contrato_Mestre tratado como valor (agora: zeros à esquerda e nomes de identificação não são valor); trechos de documentos repetidos/irrelevantes (agora definições primeiro, sem repetir página).
+- Limitações: medidas calculadas e hierarquias sugeridas pelo Claude ficam como proposta (não entram no cubo ainda); uma tabela por sessão; DDL ainda não lido; API da Anthropic não ligada (modo manual).
+- Suíte: 498 passed, 5 skipped.
+
+## 2026-12-16 — Jornada única: Ensinar o assunto → Modelagem → Produtos → Publicações
+
+- Pedido do usuário: módulos desconexos. O menu tinha dois caminhos paralelos: o novo (Ensinar o assunto → cubo) e o anterior (Conhecimento → Entrada de dados → Modelagem com cubo por CSV). Um cubo montado na Modelagem por CSV não passava pelo ensino, e o Ensinar o assunto não mostrava o que existia no projeto, parecendo "zerado".
+- Jornada passou a ter 4 passos: Ensinar o assunto, Modelagem, Produtos, Publicações. Conhecimento e Entrada de dados continuam acessíveis numa linha "Fluxo anterior", com aviso de que tradução, limpeza, contexto e catálogo são feitos no Ensinar o assunto. Mesmos dados e documentos (mesma biblioteca e registro de fontes).
+- Modelagem: novo bloco "Cubos do projeto" (`ProjectCubes.jsx`) que lista os cubos, mostra a origem (Ensinar o assunto ou CSV direto, via `teach_session` no `cube.listar`) e aprova para produtos. Cubo por CSV, modelagem por domínio e motores originais ficam recolhidos em "Ferramentas do fluxo anterior".
+- Ensinar o assunto: sem sessão, mostra quantas planilhas e documentos o projeto já tem e explica que cubos feitos por CSV não aparecem ali.
+- Painel do projeto e jornada calculados pelo nome do passo; "Enviar documentos" leva ao Ensinar o assunto.
+- e2e `test_unified_react_workspace.py` abre "Ferramentas do fluxo anterior" após clicar em Modelagem.
+- Suíte: 498 passed, 5 skipped; build OK; teste do editor com cubo OK; telas conferidas em navegador local (dados de exemplo, não os do usuário).
+
+## 2026-12-17 — Etapa 6 do Ensinar: desenho do cubo e correção repetível
+
+- Pedido do usuário: na etapa 6 não dava para saber o que era dimensão e o que era medida (Tempo e a medida apareciam como "dimensão"), e não havia como corrigir o cubo; ao voltar ao Ensinar, a tela abria na etapa 1.
+- Desenho do cubo em esquema estrela (`CubeDiagram.jsx`): TABELA FATO no centro com as chaves que ligam a cada dimensão e as medidas (Σ soma, # contagem); DIMENSÃO com chave (código) e descrição; DIMENSÃO TEMPO com chave (data) e níveis Ano › Mês › Data; CPF/CNPJ como dimensão mascarada. Abaixo, as mesmas informações em tabelas ("Tabela fato" e "Dimensões"), grão, campos fora do cubo e pontos de atenção (dimensão só com código, mais de 400 valores, sem medida).
+- O esquema sai do catálogo (`cubeSchema.js`, função pura) e aparece antes de construir, como prévia.
+- "Corrigir o cubo": a tabela de campos fica editável na etapa 6; o desenho muda na hora; "Salvar correções e reconstruir" grava no catálogo e na memória do projeto e reconstrói o MESMO cubo (mesmo id, sem cópias), quantas vezes for preciso. Cubo aprovado volta para "proposta" após correção. Nova rota `POST /ensino/<sid>/corrigir`; `criar_cubo` reaproveita o cubo da sessão quando a limpeza não mudou; colunas que estavam "Não usar" voltam a poder ser usadas.
+- Corrigido: a dimensão de data usava o nome técnico ("DT EMP") em vez do nome claro do catálogo.
+- Ao voltar ao Ensinar, reabre o último ensino na etapa em que parou; link "trocar de ensino ou começar outro".
+- Testes: `test_teach_flow` cobre correções repetidas no mesmo cubo; `scripts/test_cube_schema.mjs` (no CI) cobre a separação fato/dimensões/Tempo. Suíte 498 passed, 5 skipped; build OK; tela conferida em navegador local com planilha fictícia de mesmas colunas (sem dados reais).
+
+## 2026-12-17 — Pergunta do gráfico no Editor Visual 8507
+
+- Pedido do usuário: o ECharts estava preso (X, Y, Z); não dava para ver Ano × valor por UG, os maiores contratos do ano, as 10 UGs com mais empenhos nem o maior contrato por ano/UG.
+- Diagnóstico: Z era só o rótulo dos dados; cada gráfico aceitava uma dimensão; dimensões com mais de 400 valores (contrato, empenho) não chegavam ao editor; Top N só no total; não havia contagem distinta.
+- Entrega: `core/cube/query.py::perguntar` + rota `POST /cubes/<cid>/ask` (séries por dimensão, top N/bottom N no total, nas séries ou dentro de cada grupo via ROW_NUMBER, "Demais", contagem distinta de uma ou mais dimensões, média, % do total, ignorar em branco, descrição junto do código); `modelo_editor` expõe `allDimensions`; `engine.js` (questionPayload, buildQuestion, validateQuestion, describeQuestion); `app.js` (painel "Pergunta do gráfico", perguntas prontas, filtros com busca de valores no cubo, alternância com o modelo anterior, painel de exemplo com os 4 casos). Versão do editor: r3-pergunta. Doc: `docs/PERGUNTA_DO_GRAFICO.md`.
+- Corrigido durante o ensaio: o limite "maiores" pegava as menores séries quando o eixo estava em ordem natural (limite e ordem de exibição agora são independentes).
+- Testes: `tests/test_cube_question.py` (8), `scripts/test_editor_pergunta.js` (CI). Suíte 506 passed, 5 skipped; build OK; navegador local com cubo fictício (14 UGs, 3.000 linhas): os 4 exemplos conferidos. `test_editor_oficial_8507_integracao.js` continua falhando como antes desta entrega (porta no vite.config.js).
+- Limitações: até 2 medidas por gráfico; "Demais" dentro de cada grupo só para somas/contagens; resultado limitado a 5.000 linhas.
+
+## 2026-12-18 — Novo assunto no mesmo projeto e planilhas grandes
+
+- Pedido do usuário: depois do Empenho, começar outro assunto (Liquidação) no mesmo projeto; ao enviar a nova planilha, a tela "travou".
+- Causa do travamento: o envio era JSON com base64, limitado a 8 MB por arquivo (12 MB por requisição). Uma planilha de liquidação fictícia de 200 mil linhas e 11 colunas tem 13 MB; o servidor recusava sem ler o corpo, o proxy do Vite cortava a conexão (EPIPE) e a tela mostrava só "Erro HTTP 500" ou ficava parada. Além disso, o Ensinar reabria o último assunto e o caminho para outro era um link pequeno.
+- Entrega: rota `POST /api/projects/<pid>/domains/intake-file` com o corpo binário da planilha (até 80 MB; o corpo é sempre lido e o erro diz o tamanho e o limite); Ensinar envia por ela, confere o tamanho antes de enviar e mostra o progresso por arquivo. Botão "＋ Novo assunto" sempre visível: fecha o assunto aberto e começa do zero (nome do assunto + tema + planilhas), sem marcar planilhas de outros assuntos; as planilhas recém-enviadas ficam destacadas e o nome do ensino vem do assunto; "Trocar de assunto" e a lista "Assuntos já ensinados neste projeto" (Abrir). O que já foi ensinado (glossário, regras, catálogos) continua valendo para o novo assunto.
+- Medido aqui (planilha fictícia de 200 mil linhas, 12,8 MB): envio 9–11 s, abertura do ensino 13 s, cubo 24 s, memória da API ~330 MB.
+- Testes: `tests/test_intake_file.py` (novo assunto, reaproveitamento do mesmo nome, limite com corpo consumido, vazio). Suíte completa e build OK; fluxo conferido no navegador local.
+
+## 2026-12-18 — Cubo integrado (Empenho + Liquidação)
+
+- Pedido do usuário: juntar os cubos de assuntos diferentes (datamarts) numa fato só, pela chave do empenho; liquidação nunca sem empenho; empenho pode não ter liquidação; cuidado com os totais.
+- Entrega: `core/cube/integrar.py` (sugerir chave, diagnosticar, construir), rotas `cubes/integrar/*`, tela "Juntar cubos" na Modelagem (`CubeMerge.jsx`), lista de cubos mostra os integrados. Doc: `docs/CUBO_INTEGRADO.md`.
+- Desenho: fato de eventos com "Tipo de lançamento" (cada linha de origem uma vez), dimensões do principal herdadas pela chave, ligado sem principal fora e conciliado, saldo como medida `sum_expr`, Ano/Mês do lançamento e do empenho separados. Chave normalizada (espaços, zeros à esquerda, caixa).
+- Testes: `tests/test_cube_integrar.py` (sugestão, diagnóstico, conciliação, ano do empenho com restos a pagar, herança de contrato/UG, "(não se aplica)", avisos, validações). Navegador local com cubos fictícios (3.000 empenhos × 200.000 liquidações): diagnóstico 2 s, construção 2 s, conciliação conferida.
+- Limitações: dois cubos por vez (para Pagamento, integrar o cubo integrado com o novo assunto exige nova entrega); medidas de soma; o cubo integrado é uma cópia (reconstruir quando os cubos de origem mudarem).
+
+## 2026-12-18 — Vários valores por gráfico e roteiro do ECharts
+
+- Pedido do usuário: empenhado, liquidado e pago no mesmo gráfico (barras lado a lado, linhas), comparar anos mês a mês e um ECharts menos confuso, que pergunte como montar as dimensões ao escolher o modelo.
+- Entrega: até 8 valores por pergunta; séries valor × item; dimensão calculada "Mês (jan–dez)" (view temporária sobre a fato, sem reconstruir cubos); meses exibidos como jan…dez e mar/2025; séries de tempo em ordem; roteiro em 4 passos com 7 modelos (`aplicarModelo`, `adivinharModelo`, `renderQuestionFree`); cálculo (soma/média/%) só para valores somáveis; o seletor geral de tipo some no modo pergunta; painel de exemplo ganhou "valores × por ano" e "comparar anos mês a mês". Corrigido: digitar o nome e clicar num modelo perdia o clique (painel redesenhado no blur). Versão do editor: r4-roteiro.
+- Testes: `test_cube_question.py` (vários valores, mês jan–dez × ano, limite de 8), `test_editor_pergunta.js` (lado a lado, anos em ordem, valor × ano empilhado por valor, rótulos de mês). Suíte completa e build OK; navegador local com cubo integrado fictício.
+
+## 2026-12-21 — Cubo integrado por chave (empenhado × liquidado da mesma chave)
+
+- Pedido do usuário: a fato integrada deve cruzar as chaves; não basta trazer o total liquidado — para cada empenho, o empenhado e o liquidado daquela mesma chave.
+- Entrega: `integrar.construir_integrado` com `grao="chave"` (padrão; uma linha por empenho) e `grao="lancamento"` (anterior). Situação da liquidação, nº de liquidações, primeira/última data, totais das chaves em comum e conciliação no manifesto; atributos do ligado únicos por chave ou "(vários)". Tela "Juntar cubos" com a escolha do grão, nomes no singular e o resultado das chaves em comum. Sugestão de chave casa "Unidade gestora (código)" com "Unidade gestora".
+- Testes: `tests/test_cube_integrar.py` (7), com valores conferidos empenho a empenho. Navegador local: 3.000 empenhos × 2.890 liquidações fictícias coerentes → 2.176 empenhos, 99,48% ligadas, 15 sem empenho conciliadas; empenhado × liquidado das chaves em comum por ano do empenho conferido pela consulta.
+
+## 2026-12-21 — Cubo integrado genérico (N cubos, chave + tempo)
+
+- Pedido do usuário: a junção de cubos deve valer para qualquer assunto e quantidade (ex.: RH com cadastro/rubricas, vantagens e descontos pela matrícula e pelo mês), não só Empenho × Liquidação.
+- Entrega: `core/cube/integrar.py` reescrito: principal + até 9 ligados, chave comum mapeada por cubo, junção opcional pelo tempo (dia/mês/ano), grão chave e lançamento para N cubos, "Tem <x>?" ou Situação/Saldo (um ligado com "comparar"), medidas homônimas com o assunto, conciliação e "em comum" por cubo, chaves derivadas de datas reservadas (evita colisão de colunas), plural pt-BR (vantagem → vantagens). Compatível com o formato de dois cubos. Tela "Juntar cubos" refeita: principal, lista de ligados, quadro de chave por cubo, linha de datas, nível do tempo, comparar, grão, diagnóstico e conciliação por cubo; nome sugerido acompanha os cubos.
+- Testes: `tests/test_cube_integrar_rh.py` (sugestão, diagnóstico por cubo, fato servidor × mês com valores conferidos, cargo do mês, "(vários)", fato por lançamento, validações) + `tests/test_cube_integrar.py`. Navegador local: RH fictício 200 servidores × 12 meses (2.340 cadastro, 4.695 vantagens, 3.537 descontos) → 2.340 itens, 6 vantagens fora (R$ 1.800) conciliadas; consulta por mês de referência conferida.

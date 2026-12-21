@@ -6,7 +6,7 @@ export function ConceptualGraph({graph}){
  const [selection,setSelection]=useState("");
  const nodes=graph.nodes||[];
  const center=nodes.find(n=>n.id===selection)||nodes.find(n=>n.kind==="indicator"&&graph.edges.some(e=>e.from===n.id))||nodes.find(n=>n.kind==="indicator")||nodes[0];
- if(!center)return <p>Nenhum elemento conceitual identificado no domínio.</p>;
+ if(!center)return <p>Nenhum elemento conceitual identificado no domínio. Esta visão depende da compilação de conceitos por IA, que está desativada. Para modelar agora, use <b>Cubo do projeto → Criar cubo desta fonte</b>: ele aproveita os campos confirmados no dicionário semântico, inclusive os trechos dos documentos.</p>;
  const neighbors=graph.edges.filter(e=>e.from===center.id||e.to===center.id);
  const linked=[...new Set(neighbors.map(e=>e.from===center.id?e.to:e.from))].map(id=>nodes.find(n=>n.id===id)).filter(Boolean);
  const shown=linked.slice(0,10);
@@ -31,7 +31,7 @@ export function ConceptualGraph({graph}){
  </section>;
 }
 export function IndicatorRequirements({items=[]}){
- if(!items.length)return <p>Nenhum indicador candidato identificado.</p>;
+ if(!items.length)return <p>Nenhum indicador candidato identificado. As medidas do cubo do projeto cumprem esse papel.</p>;
  return <section className="catalogForm">
   <h3>Indicadores e dados a levantar</h3>
   <p>Somente cláusulas explícitas de cálculo e relações candidatas específicas. Fórmulas interpretadas exigem revisão de escopo, ajustes e vigência.</p>
