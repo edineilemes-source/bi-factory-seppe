@@ -212,3 +212,7 @@ fieldset.teachRecem{border-color:var(--accent,#2347e8);background:#f4f7ff}
 .mergeDiag.ok{border-color:#86c79b;background:#f3fbf5}
 .mergeDiag tr.warn td,.mergeDiag tr.warn th{background:#fff8e6}
 .mergeDiag table{width:100%}
+.mergeGrao{display:flex!important;gap:10px;align-items:flex-start;margin:8px 0}
+.mergeGrao{text-align:left;justify-content:flex-start}
+.mergeGrao input{margin-top:4px;width:16px!important;height:16px!important;min-height:0;flex:none;padding:0}
+.mergeGrao label{display:block!important;font-weight:400;margin:0;text-align:left}

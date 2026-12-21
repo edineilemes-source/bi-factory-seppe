@@ -71,17 +71,20 @@ def _medidas_soma(man: dict) -> list[dict]:
 def sugerir(pid: str, principal: str, ligado: str) -> dict:
     """Chaves sugeridas (mesmo nome/grupo nos dois cubos) e o que cada cubo oferece."""
     a, b = builder.carregar(pid, principal), builder.carregar(pid, ligado)
-    na = {builder_label(d): d["key"] for d in a["dimensions"]}
-    pares = []
-    for d in b["dimensions"]:
-        if d.get("kind") in ("dimensao", "degenerada") and builder_label(d) in na:
-            ka = na[builder_label(d)]
-            da = next(x for x in a["dimensions"] if x["key"] == ka)
-            if da.get("kind") in ("dimensao", "degenerada"):
-                pares.append({"a": ka, "b": d["key"], "label": da["label"]})
-    # o "código" é a chave; descrições do mesmo grupo não entram como chave
     ma, mb = _mapa_por_key(a), _mapa_por_key(b)
-    pares = [p for p in pares if (ma.get(p["a"]) or {}).get("parte") != "descricao" and (mb.get(p["b"]) or {}).get("parte") != "descricao"]
+
+    def base(d):  # "Unidade gestora (código)" e "Unidade gestora" são a mesma dimensão
+        return re.sub(r"\s*\(c[oó]digo\)\s*$", "", builder_label(d))
+
+    def candidatos(man, mapa):
+        out = {}
+        for d in man["dimensions"]:
+            if d.get("kind") not in ("dimensao", "degenerada") or (mapa.get(d["key"]) or {}).get("parte") == "descricao":
+                continue  # a chave é o código; a descrição do mesmo grupo não entra
+            out.setdefault(base(d), d)
+        return out
+    ca, cb = candidatos(a, ma), candidatos(b, mb)
+    pares = [{"a": ca[k]["key"], "b": cb[k]["key"], "label": ca[k]["label"]} for k in ca if k in cb]
     # prioridade: a dimensão com nome do assunto do principal (ex.: Empenho) primeiro
     pares.sort(key=lambda p: 0 if re.search(r"empenho|n[uú]mero", p["label"], re.I) else 1)
 
@@ -137,15 +140,17 @@ def _ligar(pid: str, spec: dict):
 
     # identidade do empenho = chave (+ ano da data, se a chave não tem o ano)
     ident = {}  # chave normalizada -> {ano: (data, atributos)}
+    ids_a = []  # identidade (chave, ano) de cada linha do principal, na mesma ordem de linhas_a
     for r in linhas_a:
         k = tuple(_norm(r[ia[c]]) for c in ka)
         data = (r[ia[dta]] or "") if dta else ""
         ano = "" if ano_na_chave else (data[:4] if re.match(r"\d{4}", data or "") else "")
+        ids_a.append((k, ano))
         atual = ident.setdefault(k, {}).get(ano)
         if atual is None or (data and (not atual[0] or data < atual[0])):  # atributos do lançamento original
             ident[k][ano] = (data, {d["key"]: r[ia[d["key"]]] for d in attrs_a})
 
-    conformes = {builder_label(d) for d in attrs_a}
+    conformes = {builder_label(d) for d in attrs_a} | {re.sub(r"\s*\(c[oó]digo\)\s*$", "", builder_label(d)) for d in attrs_a}
     attrs_b = [d for d in _atributos(b, set(kb)) if builder_label(d) not in conformes and d["key"] != dtb]
     cols_b = list(dict.fromkeys(kb + [d["key"] for d in attrs_b] + ([dtb] if dtb else []) + [m["column"] for m in mb]))
     linhas_b = _ler(b, cols_b)
@@ -167,8 +172,9 @@ def _ligar(pid: str, spec: dict):
             validos = [x for x in anos if not data_b or x <= data_b[:4]]
             ano = (validos or anos or [""])[-1]
         usados.add((k, ano))
-        ligadas.append((r, cand[ano][1], cand[ano][0]))
-    return {"a": a, "b": b, "pares": pares, "ma": ma, "mb": mb, "dta": dta, "dtb": dtb, "attrs_a": attrs_a, "attrs_b": attrs_b,
+        ligadas.append((r, cand[ano][1], cand[ano][0], (k, ano)))
+    return {"ident": ident, "ids_a": ids_a,
+            "a": a, "b": b, "pares": pares, "ma": ma, "mb": mb, "dta": dta, "dtb": dtb, "attrs_a": attrs_a, "attrs_b": attrs_b,
             "linhas_a": linhas_a, "ia": ia, "ligadas": ligadas, "orfas": orfas, "ib": ib, "aprox": aprox,
             "identidades": sum(len(v) for v in ident.values()), "identidades_ligadas": len(usados)}
 
@@ -214,7 +220,15 @@ def diagnosticar(pid: str, spec: dict) -> dict:
 
 
 def construir_integrado(pid: str, spec: dict) -> dict:
-    """Gera a fato integrada (uma linha por lançamento de origem), constrói o cubo novo e concilia."""
+    """Constrói o cubo integrado. grao="chave" (padrão): uma linha por empenho, com o total do
+    principal e o total do ligado daquela mesma chave. grao="lancamento": uma linha por lançamento."""
+    if (spec.get("grao") or "chave") == "chave":
+        return _construir_por_chave(pid, spec)
+    return _construir_por_lancamento(pid, spec)
+
+
+def _construir_por_lancamento(pid: str, spec: dict) -> dict:
+    """Fato de eventos: uma linha por lançamento de origem (Tipo de lançamento)."""
     L = _ligar(pid, spec)
     a, b, ma, mb = L["a"], L["b"], L["ma"], L["mb"]
     ia, ib = L["ia"], L["ib"]
@@ -268,7 +282,7 @@ def construir_integrado(pid: str, spec: dict) -> dict:
         linha += [SEM] * len(L["attrs_b"])
         linha += [num(r[ia[m["column"]]]) for m in ma] + ["0"] * len(mb)
         w.writerow(linha)
-    for r, atr, _data_a in L["ligadas"]:
+    for r, atr, _data_a, _id in L["ligadas"]:
         linha = [tipo_b, (r[ib[dtb]] if dtb else "") or ""]
         linha += [atr.get(d["key"]) if atr.get(d["key"]) is not None else "" for d in L["attrs_a"]]
         linha += [r[ib[d["key"]]] if r[ib[d["key"]]] is not None else "" for d in L["attrs_b"]]
@@ -319,7 +333,188 @@ def construir_integrado(pid: str, spec: dict) -> dict:
     man["integracao"] = {"principal": {"id": a["id"], "name": a["name"], "tipo": tipo_a},
                          "ligado": {"id": b["id"], "name": b["name"], "tipo": tipo_b},
                          "chave": L["pares"], "ligacao": diag, "conciliacao": linhas,
+                         "grao": "lancamento",
                          "regra": f"Cada linha de origem entra uma vez. {tipo_b} sem {tipo_a.lower()} fica fora e é conciliada."}
+    builder._gravar_json(builder.pasta(pid, man["id"]) / "manifest.json", man)
+    return man
+
+
+PARTICIPIO = {"empenho": "empenhado", "liquidação": "liquidado", "liquidacao": "liquidado", "pagamento": "pago",
+              "empenhos": "empenhado", "liquidações": "liquidado", "pagamentos": "pago"}
+
+
+def _participio(w: str) -> str | None:
+    return PARTICIPIO.get(w.strip().lower())
+
+
+def _plural(w: str) -> str:
+    w = w.strip().lower()
+    if w.endswith("ção"):
+        return w[:-3] + "ções"
+    return w if w.endswith("s") else w + "s"
+
+
+def _construir_por_chave(pid: str, spec: dict) -> dict:
+    """Fato por chave (ex.: uma linha por empenho):
+    - total do principal da chave (todas as linhas do empenho: original, reforços, anulações);
+    - total do ligado da MESMA chave (todas as liquidações daquele empenho; 0 se não houver);
+    - saldo, situação (não liquidado / parcial / total / acima), nº de lançamentos ligados,
+      data do primeiro e do último lançamento ligado;
+    - dimensões do principal (UG, contrato, data do empenho) e, do ligado, só o que é único na chave
+      (ex.: credor) — se variar, "(vários)"; sem lançamento ligado, "(sem <ligado>)".
+    O ligado sem principal não entra (é conciliado à parte)."""
+    L = _ligar(pid, spec)
+    a, b, ma, mb = L["a"], L["b"], L["ma"], L["mb"]
+    ia, ib = L["ia"], L["ib"]
+    tipo_a = (spec.get("tipo_a") or a["name"]).strip()[:40] or "Principal"
+    tipo_b = (spec.get("tipo_b") or b["name"]).strip()[:40] or "Ligado"
+    ta, tb = tipo_a.lower(), tipo_b.lower()
+    pa, pb = _participio(ta), _participio(tb)
+    rot_a = {m["key"]: (spec.get("rotulos") or {}).get(m["key"]) or m["label"] for m in ma}
+    rot_b = {m["key"]: (spec.get("rotulos") or {}).get(m["key"]) or m["label"] for m in mb}
+    mapa_a, mapa_b = _mapa_por_key(a), _mapa_por_key(b)
+
+    # totais por chave
+    tot_a, tot_b, n_b, datas_b, vals_b = {}, {}, {}, {}, {}
+    for r, ident in zip(L["linhas_a"], L["ids_a"]):
+        t = tot_a.setdefault(ident, {m["key"]: 0.0 for m in ma})
+        for m in ma:
+            t[m["key"]] += float(r[ia[m["column"]]] or 0)
+    dtb = L["dtb"]
+    for r, _atr, _da, ident in L["ligadas"]:
+        t = tot_b.setdefault(ident, {m["key"]: 0.0 for m in mb})
+        for m in mb:
+            t[m["key"]] += float(r[ib[m["column"]]] or 0)
+        n_b[ident] = n_b.get(ident, 0) + 1
+        d = (r[ib[dtb]] or "") if dtb else ""
+        if d and d[:1].isdigit():
+            lo, hi = datas_b.get(ident, (d, d))
+            datas_b[ident] = (min(lo, d), max(hi, d))
+        for dd in L["attrs_b"]:
+            vals_b.setdefault(ident, {}).setdefault(dd["key"], set()).add(r[ib[dd["key"]]])
+
+    cab, mapping, usados_cab, usados_key = [], [], set(), set()
+
+    def col(label, papel, grupo=None, parte=None, editor=True):
+        lab, n = label, 2
+        while lab.lower() in usados_cab:
+            lab, n = f"{label} ({n})", n + 1
+        usados_cab.add(lab.lower())
+        k, n = _chave(lab), 2
+        base = k
+        while k in usados_key:
+            k, n = f"{base}_{n}", n + 1
+        usados_key.add(k)
+        cab.append(lab)
+        mapping.append({"coluna": lab, "key": k, "label": lab, "papel": papel, "editor": editor, "grupo": grupo, "parte": parte})
+        return lab
+
+    for d in L["attrs_a"]:
+        m = mapa_a.get(d["key"]) or {}
+        papel = "tempo" if d.get("kind") == "tempo" else "degenerada" if d.get("kind") == "degenerada" else "dimensao"
+        col(d["label"], papel, m.get("grupo"), m.get("parte"), editor=d.get("kind") != "chave")
+    col(f"Situação ({tb})", "dimensao")
+    col_pri = col(f"Primeira data ({tb})", "tempo")
+    col_ult = col(f"Última data ({tb})", "tempo")
+    for d in L["attrs_b"]:
+        m = mapa_b.get(d["key"]) or {}
+        col(d["label"], "dimensao", m.get("grupo"), m.get("parte"))
+    for m in ma:
+        col(rot_a[m["key"]], "medida")
+    for m in mb:
+        col(rot_b[m["key"]], "medida")
+    col_n = col(f"Nº de {_plural(tb)}", "medida")
+
+    def num(v):
+        return f"{float(v or 0):.6f}"
+
+    sem = f"(sem {tb})"
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\n")
+    w.writerow(cab)
+    m0a, m0b = ma[0]["key"], mb[0]["key"]
+    sit_cont = {}
+    for chave_id, anos in L["ident"].items():
+        for ano, (_data, atr) in anos.items():
+            ident = (chave_id, ano)
+            va, vb = tot_a.get(ident, {}), tot_b.get(ident)
+            e, l = round(va.get(m0a, 0.0), 2), round((vb or {}).get(m0b, 0.0), 2)
+            if not vb:
+                sit = f"Não {pb}" if pb else f"Sem {tb}"
+            elif abs(e - l) < 0.005:
+                sit = f"{(pb or tb).capitalize()} total"
+            elif l < e:
+                sit = f"{(pb or tb).capitalize()} parcialmente"
+            else:
+                sit = f"{(pb or tb).capitalize()} acima do {pa or ta}"
+            sit_cont[sit] = sit_cont.get(sit, 0) + 1
+            lo, hi = datas_b.get(ident, ("", ""))
+            linha = [atr.get(d["key"]) if atr.get(d["key"]) is not None else "" for d in L["attrs_a"]]
+            linha += [sit, lo, hi]
+            for dd in L["attrs_b"]:
+                vs = (vals_b.get(ident) or {}).get(dd["key"])
+                linha.append(sem if not vs else (next(iter(vs)) if len(vs) == 1 else "(vários)"))
+            linha += [num(va.get(m["key"])) for m in ma] + [num((vb or {}).get(m["key"])) for m in mb] + [str(n_b.get(ident, 0))]
+            w.writerow(linha)
+
+    nome = (spec.get("name") or f"{a['name']} × {b['name']}")[:120]
+    man = builder.propor_cubo(pid, nome, "integrado.csv", buf.getvalue().encode("utf-8"),
+                              origem={"tipo": "integrado", "principal": a["id"], "ligado": b["id"]})
+    man = builder.construir(pid, man["id"], mapping)
+    keys_m = {x["coluna"]: x["key"] for x in mapping}
+    k_pri, k_ult = keys_m[col_pri], keys_m[col_ult]
+    for d in man["dimensions"]:
+        if d.get("kind") == "tempo" and re.search(r"_(ano|mes)$", d["key"]):
+            nome_t = "Ano" if d["key"].endswith("_ano") else "Mês"
+            if d["key"].startswith(k_pri):
+                d["label"] = f"{nome_t} da primeira data ({tb})"
+            elif d["key"].startswith(k_ult):
+                d["label"] = f"{nome_t} da última data ({tb})"
+            else:
+                d["label"] = f"{nome_t} ({ta})"
+    kma = [keys_m[rot_a[m["key"]]] for m in ma]
+    kmb = [keys_m[rot_b[m["key"]]] for m in mb]
+    for x in man["measures"]:
+        if x["key"] == "lancamentos":
+            x["label"] = f"Nº de {_plural(ta)}"  # uma linha por chave
+        if x["key"] == keys_m[col_n]:
+            x["format"] = "number"
+    if len(kma) == 1 and len(kmb) == 1:
+        man["measures"].insert(len(kma) + len(kmb), {
+            "key": "saldo", "label": f"Saldo ({rot_a[ma[0]['key']]} − {rot_b[mb[0]['key']]})", "agg": "sum_expr",
+            "expr": [kma[0], "-", kmb[0]], "format": "currency"})
+
+    # conciliação + totais só das chaves presentes nos dois
+    fora_b = _soma(L["orfas"], ib, mb)
+    origem_a, origem_b = _soma(L["linhas_a"], ia, ma), _soma([r for r, *_ in L["ligadas"]] + L["orfas"], ib, mb)
+    con = sqlite3.connect(builder.pasta(pid, man["id"]) / man["storage"]["file"])
+    try:
+        integ = {k: round(con.execute(f'SELECT COALESCE(SUM("{k}"),0) FROM fato').fetchone()[0], 2) for k in kma + kmb}
+        nk = keys_m[col_n]
+        comum = con.execute(f'SELECT COUNT(*), ' + ", ".join(f'COALESCE(SUM("{k}"),0)' for k in kma + kmb) +
+                            f' FROM fato WHERE "{nk}" > 0').fetchone()
+    finally:
+        con.close()
+    linhas = []
+    for m, k in zip(ma, kma):
+        linhas.append({"medida": rot_a[m["key"]], "origem": origem_a[m["key"]], "no_cubo": integ[k], "fora": 0.0,
+                       "ok": abs(origem_a[m["key"]] - integ[k]) < 0.01})
+    for m, k in zip(mb, kmb):
+        linhas.append({"medida": rot_b[m["key"]], "origem": origem_b[m["key"]], "no_cubo": integ[k], "fora": fora_b[m["key"]],
+                       "ok": abs(origem_b[m["key"]] - integ[k] - fora_b[m["key"]]) < 0.01})
+    rot_comum = [rot_a[m["key"]] for m in ma] + [rot_b[m["key"]] for m in mb]
+    man["integracao"] = {
+        "principal": {"id": a["id"], "name": a["name"], "tipo": tipo_a},
+        "ligado": {"id": b["id"], "name": b["name"], "tipo": tipo_b},
+        "chave": L["pares"], "grao": "chave",
+        "ligacao": {"ligadas": len(L["ligadas"]), "fora": len(L["orfas"]), "por_aproximacao": L["aprox"],
+                    "empenhos": L["identidades"], "empenhos_sem_ligacao": L["identidades"] - L["identidades_ligadas"]},
+        "conciliacao": linhas,
+        "em_comum": {"chaves": comum[0], "totais": {r: round(v, 2) for r, v in zip(rot_comum, comum[1:])}},
+        "situacoes": sit_cont,
+        "regra": (f"Uma linha por {ta}: total {pa or 'do principal'} e total {pb or 'do ligado'} da mesma chave. "
+                  f"{tipo_b} sem {ta} fica fora e é conciliada."),
+    }
     builder._gravar_json(builder.pasta(pid, man["id"]) / "manifest.json", man)
     return man
 

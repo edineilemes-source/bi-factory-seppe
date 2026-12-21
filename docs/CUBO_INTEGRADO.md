@@ -22,3 +22,20 @@ deles numa fato só, ligados por uma chave. Código: `core/cube/integrar.py`; ro
 
 ## Avisos da conferência
 Chave fraca (muitos lançamentos por item), ligação abaixo de 90% e maioria ligada "pelo ano mais recente".
+
+## Fato por chave (padrão desde 2026-12-21)
+Pedido do usuário: a fato integrada deve cruzar as chaves — para cada empenho, o total empenhado e o total
+liquidado da MESMA chave, lado a lado. Agora há dois grãos (escolha em "Como montar a fato"):
+
+| Grão | Uma linha por | Para que serve |
+|---|---|---|
+| **chave** (padrão) | empenho (chave + ano) | empenhado × liquidado × saldo de cada empenho; comparar só os que têm liquidação |
+| lançamento | empenho/reforço/anulação e cada liquidação | ver quando cada fato aconteceu (mês da liquidação) |
+
+Na fato por chave: Valor empenhado (soma de todas as linhas do empenho), Valor liquidado (soma de todas as
+liquidações ligadas àquele empenho; 0 se não houver), Saldo, Nº de liquidações, Nº de empenhos;
+"Situação (liquidação)" = Não liquidado / Liquidado parcialmente / Liquidado total / Liquidado acima do empenhado;
+primeira e última data de liquidação (com Ano/Mês); dimensões do empenho (UG, contrato, ano/mês do empenho) e,
+do ligado, o valor único por empenho (ex.: credor) ou "(vários)", e "(sem liquidação)" quando não há.
+O manifesto guarda a conciliação e os totais só das chaves em comum (`integracao.em_comum`).
+A sugestão de chave reconhece a mesma dimensão quando um cubo tem "(código)" no nome e o outro não.

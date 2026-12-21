@@ -929,3 +929,6 @@ Modelagem → "Juntar cubos": dois assuntos numa fato só pela chave, com concil
 
 ### 2026-12-18 — Roteiro do gráfico
 ECharts em roteiro (modelo → valores → organização → desenho), vários valores por gráfico e comparação de anos mês a mês. Próxima ação: homologação do usuário na 8511.
+
+### 2026-12-21 — Cubo integrado por chave
+"Juntar cubos" monta, por padrão, uma linha por empenho com empenhado, liquidado, saldo e situação da mesma chave. Próxima ação: usuário reconstruir o cubo integrado real na 8511 e conferir.
