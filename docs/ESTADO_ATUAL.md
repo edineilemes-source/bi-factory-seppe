@@ -932,3 +932,6 @@ ECharts em roteiro (modelo → valores → organização → desenho), vários v
 
 ### 2026-12-21 — Cubo integrado por chave
 "Juntar cubos" monta, por padrão, uma linha por empenho com empenhado, liquidado, saldo e situação da mesma chave. Próxima ação: usuário reconstruir o cubo integrado real na 8511 e conferir.
+
+### 2026-12-21 — Cubo integrado genérico
+"Juntar cubos" junta até 10 cubos de qualquer assunto por chave comum e, opcionalmente, pelo tempo. Próxima ação: usuário testar com os cubos reais (Empenho × Liquidação; RH quando houver).

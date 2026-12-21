@@ -97,7 +97,7 @@ def test_cubo_integrado_totais_e_dimensoes_herdadas(cubos):
     # credor só existe na liquidação; no empenho aparece "(não se aplica)"
     r = mod.perguntar(PID, man["id"], {"measures": [{"key": meds["Valor empenhado"]}], "groupBy": [dims["Credor"]]})
     assert {x[dims["Credor"]] for x in r["rows"] if x["m0"]} == {"(não se aplica)"}
-    assert man["integracao"]["ligacao"]["fora"] == 1
+    assert man["integracao"]["ligacao"][0]["fora"] == 1
 
 
 def test_validacoes(cubos):

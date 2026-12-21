@@ -212,7 +212,7 @@ def dispatch(handler, method: str) -> bool:
             _projeto_existe(parts[2])
             body = _json_body(handler)
             if parts[5] == "sugerir":
-                send(integrar.sugerir(parts[2], body.get("principal"), body.get("ligado")))
+                send(integrar.sugerir(parts[2], body.get("principal"), body.get("ligado"), body.get("ligados")))
             elif parts[5] == "diagnostico":
                 send(integrar.diagnosticar(parts[2], body))
             elif parts[5] == "construir":

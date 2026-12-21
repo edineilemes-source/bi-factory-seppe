@@ -216,3 +216,6 @@ fieldset.teachRecem{border-color:var(--accent,#2347e8);background:#f4f7ff}
 .mergeGrao{text-align:left;justify-content:flex-start}
 .mergeGrao input{margin-top:4px;width:16px!important;height:16px!important;min-height:0;flex:none;padding:0}
 .mergeGrao label{display:block!important;font-weight:400;margin:0;text-align:left}
+.mergeLig{align-items:flex-end}
+.mergeKeys select{min-width:160px}
+.mergeTempo td{background:#f4f7ff}
