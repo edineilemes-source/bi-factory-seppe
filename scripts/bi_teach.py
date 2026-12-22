@@ -7,7 +7,9 @@ Etapas de uma sessão de ensino (uma tabela; uma ou mais fontes com as mesmas co
                  viram regras explícitas e reversíveis; o original nunca é alterado
   4. contexto    narração livre do usuário ("ata de reunião") + perguntas-guia
   5. catalogo    pacote para o Claude (prompt). Enquanto a API não está ligada o usuário
-                 executa o prompt manualmente e cola a resposta; o sistema valida
+                 executa o prompt manualmente e cola a resposta; o sistema valida.
+                 As perguntas que vierem na resposta são respondidas ali mesmo e geram
+                 uma nova rodada (novo prompt, nova resposta), quantas vezes for preciso
   6. cubo        cubo construído a partir do catálogo aprovado + regras de limpeza
 
 Privacidade: o prompt leva nomes, estatísticas e poucos exemplos por coluna, com CPF/CNPJ,
@@ -17,6 +19,7 @@ Nada é aprovado sem confirmação explícita.
 from __future__ import annotations
 
 import collections
+import hashlib
 import json
 import re
 import threading
@@ -441,6 +444,104 @@ def salvar_contexto(pid: str, sid: str, body: dict) -> dict:
         return _salvar(pid, s)
 
 
+# ---------------------------------------------------------------- rodadas de perguntas e respostas
+def _pergunta(x) -> str:
+    """Texto da pergunta; a resposta do Claude pode trazê-la como texto ou como objeto."""
+    if isinstance(x, dict):
+        x = x.get("pergunta") or x.get("texto") or x.get("duvida") or json.dumps(x, ensure_ascii=False)
+    return re.sub(r"\s+", " ", str(x or "")).strip()[:1000]
+
+
+def _rodada_em_curso(s: dict) -> dict | None:
+    """Última rodada ainda não incorporada a um catálogo (guardada ou aguardando o Claude)."""
+    r = (s.get("rodadas") or [None])[-1]
+    return r if r and r["status"] != "incorporada" else None
+
+
+def _guardar_respostas(s: dict, body: dict, status: str | None = None) -> dict | None:
+    """Grava as respostas da rodada em curso (substitui o que já estava nela)."""
+    dadas = body.get("respostas") or []
+    if not isinstance(dadas, list):
+        raise ValueError("Respostas inválidas")
+    texto = {_norm(_pergunta(x.get("pergunta"))): str(x.get("resposta") or "").strip()[:4000] for x in dadas if isinstance(x, dict)}
+    perguntas = [q for q in map(_pergunta, (s.get("catalogo") or {}).get("perguntas") or []) if q]
+    respostas = [{"pergunta": q, "resposta": texto.get(_norm(q), "")} for q in perguntas]
+    complemento = str(body.get("complemento") or "").strip()[:20000]
+    atual = _rodada_em_curso(s)
+    if not complemento and not any(x["resposta"] for x in respostas):
+        if atual:  # o usuário apagou tudo
+            s["rodadas"].remove(atual)
+        return None
+    if atual is None:
+        atual = {"n": len(s.get("rodadas") or []) + 1, "status": "guardada"}
+        s.setdefault("rodadas", []).append(atual)
+    atual.update(respostas=respostas, complemento=complemento, respondido_em=_agora())
+    if status:
+        atual["status"] = status
+    return atual
+
+
+def salvar_respostas(pid: str, sid: str, body: dict) -> dict:
+    """Rascunho: guarda o que já foi digitado, sem gerar nova rodada."""
+    with LOCK:
+        s = carregar(pid, sid)
+        if not s.get("catalogo"):
+            raise ValueError("Ainda não há catálogo recebido")
+        _guardar_respostas(s, body)
+        return _salvar(pid, s)
+
+
+def complementar(pid: str, sid: str, body: dict) -> dict:
+    """Respostas às perguntas do Claude + texto livre -> novo prompt para a próxima rodada."""
+    with LOCK:
+        s = carregar(pid, sid)
+        cat = s.get("catalogo")
+        if not cat:
+            raise ValueError("Ainda não há catálogo recebido")
+        if _guardar_respostas(s, body, "aguardando") is None:
+            raise ValueError("Responda ao menos uma pergunta ou escreva um complemento")
+        _ajustar(cat, body.get("campos"))
+        _salvar(pid, s)
+    return {"sessao": s, "prompt": montar_prompt(pid, sid)}
+
+
+def _secao_rodadas(s: dict) -> list[str]:
+    """Catálogo atual e tudo o que o usuário já respondeu, para o Claude completar."""
+    rodadas, cat = s.get("rodadas") or [], s.get("catalogo")
+    if not rodadas:
+        return []
+    out = []
+    if cat:
+        atual = {k: cat.get(k) for k in ("assunto", "resumo", "grao")}
+        atual["campos"] = [{k: c.get(k) for k in ("coluna", "nome_claro", "conceito", "definicao", "tipo", "dimensao", "evidencia", "confianca")} for c in cat["campos"]]
+        atual |= {k: cat.get(k) or [] for k in ("medidas_sugeridas", "hierarquias", "regras_de_negocio")}
+        out += ["", "## Catálogo atual (resposta da rodada anterior)", "```json", json.dumps(atual, ensure_ascii=False, indent=1), "```"]
+        fixos = [f"- {c['coluna']}: " + ", ".join(f"{k} = {c[k] or '(vazio)'}" for k in c["corrigido"]) for c in cat["campos"] if c.get("corrigido")]
+        if fixos:
+            out += ["", "## Correções feitas pelo usuário no catálogo (mantenha)"] + fixos
+    out += ["", "## Respostas do usuário às perguntas (valem mais que qualquer suposição anterior)"]
+    respondidas = {_norm(x["pergunta"]) for r in rodadas for x in r["respostas"] if x["resposta"]}
+    abertas = {}
+    for r in rodadas:
+        out.append(f"### Rodada {r['n']}")
+        for x in r["respostas"]:
+            if x["resposta"]:
+                out += [f"- Pergunta: {x['pergunta']}", f"  Resposta: {x['resposta']}"]
+            elif _norm(x["pergunta"]) not in respondidas:
+                abertas[_norm(x["pergunta"])] = x["pergunta"]
+        if r["complemento"]:
+            out += ["Complemento do usuário:", r["complemento"]]
+    if abertas:
+        out += ["", "## Perguntas que o usuário preferiu não responder (não repita; siga a hipótese mais segura e diga isso)"]
+        out += [f"- {q}" for q in abertas.values()]
+    out += ["", "## O que fazer nesta rodada",
+            "Atualize o catálogo atual com as respostas acima e devolva o JSON COMPLETO, não só o que mudou.",
+            "- Incorpore cada resposta em definições, grão, medidas e regras de negócio; retire as hipóteses que ela resolveu e reveja a confiança.",
+            "- Em \"evidencia\", cite 'resposta do usuário' quando for o caso. Se uma resposta contradisser os dados, diga isso.",
+            "- Em \"perguntas\", traga só dúvidas NOVAS que mudem o cubo. Se não houver, devolva [] para o usuário gerar o cubo."]
+    return out
+
+
 # ---------------------------------------------------------------- 5. pacote/prompt para o Claude
 def _trechos(pid: str, s: dict, docs: list[str]) -> dict:
     """Até 2 trechos por coluna: primeiro os que DEFINEM o termo; no máximo um trecho
@@ -547,12 +648,13 @@ def montar_prompt(pid: str, sid: str) -> dict:
                   for v in mem.get("campos", {}).values()][:60]
     if aprendidos:
         linhas += ["", "## Entendimentos já aprovados neste projeto (mantenha coerência)"] + aprendidos
+    linhas += _secao_rodadas(s)
     linhas += ["", "## Formato da resposta",
                "Responda SOMENTE com um JSON válido, sem texto antes ou depois, neste formato:", "```json", ESQUEMA, "```",
                "Inclua TODAS as colunas da tabela em \"campos\", com o nome exatamente igual."]
     texto = "\n".join(linhas)
     return {"prompt": texto, "caracteres": len(texto), "colunas": len(s["colunas"]),
-            "trechos": sum(len(v) for v in trechos.values())}
+            "trechos": sum(len(v) for v in trechos.values()), "rodada": len(s.get("rodadas") or []) + 1}
 
 
 # ---------------------------------------------------------------- resposta do Claude
@@ -580,8 +682,14 @@ def receber_resposta(pid: str, sid: str, body: dict) -> dict:
     if not isinstance(texto, str) or len(texto) > 400_000:
         raise ValueError("Resposta vazia ou grande demais")
     d = _extrair_json(texto)
+    marca = hashlib.sha256(json.dumps(d, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     with LOCK:
         s = carregar(pid, sid)
+        antes = s.get("catalogo") or {}
+        em_curso = _rodada_em_curso(s)
+        aguardando = em_curso if em_curso and em_curso["status"] == "aguardando" else None
+        if aguardando and antes.get("marca") == marca:
+            raise ValueError("Esta é a mesma resposta da rodada anterior. Copie a resposta que o Claude deu ao novo pacote.")
         por_norm = {_norm(c["coluna"]): c["coluna"] for c in s["colunas"]}
         campos, avisos, vistos = [], [], set()
         for f in d.get("campos") or []:
@@ -617,18 +725,57 @@ def receber_resposta(pid: str, sid: str, body: dict) -> dict:
                 if c["coluna"] in faltando:
                     campos.append({"coluna": c["coluna"], "nome_claro": c["nome_claro"], "conceito": "", "definicao": "",
                                    "tipo": "nao_usar", "dimensao": "", "evidencia": "sem resposta", "confianca": 0})
+        # o que o usuário corrigiu à mão não é desfeito por uma nova resposta
+        fixos = {c["coluna"]: c for c in antes.get("campos") or [] if c.get("corrigido")}
+        for c in campos:
+            f = fixos.get(c["coluna"])
+            if f:
+                if any(_norm(c[k]) != _norm(f[k]) for k in f["corrigido"]):
+                    avisos.append(f"{c['coluna']}: mantida a sua correção; o Claude propôs {c['tipo']}"
+                                  + (f", dimensão {c['dimensao']}" if c["dimensao"] else "") + f", nome {c['nome_claro']}")
+                c.update({k: f[k] for k in f["corrigido"]}, corrigido=f["corrigido"])
+                if c["tipo"] not in ("codigo", "descricao", "documento"):
+                    c["dimensao"] = ""
+                elif not c["dimensao"]:
+                    c["dimensao"] = c["nome_claro"]
         if not any(c["tipo"] == "valor" for c in campos):
             avisos.append("Nenhum campo foi classificado como valor; o cubo precisa de ao menos um.")
         ordem = {c["coluna"]: i for i, c in enumerate(s["colunas"])}
         campos.sort(key=lambda c: ordem[c["coluna"]])
         lista = lambda k, n: [x for x in (d.get(k) or []) if isinstance(x, (dict, str))][:n]  # noqa: E731
-        s["catalogo"] = {"status": "proposto", "recebido_em": _agora(), "origem": body.get("origem") or "manual",
+        if aguardando:
+            aguardando["status"] = "incorporada"
+        ja = {_norm(x["pergunta"]) for r in s.get("rodadas") or [] for x in r["respostas"] if x["resposta"]} if aguardando else set()
+        perguntas = [q for q in dict.fromkeys(map(_pergunta, lista("perguntas", 30))) if q and _norm(q) not in ja]
+        s["catalogo"] = {"status": "proposto", "marca": marca, "recebido_em": _agora(), "origem": body.get("origem") or "manual",
                          "assunto": str(d.get("assunto") or s["assunto"])[:120], "resumo": str(d.get("resumo") or "")[:2000],
                          "grao": str(d.get("grao") or "")[:500], "campos": campos,
                          "medidas_sugeridas": lista("medidas_sugeridas", 20), "hierarquias": lista("hierarquias", 10),
-                         "regras_de_negocio": lista("regras_de_negocio", 30), "perguntas": lista("perguntas", 30),
+                         "regras_de_negocio": lista("regras_de_negocio", 30), "perguntas": perguntas,
                          "avisos": avisos}
         return _salvar(pid, s)
+
+
+def _ajustar(cat: dict, campos) -> None:
+    """Aplica as correções do usuário e registra quais atributos ele mudou."""
+    ajustes = {a.get("coluna"): a for a in (campos or []) if isinstance(a, dict)}
+    for c in cat["campos"]:
+        a = ajustes.get(c["coluna"])
+        if not a:
+            continue
+        antes = dict(c)
+        if a.get("tipo") in TIPOS:
+            c["tipo"] = a["tipo"]
+        for k in ("nome_claro", "dimensao", "definicao"):
+            if k in a:
+                c[k] = str(a[k] or "").strip()[:600 if k == "definicao" else 120]
+        if c["tipo"] not in ("codigo", "descricao", "documento"):
+            c["dimensao"] = ""
+        elif not c["dimensao"]:
+            raise ValueError(f"Informe a dimensão de {c['coluna']}")
+        mudou = [k for k in ("tipo", "dimensao", "nome_claro") if c[k] != antes[k]]
+        if mudou:
+            c["corrigido"] = sorted({*antes.get("corrigido", []), *mudou})
 
 
 def aprovar_catalogo(pid: str, sid: str, body: dict) -> dict:
@@ -638,23 +785,13 @@ def aprovar_catalogo(pid: str, sid: str, body: dict) -> dict:
         cat = s.get("catalogo")
         if not cat:
             raise ValueError("Ainda não há catálogo recebido")
-        ajustes = {a.get("coluna"): a for a in (body.get("campos") or []) if isinstance(a, dict)}
-        for c in cat["campos"]:
-            a = ajustes.get(c["coluna"])
-            if a:
-                if a.get("tipo") in TIPOS:
-                    c["tipo"] = a["tipo"]
-                for k in ("nome_claro", "dimensao", "definicao"):
-                    if k in a:
-                        c[k] = str(a[k] or "").strip()[:600 if k == "definicao" else 120]
-                if c["tipo"] not in ("codigo", "descricao", "documento"):
-                    c["dimensao"] = ""
-                elif not c["dimensao"]:
-                    raise ValueError(f"Informe a dimensão de {c['coluna']}")
+        _ajustar(cat, body.get("campos"))
         if not any(c["tipo"] == "valor" for c in cat["campos"]):
             raise ValueError("Classifique ao menos um campo como valor")
         if body.get("confirm") is not True:
             raise ValueError("Confirme a aprovação do catálogo")
+        if "respostas" in body or "complemento" in body:  # digitado e não enviado ao Claude: fica guardado
+            _guardar_respostas(s, body)
         cat.update(status="aprovado", aprovado_em=_agora(), aprovado_por=str(body.get("by") or "")[:80])
         mem = memoria(pid)
         for c in cat["campos"]:

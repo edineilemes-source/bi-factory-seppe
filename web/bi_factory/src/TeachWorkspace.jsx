@@ -19,6 +19,9 @@ async function call(url,{method="GET",body}={}){
  if(!r.ok)throw Error(d.error||"Erro HTTP "+r.status);
  return d;
 }
+/* Rodada de perguntas ainda não incorporada ao catálogo (guardada ou aguardando o Claude). */
+const emCurso=s=>{const r=(s?.rodadas||[]).at(-1);return r&&r.status!=="incorporada"?r:null};
+const textoPergunta=r=>typeof r==="string"?r:r?.pergunta||r?.texto||r?.duvida||JSON.stringify(r);
 const MAX_PLANILHA_MB=80;
 const mb=n=>n<104858?Math.max(1,Math.round(n/1024))+" KB":(n/1048576).toLocaleString("pt-BR",{maximumFractionDigits:1})+" MB";
 /* Planilha vai em binário (sem base64): aceita arquivos grandes, até 80 MB. */
@@ -54,7 +57,7 @@ export default function TeachWorkspace({project,subject,onSubject,onExit,onProdu
  useEffect(()=>{if(subject==="novo"||!subject||s?.id===subject)return;let vivo=true;
   run("Abrindo o assunto…",async()=>{const x=await call(base+"/ensino/"+subject);
    const m=x.cubo?.id?await call(base+"/cubes/"+x.cubo.id).catch(()=>null):null;
-   if(!vivo)return;setS(x);setMan(m);ir(x.catalogo?.status==="aprovado"?"cubo":x.etapa||"traducao")});
+   if(!vivo)return;setS(x);setMan(m);ir(x.catalogo&&(x.catalogo.status!=="aprovado"||emCurso(x)?.status==="aguardando")?"catalogo":x.catalogo?"cubo":x.etapa||"traducao")});
   return()=>{vivo=false}},[subject,base]);// eslint-disable-line
  const save=(etapa,body,next)=>run("Salvando…",async()=>{const x=await call(base+"/ensino/"+s.id+"/"+etapa,{method:"POST",body});setS(x);ir(next)});
  const comecar=(ids,nome)=>run("Lendo as planilhas e preparando a tradução…",async()=>{
@@ -199,26 +202,59 @@ function Contexto({s,docs,perguntas,busy,onSave}){
  </div>;
 }
 
+/* Prompt pronto + caixa da resposta: usado na primeira vez e em cada nova rodada. */
+function PacoteClaude({prompt,resp,setResp,busy,copiar,enviar,rodada}){
+ return <>
+  {prompt&&<div className="teachPrompt">
+   <div className="row"><b>Prompt pronto{rodada?` (rodada ${rodada})`:""}</b><small>{fmt(prompt.caracteres)} caracteres · {prompt.colunas} campos · {prompt.trechos} trecho(s) de documentos</small><button onClick={copiar}>Copiar prompt</button></div>
+   <textarea aria-label="Prompt para o Claude" readOnly rows={12} value={prompt.prompt} onFocus={e=>e.target.select()}/>
+   <ol className="hint"><li>Copie o prompt e cole numa conversa nova no Claude.</li><li>Quando ele responder, copie a resposta inteira.</li><li>Cole abaixo e clique em Validar.</li></ol>
+  </div>}
+  <label className="block">Resposta do Claude{rodada?` (rodada ${rodada})`:""}<textarea aria-label="Resposta do Claude" rows={10} value={resp} onChange={e=>setResp(e.target.value)} placeholder="Cole aqui a resposta (o JSON)"/></label>
+  <button className="primary" disabled={!resp.trim()||!!busy} onClick={enviar}>Validar resposta</button>
+ </>;
+}
+
+/* Perguntas do Claude, uma caixa para cada, e o texto livre. O que é digitado fica salvo ao sair da caixa. */
+function Perguntas({perguntas,r,muda,onBlur,aprovado}){
+ return <div className="teachPerguntas">
+  <h4>{perguntas.length?"Perguntas do Claude":"O Claude não tem mais perguntas"}</h4>
+  <p className="hint">{perguntas.length?"Responda as que souber e deixe em branco as que quiser ignorar. As respostas geram um novo pacote, e o Claude completa o catálogo.":"Você já pode gerar o cubo. Se ainda quiser acrescentar algo, escreva abaixo e gere uma nova rodada."}{aprovado?" O cubo atual continua valendo até você aprovar o catálogo atualizado.":""}</p>
+  {perguntas.map((q,i)=><label key={q} className="block"><span><b>{i+1}.</b> {q}</span><textarea rows={2} maxLength={4000} value={r.respostas[q]||""} placeholder="Sua resposta (opcional)" onBlur={onBlur} onChange={e=>muda({...r,respostas:{...r.respostas,[q]:e.target.value}})}/></label>)}
+  <label className="block"><span><b>Complementar</b> (texto livre)</span><textarea rows={5} maxLength={20000} value={r.complemento} placeholder="Algo que as perguntas não cobriram, uma correção ou uma regra do negócio" onBlur={onBlur} onChange={e=>muda({...r,complemento:e.target.value})}/></label>
+ </div>;
+}
+
 function Catalogo({s,base,busy,run,setS,setMsg,onApproved}){
  const [prompt,setPrompt]=useState(null),[resp,setResp]=useState(""),[aj,setAj]=useState({});
- const cat=s.catalogo;
+ const cat=s.catalogo,topo=useRef(null),url=base+"/ensino/"+s.id;
+ const perguntas=(cat?.perguntas||[]).map(textoPergunta);
+ const doRascunho=x=>{const e=emCurso(x);return{respostas:Object.fromEntries((e?.respostas||[]).map(y=>[y.pergunta,y.resposta])),complemento:e?.complemento||""}};
+ const [r,setR]=useState(()=>doRascunho(s)),[mudou,setMudou]=useState(false);
+ const aguardando=emCurso(s)?.status==="aguardando",rodada=(s.rodadas||[]).length+1;
+ const passadas=(s.rodadas||[]).filter(x=>x.status==="incorporada");
+ const temResposta=!!r.complemento.trim()||perguntas.some(q=>(r.respostas[q]||"").trim());
+ const corpoRespostas=()=>({respostas:perguntas.map(q=>({pergunta:q,resposta:r.respostas[q]||""})),complemento:r.complemento});
+ const mudaR=x=>{setR(x);setMudou(true)};
+ const rascunho=()=>{if(mudou)call(url+"/respostas",{method:"POST",body:corpoRespostas()}).then(x=>setS(a=>a?.id===x.id?{...a,rodadas:x.rodadas}:a)).catch(()=>{})};
+ // voltou à página com uma rodada aberta: o pacote já respondido reaparece
+ useEffect(()=>{if(cat&&aguardando&&!prompt)call(url+"/prompt").then(setPrompt).catch(()=>{})},[]);// eslint-disable-line
+ const complementar=()=>run("Montando o novo pacote para o Claude…",async()=>{
+  const x=await call(url+"/complementar",{method:"POST",body:{...corpoRespostas(),campos:Object.values(aj)}});
+  setS(x.sessao);setAj({});setPrompt(x.prompt);setMudou(false);setResp("");setMsg("Novo pacote pronto. Copie, cole no Claude e traga a resposta.")});
  const gerar=()=>run("Montando o pacote para o Claude…",async()=>setPrompt(await call(base+"/ensino/"+s.id+"/prompt")));
  const copiar=async()=>{try{await navigator.clipboard.writeText(prompt.prompt);setMsg("Prompt copiado. Cole no Claude.")}catch{setMsg("Não consegui copiar automaticamente: selecione o texto e copie (Ctrl+C).")}};
- const enviar=()=>run("Validando a resposta…",async()=>{const x=await call(base+"/ensino/"+s.id+"/resposta",{method:"POST",body:{texto:resp,origem:"manual"}});setS(x);setAj({});setResp("")});
+ const enviar=()=>run("Validando a resposta…",async()=>{const x=await call(base+"/ensino/"+s.id+"/resposta",{method:"POST",body:{texto:resp,origem:"manual"}});setS(x);setAj({});setResp("");setPrompt(null);setR(doRascunho(x));setMudou(false);
+  setMsg(x.catalogo.perguntas.length?`Catálogo atualizado. O Claude trouxe ${x.catalogo.perguntas.length} pergunta(s).`:"Catálogo atualizado, sem novas perguntas. Você já pode gerar o cubo.");
+  requestAnimationFrame(()=>topo.current?.scrollIntoView({behavior:"smooth",block:"start"}))});
  const campo=c=>({...c,...(aj[c.coluna]||{})});
  const muda=(col,p)=>setAj(a=>({...a,[col]:{...(a[col]||{}),coluna:col,...p}}));
- const aprovar=()=>run("Aprovando o catálogo…",async()=>onApproved(await call(base+"/ensino/"+s.id+"/aprovar",{method:"POST",body:{confirm:true,campos:Object.values(aj)}})));
- return <div>
+ const aprovar=()=>run("Aprovando o catálogo…",async()=>onApproved(await call(base+"/ensino/"+s.id+"/aprovar",{method:"POST",body:{confirm:true,campos:Object.values(aj),...corpoRespostas()}})));
+ return <div ref={topo} className="teachCat">
   {!cat&&<>
    <p className="hint">Enquanto a API do Claude não está ligada, você faz esse papel: gere o pacote, cole no Claude (claude.ai ou Claude no Google Cloud), e traga a resposta de volta. Vão apenas nomes, estatísticas e poucos exemplos mascarados — nunca a planilha.</p>
    <button className="primary" disabled={!!busy} onClick={gerar}>{prompt?"Gerar de novo":"Gerar pacote para o Claude"}</button>
-   {prompt&&<div className="teachPrompt">
-    <div className="row"><b>Prompt pronto</b><small>{fmt(prompt.caracteres)} caracteres · {prompt.colunas} campos · {prompt.trechos} trecho(s) de documentos</small><button onClick={copiar}>Copiar prompt</button></div>
-    <textarea aria-label="Prompt para o Claude" readOnly rows={12} value={prompt.prompt} onFocus={e=>e.target.select()}/>
-    <ol className="hint"><li>Copie o prompt e cole numa conversa nova no Claude.</li><li>Quando ele responder, copie a resposta inteira.</li><li>Cole abaixo e clique em Validar.</li></ol>
-   </div>}
-   <label className="block">Resposta do Claude<textarea aria-label="Resposta do Claude" rows={10} value={resp} onChange={e=>setResp(e.target.value)} placeholder="Cole aqui a resposta (o JSON)"/></label>
-   <button className="primary" disabled={!resp.trim()||!!busy} onClick={enviar}>Validar resposta</button>
+   <PacoteClaude {...{prompt,resp,setResp,busy,copiar,enviar}}/>
   </>}
   {cat&&<>
    <p><b>{cat.assunto}</b> — {cat.resumo}</p>
@@ -236,9 +272,15 @@ function Catalogo({s,base,busy,run,setS,setMsg,onApproved}){
    {cat.medidas_sugeridas?.length>0&&<><h4>Medidas sugeridas</h4><ul>{cat.medidas_sugeridas.map((m,i)=><li key={i}>{typeof m==="string"?m:<><b>{m.nome}</b> = {m.formula} <small>{m.por_que}</small></>}</li>)}</ul><p className="hint">Medidas calculadas ainda são propostas: entram no cubo numa próxima etapa.</p></>}
    {cat.hierarquias?.length>0&&<><h4>Hierarquias</h4><ul>{cat.hierarquias.map((h,i)=><li key={i}>{typeof h==="string"?h:<><b>{h.nome}:</b> {(h.niveis||[]).join(" › ")}</>}</li>)}</ul></>}
    {cat.regras_de_negocio?.length>0&&<><h4>Regras de negócio</h4><ul>{cat.regras_de_negocio.map((r,i)=><li key={i}>{typeof r==="string"?r:JSON.stringify(r)}</li>)}</ul></>}
-   {cat.perguntas?.length>0&&<><h4>Perguntas do Claude</h4><ul>{cat.perguntas.map((r,i)=><li key={i}>{typeof r==="string"?r:JSON.stringify(r)}</li>)}</ul><p className="hint">Se quiser responder, volte em “Contar o contexto”, acrescente as respostas e gere o pacote de novo.</p></>}
-   {cat.status==="aprovado"?<p role="status">Catálogo aprovado {cat.aprovado_em?new Date(cat.aprovado_em).toLocaleString("pt-BR"):""}. Para mudar um campo, corrija na etapa Cubo. <button className="linkish" disabled={!!busy} onClick={()=>setS({...s,catalogo:null})}>Refazer com outra resposta do Claude</button></p>:
-    <div className="row"><button className="primary" disabled={!!busy} onClick={aprovar}>Aprovar catálogo e gerar o cubo</button><button disabled={!!busy} onClick={()=>setS({...s,catalogo:null})}>Colar outra resposta</button></div>}
+   {passadas.length>0&&<details className="teachMais"><summary>O que você já respondeu ({passadas.length} rodada(s))</summary>
+    {passadas.map(p=><div key={p.n}><b>Rodada {p.n}</b><ul>{p.respostas.filter(x=>x.resposta).map(x=><li key={x.pergunta}>{x.pergunta}<br/><b>{x.resposta}</b></li>)}{p.complemento&&<li>Complemento<br/><b>{p.complemento}</b></li>}</ul></div>)}</details>}
+   <Perguntas {...{perguntas,r}} muda={mudaR} onBlur={rascunho} aprovado={cat.status==="aprovado"}/>
+   <div className="row"><button className={temResposta&&(!aguardando||mudou)?"primary":""} disabled={!!busy||!temResposta} onClick={complementar}>{aguardando?"Gerar o pacote de novo":"Gerar novo pacote com as respostas"}</button>
+    {cat.status!=="aprovado"&&<button className={temResposta?"":"primary"} disabled={!!busy} onClick={aprovar}>{temResposta?"Gerar o cubo sem nova rodada":"Aprovar catálogo e gerar o cubo"}</button>}
+    {cat.status!=="aprovado"&&<button className="linkish" disabled={!!busy} onClick={()=>setS({...s,catalogo:null})}>Colar outra resposta</button>}</div>
+   {aguardando&&mudou&&<p className="hint">Você mudou as respostas depois de gerar o pacote. Gere de novo antes de copiar.</p>}
+   {aguardando&&!mudou&&<PacoteClaude {...{prompt,resp,setResp,busy,copiar,enviar,rodada}}/>}
+   {cat.status==="aprovado"&&<p role="status">Catálogo aprovado {cat.aprovado_em?new Date(cat.aprovado_em).toLocaleString("pt-BR"):""}. Para mudar um campo, corrija na etapa Cubo. <button className="linkish" disabled={!!busy} onClick={()=>setS({...s,catalogo:null})}>Refazer com outra resposta do Claude</button></p>}
   </>}
  </div>;
 }

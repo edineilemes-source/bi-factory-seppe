@@ -1118,3 +1118,10 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Entrega: `scripts/bi_exclusao.py` monta o plano (planilha → assuntos → cubos → integrados), mostra tudo antes e exige confirmação com a assinatura do que foi mostrado. A exclusão vai para a lixeira do projeto, com restauração; "Apagar de vez" remove também a análise do banco. Planilha usada por outro assunto ou projeto fica. Campos do dicionário voltam ao que outro assunto aprovado ensinou. Produtos não são apagados: ficam sem fonte e são listados. O glossário de siglas do projeto não é alterado.
 - Telas: Excluir no cartão do assunto, dentro do assunto, em cada planilha e em cada cubo (com o código do cubo visível); Lixeira na lista de assuntos.
 - Testes: `tests/test_exclusao.py` e percurso no Chrome em `tests/e2e/test_teach_sequence.py`, com dados sintéticos. Não verificado com os dados reais.
+
+## 2026-12-22 — Perguntas do Claude respondidas no próprio catálogo, em rodadas
+
+- Pedido do usuário: responder ali mesmo as perguntas que vêm no JSON, uma caixa por pergunta mais texto livre, gerar novo pacote e nova resposta, e repetir até mandar gerar o cubo, sem voltar ao questionário.
+- Entrega: `bi_teach.complementar` e `bi_teach.salvar_respostas` (rotas `/complementar` e `/respostas`). O novo prompt leva o catálogo atual, todas as respostas dadas, o complemento, as correções manuais e as perguntas ignoradas (para não repetir), e pede o JSON completo. Pergunta respondida não volta; correção manual não é desfeita por resposta nova; a mesma resposta colada duas vezes é recusada; o digitado fica salvo ao sair da caixa. Funciona também com o cubo pronto: o mesmo cubo é reconstruído depois da nova aprovação.
+- Testes: `tests/test_teach_flow.py::test_rodadas_de_perguntas` e `tests/e2e/test_teach_rounds.py` (Chrome, dados sintéticos). Não verificado com os dados reais nem com resposta real do Claude à segunda rodada.
+- Próxima ação: homologar na 8511 com o assunto Pagamento.

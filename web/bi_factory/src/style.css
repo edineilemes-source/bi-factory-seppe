@@ -171,6 +171,11 @@ aside.side{background:none;color:inherit;padding:0}
 .teachAsk{display:grid;gap:8px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;padding:12px 14px;margin:8px 0 14px}
 .teachAsk h4{margin:0}
 .teachAsk label{display:flex;gap:8px;align-items:center}
+.teachPerguntas{border:1px solid #FED7AA;background:#FFF7ED;border-radius:10px;padding:14px 16px;margin:16px 0}
+.teachPerguntas h4{margin:0}
+.teachPerguntas .hint{border:0;margin:4px 0 8px;padding:0}
+.teachPerguntas textarea{width:100%;font:inherit}
+.teachCat{scroll-margin-top:90px}
 .teachFinding{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff}
 .teachFinding.info{background:#F6F8FB}
 .teachFinding p{margin:6px 0}
