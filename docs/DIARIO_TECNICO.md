@@ -1104,3 +1104,10 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Testes: `tests/e2e/test_teach_sequence.py` percorre tudo no Chrome com dados sintéticos.
 - Limitações: `tests/e2e/test_unified_react_workspace.py` (fora do CI) já falhava em 339a393 e continua falhando. Não verificado com os dados reais.
 - Próxima ação: homologar na 8511; pendente a saída de `scripts/conferir_cubos.py` para liquidado × pago.
+
+## 2026-12-22 — Resultado da conferência real (10 cubos)
+
+- Tempo único confirmado em Pago, Liquidação e nos cubos de Empenho; 4 cubos integrados seguem no formato antigo.
+- Liquidado x pago: não é leitura nem repetição. Em Pago, 223.012 de 338.544 linhas vêm com pago zero na origem, 0 valores não lidos e 5 repetidos; a extração de Liquidação mostra o mesmo padrão. A coluna de pago da origem não representa o total pago; significado a confirmar.
+- cub-8165a3213346 (aprovado) e cub-a3cd88ec6fe2 têm liquidado de 15,35 bi contra 27,97 bi na origem. cub-134e8f43170c confere com a origem.
+- Entrega: `scripts/comparar_cubos.py` (só leitura) cruza dois cubos por código, valor e data.
