@@ -32,7 +32,11 @@ def main(conferir: bool = False) -> int:
         pid, cid = c["project_id"], c["id"]
         man = builder.carregar(pid, cid)
         cols = [m["coluna"] for m in man["mapping"] if m.get("papel") == "tempo"]
-        if not man.get("storage") or man.get("integracao") or not cols or man.get("time_dimension"):
+        motivo = ("já tem o Tempo único" if man.get("time_dimension") else "ainda não construído" if not man.get("storage")
+                  else "cubo integrado: junte de novo em “Juntar cubos”" if man.get("integracao")
+                  else "sem coluna de data no mapeamento" if not cols else "")
+        if motivo:
+            print(f"Cubo “{man['name']}” ({cid}): não convertido — {motivo}.")
             continue
         pasta = builder.pasta(pid, cid)
         print(f"\nCubo “{man['name']}” ({cid}): datas em " + ", ".join(cols))

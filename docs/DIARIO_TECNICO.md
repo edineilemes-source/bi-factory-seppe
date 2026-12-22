@@ -1090,3 +1090,9 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - `scripts/reconstruir_tempo_cubos.py` migra todos os cubos não integrados: totais têm de bater; cubo aprovado só continua aprovado se nenhuma dimensão ou medida de antes sumir.
 - Testes: `tests/test_cube_tempo_partes.py`, `scripts/test_cube_schema.mjs`; migração ensaiada a partir da versão 318190b com 338 mil linhas fictícias (consulta por quadrimestre em 0,2 s).
 - Limitações: hora/minuto não entram (pedem uma dimensão Hora própria); cubos integrados antigos seguem funcionando no formato anterior até serem juntados de novo. Não verificado com dados reais nem no navegador.
+
+## 2026-12-22 — Conferência dos cubos
+
+- Execução real do usuário em `/workspaces/bi-factory-cubo`: 8511 no ar com a119b80 e 10 cubos guardados. A reconstrução respondeu "Nenhum cubo precisava", sem dizer o motivo por cubo; estado da conversão ainda não confirmado.
+- Entrega: `scripts/conferir_cubos.py` (só leitura: situação do Tempo, totais por ano, valores não lidos, formato ambíguo 1.234 e repetição de valor no mesmo documento). `scripts/reconstruir_tempo_cubos.py` passa a informar por que cada cubo não foi convertido.
+- Pendente: diferença entre liquidado (~R$ 29 bi) e pago (~R$ 5 bi) no cubo Pagamento; causa não determinada.
