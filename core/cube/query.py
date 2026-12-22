@@ -135,7 +135,8 @@ MAX_MEDIDAS = 8
 
 def _virtuais(man: dict) -> list[dict]:
     """Dimensões calculadas na hora, sem reconstruir o cubo:
-    "Mês (jan–dez)" de cada data (para comparar anos mês a mês: eixo = mês, séries = ano)."""
+    "Mês (jan–dez)" de cada data (para comparar anos mês a mês: eixo = mês, séries = ano)
+    e "Dia (1–31)"."""
     out = []
     for d in man["dimensions"]:
         if d.get("kind") == "tempo" and d["key"].endswith("_mes"):
@@ -143,7 +144,11 @@ def _virtuais(man: dict) -> list[dict]:
             ano = next((x for x in man["dimensions"] if x["key"] == base + "_ano"), None)
             sufixo = (" " + ano["label"][3:].strip()) if ano and ano["label"].lower().startswith("ano ") else ""
             out.append({"key": base + "_mesdoano", "label": "Mês (jan–dez)" + sufixo, "kind": "tempo", "virtual": True,
-                        "sql": f'substr("{d["key"]}", 6, 2)', "cardinality": 12, "source": d.get("source")})
+                        "sql": f"CASE WHEN length(\"{base}\") >= 7 THEN substr(\"{base}\", 6, 2) ELSE '(sem data)' END",
+                        "cardinality": 12, "source": d.get("source")})
+            out.append({"key": base + "_diadomes", "label": "Dia (1–31)" + sufixo, "kind": "tempo", "virtual": True,
+                        "sql": f"CASE WHEN length(\"{base}\") >= 10 THEN substr(\"{base}\", 9, 2) ELSE '(sem data)' END",
+                        "cardinality": 31, "source": d.get("source")})
     return out
 
 

@@ -42,3 +42,12 @@ assert.equal(s2.dimensoes[0].chaveTipo,"descricao");
 assert.equal(destino({tipo:"valor"}),"Tabela fato · medida (somada)");
 assert.equal(destino({tipo:"descricao",dimensao:"UG"}),"Dimensão UG · descrição");
 console.log("Esquema do cubo (etapa 6): fato, dimensões e Tempo separados OK.");
+// Ano, Mês e Dia em colunas separadas = uma dimensão Tempo só (prévia, antes de construir)
+const partes=[{coluna:"Ano",nome_claro:"Ano do pagamento",tipo:"data"},{coluna:"Dia",nome_claro:"Dia do pagamento",tipo:"data"},
+ {coluna:"Mês",nome_claro:"Mês do pagamento",tipo:"data"},{coluna:"Total Pago",nome_claro:"Valor pago",tipo:"valor"}];
+const tp=esquema(partes).dimensoes;
+assert.equal(tp.length,1);assert.equal(tp[0].nome,"Tempo");assert.equal(tp[0].chave.coluna,"Ano + Mês + Dia");assert.equal(tp[0].chave.nome,"Data do pagamento");
+assert.deepEqual(esquema(partes.slice(0,1).concat(partes[2],partes[3])).dimensoes[0].niveis,["Ano","Mês"]);
+const mp={time_parts:[{columns:["Ano","Mês","Dia"]}],warnings:["aviso"],dimensions:[{source:"Ano + Mês + Dia",key:"data_do_pagamento",kind:"tempo",cardinality:900}]};
+assert.equal(esquema(partes,mp).dimensoes[0].valores,900);assert.ok(esquema(partes,mp).avisos.includes("aviso"));
+console.log("Ano + Mês + Dia em colunas separadas: uma dimensão Tempo OK.");

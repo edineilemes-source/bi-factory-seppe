@@ -1,3 +1,4 @@
+import {juntarTempo} from "./cubeSchema.js";
 import React,{useCallback,useEffect,useState} from "react";
 
 /* Cubo genérico do projeto: tabela -> papéis das colunas -> cubo -> aprovação -> Editor Visual.
@@ -128,6 +129,7 @@ export default function CubeWorkspace({projectId,registry,analysisId}){
    <div className="actions"><button disabled={!!busy} onClick={build}>{built?"Reconstruir cubo":"Construir cubo"}</button>
     {built&&<button disabled={!!busy||man.status==="aprovado"} onClick={approve}>{man.status==="aprovado"?"Aprovado":"Aprovar para produtos"}</button>}</div>
    {built&&<>
+    {man.warnings?.length>0&&<div className="teachFinding" role="alert"><b>Pontos de atenção</b><ul>{man.warnings.map((a,i)=><li key={i}>{a}</li>)}</ul></div>}
     <h4>Dimensões</h4>
     <table><thead><tr><th>Dimensão</th><th>Campo da planilha</th><th>Valores diferentes</th><th>Nos filtros e eixos dos gráficos</th></tr></thead><tbody>
      {man.dimensions.map(d=><tr key={d.key}><td>{d.label}</td><td>{d.kind==="derivada"?"calculada a partir de "+d.source:d.source}</td><td>{(d.cardinality||0).toLocaleString("pt-BR")}</td>
@@ -147,18 +149,19 @@ export default function CubeWorkspace({projectId,registry,analysisId}){
 }
 
 function CubePreview({mapping}){
- const dims=new Map();const tempo=[],valores=[],docs=[];
+ const dims=new Map();const datas=[],valores=[],docs=[];
  for(const m of mapping){
   if(m.papel==="medida")valores.push(m);
-  else if(m.papel==="tempo")tempo.push(m);
+  else if(m.papel==="tempo")datas.push({coluna:m.coluna,nome:m.label||m.coluna});
   else if(m.papel==="chave")docs.push(m);
   else if(m.papel==="dimensao"||m.papel==="degenerada"){const g=m.grupo||m.coluna;dims.set(g,[...(dims.get(g)||[]),m])}
  }
+ const tempo=juntarTempo(datas);
  return <div className="cubePreview" aria-label="Como o cubo vai ficar">
   <h4>Como o cubo vai ficar</h4>
   <div className="cubePreviewGrid">
    <div><b>Dimensões</b> <small>(por onde filtrar e agrupar)</small><ul>
-    {tempo.map(m=><li key={m.coluna}><b>Tempo</b> — {m.coluna} <small>→ ano, mês e data</small></li>)}
+    {tempo.map(m=><li key={m.coluna}><b>Tempo</b> — {m.coluna} <small>→ {(m.niveis||["ano","mês","data"]).join(", ").toLowerCase()}</small></li>)}
     {[...dims].map(([g,ms])=><li key={g}><b>{g}</b> — {ms.map(m=>(m.parte==="codigo"?"código: ":"descrição: ")+m.coluna).join(" · ")}</li>)}
     {docs.map(m=><li key={m.coluna}><b>{m.grupo||m.coluna}</b> — {m.coluna} <small>(CPF/CNPJ mascarado; tipo de pessoa calculado)</small></li>)}
     {!tempo.length&&!dims.size&&!docs.length&&<li>Nenhuma dimensão definida.</li>}

@@ -3,7 +3,7 @@
  */
 (()=>{
 "use strict";
-const LAB_BUILD="bi-factory-editor-oficial-8507-r4-roteiro";
+const LAB_BUILD="bi-factory-editor-oficial-8507-r5-tempo";
 const OFFICIAL_PARAMS=new URLSearchParams(location.search);
 let OFFICIAL_PRODUCT_ID=OFFICIAL_PARAMS.get("product")||null;
 const OFFICIAL_PREVIEW=OFFICIAL_PARAMS.get("mode")==="preview";

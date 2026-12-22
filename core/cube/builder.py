@@ -20,8 +20,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import packs
-from .profile import data_iso, ler_tabela, numero, perfil, propor
+from . import packs, tempo
+from .profile import chave, data_iso, ler_tabela, numero, perfil, propor
 
 SCHEMA = "bi-factory-cube-v1"
 ROOT = Path(__file__).resolve().parents[2]
@@ -250,22 +250,48 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
         pack_id = man.get("pack", "generico")
         presentes = {m["conceito"] for m in mapa if m.get("conceito")}
 
-        dims, medidas, cols_sql, extratores = [], [], [], []
+        dims, medidas, cols_sql, extratores, avisos, compostas = [], [], [], [], [], []
+
+        def add_tempo(k, rotulo, origem, iso, colunas_origem=None):
+            extratores.extend([iso, lambda r: iso(r)[:4] or SEM_DATA,
+                               lambda r: (lambda v: v[:7] if len(v) >= 7 else SEM_DATA)(iso(r))])
+            cols_sql.extend([(k, "TEXT"), (k + "_ano", "TEXT"), (k + "_mes", "TEXT")])
+            extra = {"sources": colunas_origem} if colunas_origem else {}
+            dims.extend([{"key": k + s, "label": lab, "source": origem, "kind": "tempo", "editor": ed, "order": "text", **extra}
+                         for s, lab, ed in (("_ano", "Ano", True), ("_mes", "Mês", True), ("", rotulo, False))])
+            falhas = sum(1 for r in linhas if not iso(r))
+            if falhas:
+                avisos.append(f"{rotulo}: {falhas} de {len(linhas)} linhas sem data reconhecida (coluna {origem}).")
+
+        # Ano, Mês e Dia em colunas separadas → uma data só
+        tempo_cols = [m["coluna"] for m in mapa if m["papel"] == "tempo"]
+        grupos = tempo.partes(tempo_cols, linhas, idx)
+        grupo_da = {c: g for g in grupos for c in g.values()}
+        rotulos = {m["coluna"]: m["label"] for m in mapa}
+        usadas = {m["key"] + s for m in mapa for s in ("", "_ano", "_mes")}
         for m in mapa:
             j, k, papel = idx[m["coluna"]], m["key"], m["papel"]
-            if papel == "medida":
+            if papel == "tempo" and m["coluna"] in grupo_da:
+                g = grupo_da[m["coluna"]]
+                if any(c["columns"] == list(g.values()) for c in compostas):
+                    continue
+                rot = tempo.rotulo(g, rotulos)
+                base = k = chave(rot)
+                n = 2
+                while {k, k + "_ano", k + "_mes"} & usadas:
+                    k, n = f"{base}_{n}", n + 1
+                usadas |= {k, k + "_ano", k + "_mes"}
+                add_tempo(k, rot, " + ".join(g.values()), tempo.montar(g, idx), list(g.values()))
+                compostas.append({"key": k, "label": rot, "columns": list(g.values()), "parts": g})
+            elif papel == "medida":
                 cols_sql.append((k, "REAL"))
                 extratores.append(lambda r, j=j: numero(r[j]) or 0.0)
                 medidas.append({"key": k, "label": m["label"], "agg": "sum", "column": k, "format": "currency"})
+                ruins = sum(1 for r in linhas if r[j].strip() and numero(r[j]) is None)
+                if ruins:
+                    avisos.append(f"{m['label']}: {ruins} valores não são números reconhecidos e entraram como zero (coluna {m['coluna']}).")
             elif papel == "tempo":
-                for sub, lab in ((k, m["label"]), (k + "_ano", "Ano"), (k + "_mes", "Mês")):
-                    cols_sql.append((sub, "TEXT"))
-                extratores.append(lambda r, j=j: data_iso(r[j]) or "")
-                extratores.append(lambda r, j=j: (data_iso(r[j]) or "")[:4] or SEM_DATA)
-                extratores.append(lambda r, j=j: (data_iso(r[j]) or "")[:7] or SEM_DATA)
-                dims += [{"key": k + "_ano", "label": "Ano", "source": m["coluna"], "kind": "tempo", "editor": True, "order": "text"},
-                         {"key": k + "_mes", "label": "Mês", "source": m["coluna"], "kind": "tempo", "editor": True, "order": "text"},
-                         {"key": k, "label": m["label"], "source": m["coluna"], "kind": "tempo", "editor": False, "order": "text"}]
+                add_tempo(k, m["label"], m["coluna"], lambda r, j=j: tempo.data_ou_periodo(r[j]))
             elif papel == "chave":
                 cols_sql += [(k, "TEXT"), (k + "_tipo", "TEXT")]
                 extratores.append(lambda r, j=j: mascarar(r[j]))
@@ -332,6 +358,7 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
             "dimensions": dims, "measures": medidas, "hierarchies": [h for h in hier if len(h["levels"]) > 1],
             "editor": {"dimensions": editor_dims, "scope_dimensions": editor_dims,
                        "default_measure": next(m["key"] for m in medidas if m["agg"] == "sum")},
+            "time_parts": compostas, "warnings": avisos,
             "storage": {"engine": "sqlite", "file": "cube.sqlite", "table": "fato", "rows": len(linhas)},
         })
         man.pop("approved_at", None)

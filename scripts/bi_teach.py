@@ -507,7 +507,7 @@ def montar_prompt(pid: str, sid: str) -> dict:
               "", "## Tarefa",
               "Para CADA coluna da tabela, identifique o conceito de negócio, escreva uma definição curta e classifique o tipo:",
               "- valor: número que faz sentido SOMAR (valores monetários, quantidades)",
-              "- data: data do fato; vira a dimensão Tempo (ano, mês, data)",
+              "- data: data do fato; vira a dimensão Tempo (ano, mês, data). Se ano, mês e dia vierem em colunas separadas, classifique cada uma como data: o sistema junta as três numa data só",
               "- codigo: código/número que identifica algo (é o código de uma dimensão)",
               "- descricao: nome/descrição de algo (é a descrição de uma dimensão)",
               "- documento: CPF ou CNPJ",

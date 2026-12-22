@@ -603,7 +603,7 @@
   if(sp){
    const order=[...(res.series||[])];
    for(const r of rows){const s=String(r[sp]);if(!order.includes(s))order.push(s)}
-   if(!(res.series||[]).length&&/_(ano|mes|mesdoano)$/.test(sp))order.sort();  // anos e meses em ordem
+   if(!(res.series||[]).length&&/_(ano|mes|mesdoano|diadomes)$/.test(sp))order.sort();  // anos e meses em ordem
    if(order.includes("Demais"))order.push(order.splice(order.indexOf("Demais"),1)[0]);
    const names=order.map(s=>{const r=rows.find(x=>String(x[sp])===s);return r?lab(r,sp):s});
    // ordem natural de séries de tempo (2024, 2025, 2026) quando não há limite por tamanho

@@ -346,7 +346,7 @@ class _Colunas:
         self._cab.add(lab.lower())
         k, n = _chave(lab), 2
         base = k
-        derivadas = (lambda x: {x + "_ano", x + "_mes", x + "_mesdoano"}) if papel == "tempo" else (lambda x: set())
+        derivadas = (lambda x: {x + "_ano", x + "_mes", x + "_mesdoano", x + "_diadomes"}) if papel == "tempo" else (lambda x: set())
         # a data gera <chave>_ano e <chave>_mes no cubo: esses nomes ficam reservados
         while k in self._key or derivadas(k) & self._key:
             k, n = f"{base}_{n}", n + 1

@@ -14,6 +14,7 @@ Até esta entrega, o Editor Visual 8507 tinha fixas as dimensões `ano`/`bimestr
 2. **Revisão dos papéis.** O sistema propõe sem IA, em segundos, o papel de cada coluna:
    - **dimensão**
    - **tempo**, que deriva Ano e Mês
+     (Ano, Mês e Dia em colunas separadas são juntados numa data só)
    - **medida**, que é somada
    - **documento/chave**: CPF/CNPJ mascarado, que gera a dimensão "Tipo de pessoa"
    - **atributo de detalhe**
