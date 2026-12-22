@@ -1111,3 +1111,10 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Liquidado x pago: não é leitura nem repetição. Em Pago, 223.012 de 338.544 linhas vêm com pago zero na origem, 0 valores não lidos e 5 repetidos; a extração de Liquidação mostra o mesmo padrão. A coluna de pago da origem não representa o total pago; significado a confirmar.
 - cub-8165a3213346 (aprovado) e cub-a3cd88ec6fe2 têm liquidado de 15,35 bi contra 27,97 bi na origem. cub-134e8f43170c confere com a origem.
 - Entrega: `scripts/comparar_cubos.py` (só leitura) cruza dois cubos por código, valor e data.
+
+## 2026-12-22 — Excluir planilha, assunto ou cubo com a cadeia inteira
+
+- Pedido do usuário: a planilha de Pago está errada; é preciso excluí-la com tudo o que nasceu dela (assunto, cubo, dicionário, biblioteca, cubos integrados e vínculos).
+- Entrega: `scripts/bi_exclusao.py` monta o plano (planilha → assuntos → cubos → integrados), mostra tudo antes e exige confirmação com a assinatura do que foi mostrado. A exclusão vai para a lixeira do projeto, com restauração; "Apagar de vez" remove também a análise do banco. Planilha usada por outro assunto ou projeto fica. Campos do dicionário voltam ao que outro assunto aprovado ensinou. Produtos não são apagados: ficam sem fonte e são listados. O glossário de siglas do projeto não é alterado.
+- Telas: Excluir no cartão do assunto, dentro do assunto, em cada planilha e em cada cubo (com o código do cubo visível); Lixeira na lista de assuntos.
+- Testes: `tests/test_exclusao.py` e percurso no Chrome em `tests/e2e/test_teach_sequence.py`, com dados sintéticos. Não verificado com os dados reais.

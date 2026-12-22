@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {sendDocument} from "./KnowledgeSourceSearch.jsx";
 import CubeDiagram from "./CubeDiagram.jsx";
+import ExcluirDialog from "./ExcluirDialog.jsx";
 import {esquema,destino} from "./cubeSchema.js";
 
 /* Ensinar o assunto: dados + conhecimento num só fluxo.
@@ -36,7 +37,7 @@ export default function TeachWorkspace({project,subject,onSubject,onExit,onProdu
  const pid=project?.id,base="/api/projects/"+encodeURIComponent(pid||"");
  const [info,setInfo]=useState(null),[reg,setReg]=useState({domains:[],sources:[]}),[docs,setDocs]=useState(null);
  const [s,setS]=useState(null),[view,setView]=useState("fontes"),[man,setMan]=useState(null);
- const [busy,setBusy]=useState(""),[msg,setMsg]=useState(""),[err,setErr]=useState("");
+ const [busy,setBusy]=useState(""),[msg,setMsg]=useState(""),[err,setErr]=useState(""),[excluir,setExcluir]=useState(null);
  const alvo=useRef(null);
  useEffect(()=>{if(!msg)return;const t=setTimeout(()=>setMsg(""),8000);return()=>clearTimeout(t)},[msg]);
  const refresh=useCallback(async()=>{
@@ -73,7 +74,7 @@ export default function TeachWorkspace({project,subject,onSubject,onExit,onProdu
   catalogo:s.catalogo?`${s.catalogo.assunto||""} · ${s.catalogo.status}`:"aguardando a resposta do Claude",
   cubo:man?`${man.name} · ${man.status}`:"ainda não gerado"};
  const corpo={
-  fontes:()=><FontesDoAssunto {...{s,base,pid,run,busy,setBusy,setMsg,refresh}}/>,
+  fontes:()=><FontesDoAssunto {...{s,base,pid,run,busy,setBusy,setMsg,refresh}} onExcluir={id=>setExcluir({tipo:"planilha",id})}/>,
   traducao:()=><Traducao s={s} busy={busy} onSave={b=>save("traducao",b,"limpeza")}/>,
   limpeza:()=><Limpeza s={s} busy={busy} onSave={b=>save("limpeza",b,"contexto")}/>,
   contexto:()=>docs===null?<p>Carregando os documentos…</p>:<Contexto s={s} docs={docs} perguntas={info?.perguntas||[]} busy={busy} onSave={b=>save("contexto",b,"catalogo")}/>,
@@ -81,8 +82,9 @@ export default function TeachWorkspace({project,subject,onSubject,onExit,onProdu
   cubo:()=><Cubo {...{s,base,busy,run,setMsg,setS,man,setMan}} onAprovado={()=>ir("produto")}/>};
  return <div className="teach">
   <div className="teachTop"><button className="ghost small" onClick={onExit}>← Assuntos do projeto</button>
-   <h2>{s?s.nome:subject==="novo"?"Novo assunto":"Abrindo…"}</h2></div>
-  {subject==="novo"&&!s&&<NovoAssunto {...{base,pid,info,reg,busy,run,refresh,setMsg,setBusy,project,comecar}} onAbrir={onSubject}/>}
+   <h2>{s?s.nome:subject==="novo"?"Novo assunto":"Abrindo…"}</h2>{s&&<button className="linkish perigo" disabled={!!busy} onClick={()=>setExcluir({tipo:"assunto",id:s.id})}>Excluir este assunto</button>}</div>
+  {excluir&&<ExcluirDialog projectId={pid} alvo={excluir} onClose={()=>setExcluir(null)} onDone={()=>{setExcluir(null);if(s)onExit();else{refresh().catch(e=>setErr(e.message));setMsg("Planilha enviada para a lixeira.")}}}/>}
+  {subject==="novo"&&!s&&<NovoAssunto {...{base,pid,info,reg,busy,run,refresh,setMsg,setBusy,project,comecar}} onExcluir={id=>setExcluir({tipo:"planilha",id})} onAbrir={onSubject}/>}
   {s&&ETAPAS.slice(0,chegou+1).map(([k,l],i)=>{const aberta=view===k||(k==="cubo"&&view==="produto");return <section key={k} id={"etapa-"+k} className={"card teachStep"+(aberta?" on":"")}>
    <header><span className="num">{i<chegou||pronto[k]||(k==="cubo"&&man?.status==="aprovado")?"✓":i+1}</span><h3>{l}</h3>{!aberta&&<><small>{resumo[k]}</small><button className="ghost small" disabled={!!busy} onClick={()=>ir(k)}>{k==="cubo"?"Abrir":"Rever ou alterar"}</button></>}</header>
    {aberta&&corpo[k]()}
@@ -105,7 +107,7 @@ async function enviarDocumentos(base,pid,documentos){
 }
 
 /* Assunto novo: só o nome e os arquivos dele. Nada dos assuntos anteriores aparece aqui. */
-function NovoAssunto({base,pid,info,reg,busy,run,refresh,setMsg,setBusy,project,comecar,onAbrir}){
+function NovoAssunto({base,pid,info,reg,busy,run,refresh,setMsg,setBusy,project,comecar,onAbrir,onExcluir}){
  const [files,setFiles]=useState([]),[tema,setTema]=useState(project?.theme||""),[assunto,setAssunto]=useState("");
  const [enviadas,setEnviadas]=useState([]);  // planilhas já recebidas: se algo falhar depois, não envia de novo
  const [antigas,setAntigas]=useState([]);
@@ -142,14 +144,14 @@ function NovoAssunto({base,pid,info,reg,busy,run,refresh,setMsg,setBusy,project,
   <input type="file" multiple accept=".xlsx,.xlsm,.csv,.txt,.pdf,.docx,.json,.xml" aria-label="Planilhas e documentos" onChange={e=>setFiles(Array.from(e.target.files||[]))}/>
   {files.length>0&&<ul>{files.map(f=><li key={f.name}>{f.name} ({mb(f.size)}) — {PLANILHA.test(f.name)?(f.size>MAX_PLANILHA_MB*1048576?<b className="error">planilha acima de {MAX_PLANILHA_MB} MB: divida por período ou salve em CSV</b>:"planilha"):DOCUMENTO.test(f.name)?"documento de apoio":"formato não suportado"}{enviadas.some(x=>x.chave===chave(f))&&" · recebido"}</li>)}</ul>}
   {(reg.sources||[]).length>0&&<details className="teachMais"><summary>Usar uma planilha que já enviei a este projeto</summary>
-   {reg.sources.map(x=><label key={x.analysis_id} className="check"><input type="checkbox" checked={antigas.includes(x.analysis_id)} onChange={e=>setAntigas(m=>e.target.checked?[...m,x.analysis_id]:m.filter(y=>y!==x.analysis_id))}/>{x.name}</label>)}</details>}
+   {reg.sources.map(x=><label key={x.analysis_id} className="check"><input type="checkbox" checked={antigas.includes(x.analysis_id)} onChange={e=>setAntigas(m=>e.target.checked?[...m,x.analysis_id]:m.filter(y=>y!==x.analysis_id))}/>{x.name}<button type="button" className="linkish perigo" aria-label={"Excluir a planilha "+x.name} onClick={()=>{setAntigas(m=>m.filter(y=>y!==x.analysis_id));onExcluir(x.analysis_id)}}>Excluir</button></label>)}</details>}
   <button className="primary" disabled={!!busy||!assunto.trim()||!(planilhas.length||antigas.length)} onClick={enviar}>Enviar e começar</button>
  </section>;
 }
 
-function FontesDoAssunto({s,base,pid,run,busy,setBusy,setMsg,refresh}){
+function FontesDoAssunto({s,base,pid,run,busy,setBusy,setMsg,refresh,onExcluir}){
  const [files,setFiles]=useState([]);
- return <><ul>{s.origem.map(o=><li key={o.analysis_id}><b>{o.file}</b> · {fmt(o.rows)} linhas</li>)}</ul>
+ return <><ul>{s.origem.map(o=><li key={o.analysis_id}><b>{o.file}</b> · {fmt(o.rows)} linhas <button className="linkish perigo" aria-label={"Excluir a planilha "+o.file} disabled={!!busy} onClick={()=>onExcluir(o.analysis_id)}>Excluir planilha</button></li>)}</ul>
   <label className="block">Acrescentar documentos de apoio (PDF, Word)<input key={files.length?"com":"vazio"} type="file" multiple accept=".pdf,.docx,.json,.xml" onChange={e=>setFiles(Array.from(e.target.files||[]))}/></label>
   <button disabled={!files.length||!!busy} onClick={()=>run("Enviando…",async()=>{setBusy(`Enviando e lendo ${files.length} documento(s)…`);await enviarDocumentos(base,pid,files);setFiles([]);await refresh();setMsg("Documentos recebidos. Marque-os em “Contar o contexto”.")})}>Enviar documentos</button></>;
 }

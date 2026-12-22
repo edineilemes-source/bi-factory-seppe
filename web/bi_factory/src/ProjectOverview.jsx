@@ -5,7 +5,7 @@ import SubjectList from "./SubjectList.jsx";
  * Os números vêm das APIs existentes: acervo do projeto, cubos e catálogo de produtos. */
 const brl=v=>{const a=Math.abs(v||0);return "R$ "+(a>=1e9?(v/1e9).toLocaleString("pt-BR",{maximumFractionDigits:1})+" bi":a>=1e6?(v/1e6).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mi":a>=1e3?(v/1e3).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":Math.round(v||0).toLocaleString("pt-BR"))};
 
-export function useProjectStatus(projectId,products,section){
+export function useProjectStatus(projectId,products,section,versao=0){
  const [status,setStatus]=useState({docs:null,cubes:[],totals:null,sources:0});
  useEffect(()=>{
   if(!projectId){setStatus({docs:null,cubes:[],totals:null,sources:0});return}
@@ -30,7 +30,7 @@ export function useProjectStatus(projectId,products,section){
    if(alive)setStatus({docs:(k.items||[]).length,cubes,totals,sources:(reg.sources||[]).length,teach:ens.sessoes||[],pid:projectId});
   });
   return()=>{alive=false};
- },[projectId,products,section]);
+ },[projectId,products,section,versao]);
  const approved=status.cubes.filter(c=>c.status==="aprovado");
  const ensinados=(status.teach||[]).filter(x=>x.catalogo==="aprovado").length;
  // Jornada única: o Ensinar o assunto reúne dados e conhecimento (o fluxo anterior fica fora da contagem).
@@ -45,7 +45,7 @@ export function useProjectStatus(projectId,products,section){
  return {...status,steps,current:current<0?steps.length-1:current};
 }
 
-export default function ProjectOverview({project,status,products,onGo,onSubject}){
+export default function ProjectOverview({project,status,products,onGo,onSubject,onChange}){
  const next=status.steps[status.current];
  const t=status.totals;
  return <div className="overview">
@@ -60,7 +60,7 @@ export default function ProjectOverview({project,status,products,onGo,onSubject}
    </div>
   </div>
 
-  <SubjectList subjects={status.pid===project.id?status.teach:null} cubes={status.cubes} onOpen={onSubject} onNew={()=>onSubject("novo")} onCubes={()=>onGo("Modelagem")}/>
+  <SubjectList projectId={project.id} onChange={onChange} subjects={status.pid===project.id?status.teach:null} cubes={status.cubes} onOpen={onSubject} onNew={()=>onSubject("novo")} onCubes={()=>onGo("Modelagem")}/>
 
   {t?<div className="kpiRow">
    {t.measures.map(m=><div key={m.key} className="kpi"><small>{m.label}</small><strong>{brl(t.row[m.key])}</strong><em>{m.key===t.measures[0].key?`${(t.row.lancamentos||0).toLocaleString("pt-BR")} lançamentos`:`${t.row[t.measures[0].key]?((100*t.row[m.key]/t.row[t.measures[0].key]).toLocaleString("pt-BR",{maximumFractionDigits:1})+"% de "+t.measures[0].label.toLowerCase()):""}`}</em></div>)}
