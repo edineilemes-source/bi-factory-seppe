@@ -12,10 +12,10 @@ const num = n => n == null ? "" : Number(n).toLocaleString("pt-BR");
 function linhasDim(d) {
   const L = [];
   const chave = d.chaveTipo === "data" ? "Chave (data)" : d.chaveTipo === "documento" ? "Chave (CPF/CNPJ)" : d.chaveTipo === "codigo" ? "Chave (código)" : "Chave (descrição)";
-  L.push(["🔑", chave, d.chave?.nome, d.chave?.coluna]);
+  for (const k of d.chaves || [d.chave]) L.push(["🔑", chave, k?.nome, k?.coluna]);
   for (const x of d.descricoes) L.push(["📝", "Descrição", x.nome, x.coluna]);
   for (const x of d.extras) L.push(["·", "Outro código", x.nome, x.coluna]);
-  if (d.niveis) L.push(["↳", "Níveis", d.niveis.join(" › ")]);
+  if (d.niveis) for (let i = 0; i < d.niveis.length; i += 3) L.push(["↳", i ? "…" : "Níveis", d.niveis.slice(i, i + 3).join(" › ")]);
   for (const a of d.atributos || []) L.push(["↳", "Atributo", a]);
   if (d.valores != null) L.push(["#", "Valores", num(d.valores)]);
   return L;

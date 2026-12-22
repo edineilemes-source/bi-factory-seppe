@@ -17,7 +17,7 @@ const api=fs.readFileSync(path.join(root,"scripts/serve_bi_factory_api.py"),"utf
 const start=fs.readFileSync(path.join(root,"scripts/start_bi_factory_codespaces.sh"),"utf8");
 const autostart=fs.readFileSync(path.join(root,"scripts/autostart_bi_factory_codespaces.sh"),"utf8");
 const vite=fs.readFileSync(path.join(root,"web/bi_factory/vite.config.js"),"utf8");
-assert.match(html,/bi-factory-editor-oficial-8507-r4-roteiro/);
+assert.match(html,/bi-factory-editor-oficial-8507-r5-tempo/);
 for(const asset of ["engine.js","app.js","style.css","legacy-migration.js"])
  assert.ok(html.includes("/visual-editor/official-8507/"+asset),"URL oficial do arquivo: "+asset);
 assert.match(main,/\/visual-editor\/official-8507\/index\.html\?/);

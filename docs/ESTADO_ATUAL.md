@@ -935,3 +935,6 @@ ECharts em roteiro (modelo → valores → organização → desenho), vários v
 
 ### 2026-12-21 — Cubo integrado genérico
 "Juntar cubos" junta até 10 cubos de qualquer assunto por chave comum e, opcionalmente, pelo tempo. Próxima ação: usuário testar com os cubos reais (Empenho × Liquidação; RH quando houver).
+
+### 2026-12-22 — Rodadas de perguntas no catálogo
+Branch `fix/tempo-ano-mes-dia-20261221`. As perguntas do Claude são respondidas na etapa Catálogo e geram novas rodadas até a aprovação. Testado com dados sintéticos; homologação na 8511 pendente. Detalhes no diário técnico.

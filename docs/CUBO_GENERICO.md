@@ -13,7 +13,8 @@ Até esta entrega, o Editor Visual 8507 tinha fixas as dimensões `ano`/`bimestr
 1. **Modelagem → Cubo do projeto.** Informe o nome, escolha o pacote de domínio (Genérico ou Contabilidade pública) e envie um CSV.
 2. **Revisão dos papéis.** O sistema propõe sem IA, em segundos, o papel de cada coluna:
    - **dimensão**
-   - **tempo**, que deriva Ano e Mês
+   - **tempo**: uma dimensão só (`dim_tempo`), do dia ao ano; a fato guarda a chave do menor período
+     (Ano, Mês e Dia em colunas separadas são juntados numa data só)
    - **medida**, que é somada
    - **documento/chave**: CPF/CNPJ mascarado, que gera a dimensão "Tipo de pessoa"
    - **atributo de detalhe**

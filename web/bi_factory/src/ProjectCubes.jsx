@@ -1,13 +1,16 @@
 import React,{useCallback,useEffect,useState} from "react";
 import CubeMerge from "./CubeMerge.jsx";
+import ExcluirDialog from "./ExcluirDialog.jsx";
 
 /* Modelagem centrada no cubo: lista os cubos do projeto, diz de onde cada um veio
  * (Ensinar o assunto ou fluxo anterior) e permite aprovar para os produtos. */
 const fmt=n=>Number(n||0).toLocaleString("pt-BR");
 
-export default function ProjectCubes({projectId,onGo}){
+export default function ProjectCubes({projectId,onGo,onSubject,onProduct}){
  const base="/api/projects/"+encodeURIComponent(projectId||"")+"/cubes";
  const [cubes,setCubes]=useState(null),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[msg,setMsg]=useState("");
+ const [marcados,setMarcados]=useState([]),[juntar,setJuntar]=useState(null),[excluir,setExcluir]=useState(null);
+ const marcar=(id,on)=>{setJuntar(null);setMarcados(m=>on?[...m,id]:m.filter(x=>x!==id))};
  const refresh=useCallback(async()=>{
   if(!projectId)return;
   const r=await fetch(base,{cache:"no-store"});const d=await r.json().catch(()=>({}));
@@ -26,22 +29,25 @@ export default function ProjectCubes({projectId,onGo}){
  if(cubes===null)return <p>Carregando os cubos do projeto…</p>;
  const ensinados=cubes.filter(c=>c.teach_session),integrados=cubes.filter(c=>c.integrado),antigos=cubes.filter(c=>!c.teach_session&&!c.integrado);
  const linha=c=><tr key={c.id}>
-  <td><b>{c.name}</b><br/><small>{c.integrado?`Integrado: ${c.integracao?.principal?.name} + ${c.integracao?.ligado?.name}`:c.teach_session?"Ensinar o assunto":"Fluxo anterior (CSV direto)"}</small></td>
+  <td className="cubePick">{!c.integrado&&c.dimensions>0&&<input type="checkbox" aria-label={"Juntar "+c.name} checked={marcados.includes(c.id)} onChange={e=>marcar(c.id,e.target.checked)}/>}</td>
+  <td><b>{c.name}</b> <small className="muted">{c.id}</small><br/><small>{c.integrado?`Integrado: ${c.integracao?.principal?.name} + ${c.integracao?.ligado?.name}`:c.teach_session?"Ensinar o assunto":"Fluxo anterior (CSV direto)"}</small></td>
   <td>{fmt(c.rows)}</td><td>{c.dimensions}</td><td>{c.measures}</td>
   <td><span className={"chip "+(c.status==="aprovado"?"ok":"")}>{c.status||"rascunho"}</span></td>
-  <td>{c.status!=="aprovado"&&<button disabled={!!busy} onClick={()=>aprovar(c)}>{busy===c.id?"Aprovando…":"Aprovar para produtos"}</button>}
-   {c.status==="aprovado"&&<button onClick={()=>onGo?.("Produtos")}>Criar produto</button>}</td>
+  <td><div className="cubeActions">{c.status!=="aprovado"&&<button disabled={!!busy} onClick={()=>aprovar(c)}>{busy===c.id?"Aprovando…":"Aprovar para produtos"}</button>}
+   {c.status==="aprovado"&&<button onClick={()=>onProduct({...c,project_id:projectId})}>Enviar para produto</button>}
+   {c.teach_session&&<button onClick={()=>onSubject(c.teach_session)}>Abrir o assunto</button>}
+   <button className="perigo" aria-label={"Excluir o cubo "+c.name} onClick={()=>setExcluir(c.id)}>Excluir</button></div></td>
  </tr>;
  return <div className="catalogForm">
   <h3>Cubos do projeto</h3>
+  {excluir&&<ExcluirDialog projectId={projectId} alvo={{tipo:"cubo",id:excluir}} onClose={()=>setExcluir(null)} onDone={r=>{setExcluir(null);setJuntar(null);setMarcados([]);setMsg(`Cubo “${r.nome}” foi para a lixeira (na lista de assuntos do projeto).`);refresh().catch(e=>setErr(e.message))}}/>}
+  <p className="hint">Todos os cubos já feitos neste projeto. Para juntar, marque dois ou mais: cada um vira um datamart de uma tabela fato só, ligada pelas chaves em comum. O primeiro que você marcar é o principal.</p>
   {err&&<p role="alert" className="error">{err}</p>}{msg&&<p role="status">{msg}</p>}
-  {!ensinados.length&&<div className="legacyNote">
-   <p><b>Nenhum cubo feito a partir do “Ensinar o assunto”.</b> O caminho é: enviar a planilha e os documentos, traduzir, limpar, contar o contexto, aprovar o catálogo e construir o cubo (etapa 6).</p>
-   <button className="primary" onClick={()=>onGo?.("Ensinar o assunto")}>Ir para Ensinar o assunto</button>
-  </div>}
-  {cubes.length>0&&<table><thead><tr><th>Cubo</th><th>Linhas</th><th>Dimensões</th><th>Medidas</th><th>Situação</th><th></th></tr></thead>
+  {!cubes.length&&<p>Nenhum cubo ainda. <button className="linkish" onClick={()=>onSubject("novo")}>Comece um novo assunto</button>.</p>}
+  {cubes.length>0&&<table><thead><tr><th>Juntar</th><th>Cubo</th><th>Linhas</th><th>Dimensões</th><th>Medidas</th><th>Situação</th><th></th></tr></thead>
    <tbody>{ensinados.map(linha)}{integrados.map(linha)}{antigos.map(linha)}</tbody></table>}
-  <CubeMerge projectId={projectId} onBuilt={()=>refresh().catch(()=>{})}/>
+  {cubes.length>1&&<div className="row"><button className="primary" disabled={marcados.length<2||marcados.length>10} onClick={()=>setJuntar([...marcados])}>{marcados.length<2?"Marque os cubos que quer juntar":`Juntar os ${marcados.length} cubos marcados`}</button></div>}
+  {juntar&&<CubeMerge key={juntar.join()} projectId={projectId} selecionados={juntar} onBuilt={()=>refresh().catch(()=>{})} onProduct={onProduct}/>}
   {antigos.length>0&&<p className="hint">Cubos do fluxo anterior foram montados por CSV direto, sem tradução, limpeza, contexto nem catálogo. Para refazer um deles com o ensino, use “Ensinar o assunto” com a mesma planilha.</p>}
  </div>;
 }

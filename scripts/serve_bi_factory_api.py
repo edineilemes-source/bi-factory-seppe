@@ -135,6 +135,10 @@ class Handler(visual_editor_server.Handler):
         import bi_teach_api
         if bi_teach_api.dispatch(self, method):
             return True
+        # BI_EXCLUSAO_V1 — excluir planilha/assunto/cubo com a cadeia; lixeira do projeto
+        import bi_exclusao
+        if bi_exclusao.dispatch(self, method):
+            return True
         # BI_COMPILER_INTEGRATED_V1
         # BI_INTELLIGENCE_APPLICATION_V1
         import bi_knowledge_upload

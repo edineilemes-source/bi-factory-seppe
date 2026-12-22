@@ -98,3 +98,52 @@ class TeachFlowTests(unittest.TestCase):
             self.assertEqual(len([c for c in cube.listar(self.pid) if c.get("teach_session") == s["id"]]), 1)
             with self.assertRaises(ValueError):
                 t.corrigir_cubo(self.pid, s["id"], {"campos": []})
+
+    def test_rodadas_de_perguntas(self):
+        import bi_data_intake as intake, bi_teach as t
+        with patch.dict("os.environ", {"BI_FACTORY_CUBE_ROOT": str(Path(self.tmp.name) / "cubes")}):
+            a = intake.intake(self.pid, {"mode": "new", "theme": "Contas", "subject": "Empenho",
+                                         "filename": "emp.xlsx", "base64": base64.b64encode(planilha()).decode()})
+            sid = t.criar(self.pid, {"analysis_ids": [a["analysis_id"]]})["id"]
+            def resposta(perguntas, resumo="r"):
+                return json.dumps({"assunto": "Empenhos", "resumo": resumo, "perguntas": perguntas, "campos": [
+                    {"coluna": "NR_EMP", "tipo": "codigo", "dimensao": "Empenho"}, {"coluna": "DT_EMP", "tipo": "data"},
+                    {"coluna": "CD_UG", "tipo": "codigo", "dimensao": "UG"}, {"coluna": "NM_UG", "tipo": "descricao", "dimensao": "UG"},
+                    {"coluna": "VL_TOT", "tipo": "valor"}, {"coluna": "XPTO", "tipo": "nao_usar"}, {"coluna": "CPF_CREDOR", "tipo": "documento", "dimensao": "Credor"}]})
+            with self.assertRaises(ValueError):
+                t.complementar(self.pid, sid, {"complemento": "x"})  # sem catálogo ainda
+            self.assertNotIn("Rodada", t.montar_prompt(self.pid, sid)["prompt"])
+            r1 = resposta(["O valor está em centavos?", {"pergunta": "Há 2021?"}])
+            s = t.receber_resposta(self.pid, sid, {"texto": r1})
+            self.assertEqual(s["catalogo"]["perguntas"], ["O valor está em centavos?", "Há 2021?"])
+            with self.assertRaises(ValueError):
+                t.complementar(self.pid, sid, {"respostas": [{"pergunta": "Há 2021?", "resposta": "  "}]})
+            # rascunho não abre rodada; é substituído, não duplicado
+            t.salvar_respostas(self.pid, sid, {"respostas": [{"pergunta": "O valor está em centavos?", "resposta": "acho"}]})
+            x = t.complementar(self.pid, sid, {"respostas": [{"pergunta": "O valor está em centavos?", "resposta": "Não, em reais."}],
+                                               "complemento": "Só despesa do Executivo.",
+                                               "campos": [{"coluna": "XPTO", "tipo": "descricao", "dimensao": "Indicador"}]})
+            self.assertEqual([(r["n"], r["status"]) for r in x["sessao"]["rodadas"]], [(1, "aguardando")])
+            pr = x["prompt"]["prompt"]
+            for trecho in ("Não, em reais.", "Só despesa do Executivo.", "Catálogo atual", "XPTO: dimensao = Indicador, tipo = descricao"):
+                self.assertIn(trecho, pr)
+            self.assertNotIn("Resposta: acho", pr)
+            self.assertIn("- Há 2021?", pr.split("preferiu não responder")[1])
+            with self.assertRaisesRegex(ValueError, "mesma resposta"):
+                t.receber_resposta(self.pid, sid, {"texto": r1})
+            s = t.receber_resposta(self.pid, sid, {"texto": resposta(["O valor está em centavos?", "Dúvida nova?"], "r2")})
+            self.assertEqual(s["catalogo"]["perguntas"], ["Dúvida nova?"])  # a já respondida não volta
+            self.assertEqual(s["rodadas"][0]["status"], "incorporada")
+            xp = next(c for c in s["catalogo"]["campos"] if c["coluna"] == "XPTO")
+            self.assertEqual((xp["tipo"], xp["dimensao"]), ("descricao", "Indicador"))  # correção manual mantida
+            self.assertTrue(any("mantida a sua correção" in w for w in s["catalogo"]["avisos"]))
+            # gerar o cubo sem nova rodada guarda o que foi digitado
+            s = t.aprovar_catalogo(self.pid, sid, {"confirm": True, "complemento": "guardar"})
+            self.assertEqual((s["rodadas"][1]["status"], s["rodadas"][1]["complemento"]), ("guardada", "guardar"))
+            man = t.criar_cubo(self.pid, sid, {})
+            # depois do cubo pronto: outra rodada e o MESMO cubo é reconstruído
+            t.complementar(self.pid, sid, {"respostas": [{"pergunta": "Dúvida nova?", "resposta": "sim"}]})
+            s = t.receber_resposta(self.pid, sid, {"texto": resposta([], "r3")})
+            self.assertEqual((s["catalogo"]["status"], s["catalogo"]["perguntas"], len(s["rodadas"])), ("proposto", [], 2))
+            t.aprovar_catalogo(self.pid, sid, {"confirm": True})
+            self.assertEqual(t.criar_cubo(self.pid, sid, {})["id"], man["id"])

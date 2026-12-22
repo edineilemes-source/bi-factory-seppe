@@ -33,6 +33,7 @@ import sqlite3
 
 from . import builder
 from .profile import chave as _chave
+from .tempo import RE_NIVEL, SUFIXOS
 
 SEM = "(não se aplica)"
 VARIOS = "(vários)"
@@ -67,7 +68,7 @@ def _base(d: dict) -> str:
 
 def _datas(man: dict) -> list[dict]:
     """Dimensões de data completa (não Ano/Mês)."""
-    return [d for d in man["dimensions"] if d.get("kind") == "tempo" and not re.search(r"_(ano|mes)$", d["key"])]
+    return [d for d in man["dimensions"] if d.get("kind") == "tempo" and not RE_NIVEL.search(d["key"])]
 
 
 def _data_principal(man: dict) -> str | None:
@@ -83,7 +84,7 @@ def _atributos(man: dict, excluir: set[str]) -> list[dict]:
     """Dimensões levadas ao cubo integrado (sem Ano/Mês, que são refeitos a partir da data)."""
     out = []
     for d in man["dimensions"]:
-        if d["key"] in excluir or (re.search(r"_(ano|mes)$", d["key"]) and d.get("kind") == "tempo"):
+        if d["key"] in excluir or (RE_NIVEL.search(d["key"]) and d.get("kind") == "tempo"):
             continue
         if d.get("kind") in ("dimensao", "degenerada", "derivada", "chave", "tempo"):
             out.append(d)
@@ -346,8 +347,8 @@ class _Colunas:
         self._cab.add(lab.lower())
         k, n = _chave(lab), 2
         base = k
-        derivadas = (lambda x: {x + "_ano", x + "_mes", x + "_mesdoano"}) if papel == "tempo" else (lambda x: set())
-        # a data gera <chave>_ano e <chave>_mes no cubo: esses nomes ficam reservados
+        derivadas = (lambda x: {x + "_key"} | {f"{x}_{n}" for n in SUFIXOS}) if papel == "tempo" else (lambda x: set())
+        # a data gera <chave>_ano, <chave>_mes etc. no cubo: esses nomes ficam reservados
         while k in self._key or derivadas(k) & self._key:
             k, n = f"{base}_{n}", n + 1
         self._key.add(k)
@@ -403,10 +404,8 @@ def _finalizar(pid, spec, P, Ls, C, linhas_csv, grao, rot, extras) -> dict:
     # rótulos de Ano/Mês de cada data
     rot_tempo = {keys[c]: f for c, f in extras["tempos"].items() if c in keys}
     for d in man["dimensions"]:
-        if d.get("kind") == "tempo" and re.search(r"_(ano|mes)$", d["key"]):
-            base = d["key"].rsplit("_", 1)[0]
-            if base in rot_tempo:
-                d["label"] = rot_tempo[base]("Ano" if d["key"].endswith("_ano") else "Mês")
+        if d.get("papel_tempo") in rot_tempo and d["nivel"] != "periodo":
+            d["label"] = rot_tempo[d["papel_tempo"]](d["nivel_nome"])
     medidas_cubo = {tk: keys[lab] for tk, lab in rot.items()}
     contagens = {keys[c] for c in extras["contagens"]}
     for x in man["measures"]:

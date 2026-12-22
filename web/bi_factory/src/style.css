@@ -171,6 +171,11 @@ aside.side{background:none;color:inherit;padding:0}
 .teachAsk{display:grid;gap:8px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;padding:12px 14px;margin:8px 0 14px}
 .teachAsk h4{margin:0}
 .teachAsk label{display:flex;gap:8px;align-items:center}
+.teachPerguntas{border:1px solid #FED7AA;background:#FFF7ED;border-radius:10px;padding:14px 16px;margin:16px 0}
+.teachPerguntas h4{margin:0}
+.teachPerguntas .hint{border:0;margin:4px 0 8px;padding:0}
+.teachPerguntas textarea{width:100%;font:inherit}
+.teachCat{scroll-margin-top:90px}
 .teachFinding{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff}
 .teachFinding.info{background:#F6F8FB}
 .teachFinding p{margin:6px 0}
@@ -219,3 +224,44 @@ fieldset.teachRecem{border-color:var(--accent,#2347e8);background:#f4f7ff}
 .mergeLig{align-items:flex-end}
 .mergeKeys select{min-width:160px}
 .mergeTempo td{background:#f4f7ff}
+/* Assuntos do projeto e ensino em sequência */
+.subjects{margin-bottom:16px}
+.subjectGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:10px}
+.subjectCard{display:grid;gap:6px;justify-items:start;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;font:inherit;min-width:0;height:auto}
+.subjectCard b{font-size:16px}.subjectCard small{color:var(--muted);overflow-wrap:anywhere}
+.subjectCard:hover,.subjectCard:focus-visible{border-color:var(--primary);background:#fff}
+.teachTop{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.teachTop h2{margin:0;overflow-wrap:anywhere}
+.teachStep{scroll-margin-top:16px}
+.teachStep>header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.teachStep>header h3{margin:0}
+.teachStep>header small{color:var(--muted);flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.teachStep .num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ok-soft);color:var(--ok-ink);font-weight:700;flex:none}
+.teachStep.on{border-color:var(--primary)}.teachStep.on>header{margin-bottom:12px}
+.teachStep.on .num{background:var(--primary);color:#fff}
+.teachMais{margin:10px 0}.teachMais summary{cursor:pointer;color:var(--muted)}
+.teachMais label.check{display:flex;margin:6px 0}
+.teachStatus{position:sticky;bottom:12px;z-index:5;display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--ink);color:#fff;border-radius:10px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.2)}
+.teachStatus.bad{background:#991B1B}
+.teach .teachStatus button.fechar{background:none;border:0;color:#fff;font-size:20px;cursor:pointer;padding:0 6px;min-height:0}
+.teachStep>header{justify-content:flex-start;padding:0;border:0;background:none;height:auto}
+.teach input:not([type=checkbox]):not([type=radio]):not([type=file]),.teach select,.teach textarea{border:1px solid #D5D9E0;border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;background:#fff;color:var(--ink);max-width:100%;box-sizing:border-box}
+.teach .cubeMap input,.teach .cubeMap select{width:100%}
+.teachStep>.row label{display:grid;gap:4px;font-weight:600;font-size:14px;flex:1 1 220px}
+.teach button:not(.primary):not(.ghost):not(.linkish):not(.fechar),.cubeActions button{background:#fff;border:1px solid #D5D9E0;color:var(--ink);border-radius:8px;padding:8px 12px;font-weight:600;cursor:pointer;font-size:13px;min-height:36px}
+.cubeActions{display:flex;gap:8px;flex-wrap:wrap}
+td.cubePick input{width:18px!important;height:18px!important;min-height:0;margin:0}
+.teachStep:not(.on){padding-top:12px;padding-bottom:12px}
+.teachStep:not(.on)>header{margin:0}
+.teachStep .kpiRow{margin-bottom:14px}
+/* Excluir com a cadeia e lixeira */
+.dlgFundo{position:fixed;inset:0;background:rgba(11,18,32,.55);display:grid;place-items:center;z-index:50;padding:16px}
+.dlg{background:#fff;color:var(--ink);border-radius:14px;padding:22px 24px;width:min(640px,100%);max-height:90vh;overflow:auto;box-sizing:border-box}
+.dlg h3{margin:0 0 12px;overflow-wrap:anywhere}.dlg ul{margin:6px 0;padding-left:22px}.dlg .row{justify-content:flex-end;margin-top:16px}
+.dlg .check{display:flex;gap:8px;align-items:center;margin:6px 0}.dlg .check input{width:18px;height:18px;flex:none;min-height:0;margin:0}
+.dlgOpcao{border-top:1px solid var(--line);padding:10px 0}
+.dlg .row button.danger{background:#B91C1C!important;color:#fff!important;border:0!important;border-radius:10px;min-height:44px;padding:0 18px;font-weight:600;cursor:pointer}
+.dlg button.danger:disabled{opacity:.6}
+.perigo{color:#B91C1C!important}
+.subjectBox{display:grid;gap:4px;justify-items:end}.subjectBox .subjectCard{width:100%;height:100%}
+.lixeiraItem{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0}
+.subjectBox .linkish{font-size:13px}.dlgOpcao>small{display:block;color:var(--muted)}

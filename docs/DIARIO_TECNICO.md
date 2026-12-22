@@ -1072,3 +1072,56 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Pedido do usuário: a junção de cubos deve valer para qualquer assunto e quantidade (ex.: RH com cadastro/rubricas, vantagens e descontos pela matrícula e pelo mês), não só Empenho × Liquidação.
 - Entrega: `core/cube/integrar.py` reescrito: principal + até 9 ligados, chave comum mapeada por cubo, junção opcional pelo tempo (dia/mês/ano), grão chave e lançamento para N cubos, "Tem <x>?" ou Situação/Saldo (um ligado com "comparar"), medidas homônimas com o assunto, conciliação e "em comum" por cubo, chaves derivadas de datas reservadas (evita colisão de colunas), plural pt-BR (vantagem → vantagens). Compatível com o formato de dois cubos. Tela "Juntar cubos" refeita: principal, lista de ligados, quadro de chave por cubo, linha de datas, nível do tempo, comparar, grão, diagnóstico e conciliação por cubo; nome sugerido acompanha os cubos.
 - Testes: `tests/test_cube_integrar_rh.py` (sugestão, diagnóstico por cubo, fato servidor × mês com valores conferidos, cargo do mês, "(vários)", fato por lançamento, validações) + `tests/test_cube_integrar.py`. Navegador local: RH fictício 200 servidores × 12 meses (2.340 cadastro, 4.695 vantagens, 3.537 descontos) → 2.340 itens, 6 vantagens fora (R$ 1.800) conciliadas; consulta por mês de referência conferida.
+
+## 2026-12-21 — Tempo com Ano, Mês e Dia em colunas separadas
+
+- Pedido do usuário: no cubo Pagamento a dimensão Tempo só mostrava "(sem data)"; ano, mês e dia não apareciam.
+- Causa: a construção só reconhecia data completa numa única coluna. "2022", "fev" e "8" em três colunas viravam três datas inválidas.
+- Entrega: `core/cube/tempo.py` junta as partes numa data só, para qualquer assunto (mês em número, abreviado ou por extenso; só ano, ano + mês ou ano + mês + dia; várias datas em partes na mesma tabela). O cubo passa a ter Ano, Mês, data completa, "Mês (jan–dez)" e "Dia (1–31)"; o manifesto guarda `time_parts` e `warnings` (linhas sem data reconhecida e valores que não são números, antes gravados como zero em silêncio). Desenho do cubo e prévia da Modelagem mostram uma dimensão Tempo só. `scripts/reconstruir_tempo_cubos.py` reconstrói os cubos existentes no mesmo id, confere os totais e devolve o anterior se não baterem; não aprova. Versão do editor: r5-tempo.
+- Testes: `tests/test_cube_tempo_partes.py`, `scripts/test_cube_schema.mjs`; defeito reproduzido na versão 318190b com 338 mil linhas fictícias e corrigido pelo script com totais iguais.
+- Limitações: gráficos que usavam as dimensões antigas (sem data) precisam escolher Ano/Mês de novo; cubos integrados feitos a partir do cubo reconstruído precisam ser juntados de novo. Não verificado com os dados reais nem no navegador.
+- Próxima ação: homologar na 8511 e conferir o total pago frente ao liquidado.
+
+## 2026-12-21 — Dimensão Tempo única (dim_tempo)
+
+- Pedido do usuário: a dimensão Tempo aparecia repetida; deve ser uma só, indexada pelo menor grão, com chave própria também para os períodos maiores (ex.: quadrimestre).
+- Entrega: o cubo passa a gravar `dim_tempo` (uma linha por dia e por mês, bimestre, trimestre, quadrimestre, semestre e ano, cada uma com chave) e `fato_lancamentos` só com a chave do menor período informado. Consultas leem a visão `fato`, já ligada. Chaves: dia 20220208, mês 20220200, 1º quadrimestre 20223001, ano 20220000, sem data 0.
+- Várias datas na mesma fato são várias chaves para a mesma tabela. Níveis mais finos que o grão da origem não aparecem. Data completa + Ano + Mês que dizem o mesmo viram uma data só. Desenho do cubo mostra um Tempo só; o editor aceita os novos períodos.
+- `scripts/reconstruir_tempo_cubos.py` migra todos os cubos não integrados: totais têm de bater; cubo aprovado só continua aprovado se nenhuma dimensão ou medida de antes sumir.
+- Testes: `tests/test_cube_tempo_partes.py`, `scripts/test_cube_schema.mjs`; migração ensaiada a partir da versão 318190b com 338 mil linhas fictícias (consulta por quadrimestre em 0,2 s).
+- Limitações: hora/minuto não entram (pedem uma dimensão Hora própria); cubos integrados antigos seguem funcionando no formato anterior até serem juntados de novo. Não verificado com dados reais nem no navegador.
+
+## 2026-12-22 — Conferência dos cubos
+
+- Execução real do usuário em `/workspaces/bi-factory-cubo`: 8511 no ar com a119b80 e 10 cubos guardados. A reconstrução respondeu "Nenhum cubo precisava", sem dizer o motivo por cubo; estado da conversão ainda não confirmado.
+- Entrega: `scripts/conferir_cubos.py` (só leitura: situação do Tempo, totais por ano, valores não lidos, formato ambíguo 1.234 e repetição de valor no mesmo documento). `scripts/reconstruir_tempo_cubos.py` passa a informar por que cada cubo não foi convertido.
+- Pendente: diferença entre liquidado (~R$ 29 bi) e pago (~R$ 5 bi) no cubo Pagamento; causa não determinada.
+
+## 2026-12-22 — Um assunto por vez, em sequência, até o produto
+
+- Pedido do usuário: ao entrar no projeto, ver a lista de assuntos e o botão de assunto novo; no ensino, só o assunto aberto, com tudo descendo na sequência até enviar para produto; cubos anteriores só na opção de juntar cubos.
+- Entrega: `SubjectList.jsx` no painel do projeto; `TeachWorkspace.jsx` numa página só, com etapas concluídas recolhidas no lugar e a próxima logo abaixo; assunto novo pede apenas nome e arquivos; aprovar o catálogo já gera o cubo; no cubo a ordem é campos → desenho → tabela fato/dimensões → totais → aprovar → enviar para produto, com o cubo já escolhido. Em Modelagem, a junção começa marcando os cubos e termina em aprovar e enviar para produto na própria sequência. `bi_teach.listar` informa o cubo de cada assunto.
+- Testes: `tests/e2e/test_teach_sequence.py` percorre tudo no Chrome com dados sintéticos.
+- Limitações: `tests/e2e/test_unified_react_workspace.py` (fora do CI) já falhava em 339a393 e continua falhando. Não verificado com os dados reais.
+- Próxima ação: homologar na 8511; pendente a saída de `scripts/conferir_cubos.py` para liquidado × pago.
+
+## 2026-12-22 — Resultado da conferência real (10 cubos)
+
+- Tempo único confirmado em Pago, Liquidação e nos cubos de Empenho; 4 cubos integrados seguem no formato antigo.
+- Liquidado x pago: não é leitura nem repetição. Em Pago, 223.012 de 338.544 linhas vêm com pago zero na origem, 0 valores não lidos e 5 repetidos; a extração de Liquidação mostra o mesmo padrão. A coluna de pago da origem não representa o total pago; significado a confirmar.
+- cub-8165a3213346 (aprovado) e cub-a3cd88ec6fe2 têm liquidado de 15,35 bi contra 27,97 bi na origem. cub-134e8f43170c confere com a origem.
+- Entrega: `scripts/comparar_cubos.py` (só leitura) cruza dois cubos por código, valor e data.
+
+## 2026-12-22 — Excluir planilha, assunto ou cubo com a cadeia inteira
+
+- Pedido do usuário: a planilha de Pago está errada; é preciso excluí-la com tudo o que nasceu dela (assunto, cubo, dicionário, biblioteca, cubos integrados e vínculos).
+- Entrega: `scripts/bi_exclusao.py` monta o plano (planilha → assuntos → cubos → integrados), mostra tudo antes e exige confirmação com a assinatura do que foi mostrado. A exclusão vai para a lixeira do projeto, com restauração; "Apagar de vez" remove também a análise do banco. Planilha usada por outro assunto ou projeto fica. Campos do dicionário voltam ao que outro assunto aprovado ensinou. Produtos não são apagados: ficam sem fonte e são listados. O glossário de siglas do projeto não é alterado.
+- Telas: Excluir no cartão do assunto, dentro do assunto, em cada planilha e em cada cubo (com o código do cubo visível); Lixeira na lista de assuntos.
+- Testes: `tests/test_exclusao.py` e percurso no Chrome em `tests/e2e/test_teach_sequence.py`, com dados sintéticos. Não verificado com os dados reais.
+
+## 2026-12-22 — Perguntas do Claude respondidas no próprio catálogo, em rodadas
+
+- Pedido do usuário: responder ali mesmo as perguntas que vêm no JSON, uma caixa por pergunta mais texto livre, gerar novo pacote e nova resposta, e repetir até mandar gerar o cubo, sem voltar ao questionário.
+- Entrega: `bi_teach.complementar` e `bi_teach.salvar_respostas` (rotas `/complementar` e `/respostas`). O novo prompt leva o catálogo atual, todas as respostas dadas, o complemento, as correções manuais e as perguntas ignoradas (para não repetir), e pede o JSON completo. Pergunta respondida não volta; correção manual não é desfeita por resposta nova; a mesma resposta colada duas vezes é recusada; o digitado fica salvo ao sair da caixa. Funciona também com o cubo pronto: o mesmo cubo é reconstruído depois da nova aprovação.
+- Testes: `tests/test_teach_flow.py::test_rodadas_de_perguntas` e `tests/e2e/test_teach_rounds.py` (Chrome, dados sintéticos). Não verificado com os dados reais nem com resposta real do Claude à segunda rodada.
+- Próxima ação: homologar na 8511 com o assunto Pagamento.
