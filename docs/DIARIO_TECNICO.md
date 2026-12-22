@@ -1096,3 +1096,11 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Execução real do usuário em `/workspaces/bi-factory-cubo`: 8511 no ar com a119b80 e 10 cubos guardados. A reconstrução respondeu "Nenhum cubo precisava", sem dizer o motivo por cubo; estado da conversão ainda não confirmado.
 - Entrega: `scripts/conferir_cubos.py` (só leitura: situação do Tempo, totais por ano, valores não lidos, formato ambíguo 1.234 e repetição de valor no mesmo documento). `scripts/reconstruir_tempo_cubos.py` passa a informar por que cada cubo não foi convertido.
 - Pendente: diferença entre liquidado (~R$ 29 bi) e pago (~R$ 5 bi) no cubo Pagamento; causa não determinada.
+
+## 2026-12-22 — Um assunto por vez, em sequência, até o produto
+
+- Pedido do usuário: ao entrar no projeto, ver a lista de assuntos e o botão de assunto novo; no ensino, só o assunto aberto, com tudo descendo na sequência até enviar para produto; cubos anteriores só na opção de juntar cubos.
+- Entrega: `SubjectList.jsx` no painel do projeto; `TeachWorkspace.jsx` numa página só, com etapas concluídas recolhidas no lugar e a próxima logo abaixo; assunto novo pede apenas nome e arquivos; aprovar o catálogo já gera o cubo; no cubo a ordem é campos → desenho → tabela fato/dimensões → totais → aprovar → enviar para produto, com o cubo já escolhido. Em Modelagem, a junção começa marcando os cubos e termina em aprovar e enviar para produto na própria sequência. `bi_teach.listar` informa o cubo de cada assunto.
+- Testes: `tests/e2e/test_teach_sequence.py` percorre tudo no Chrome com dados sintéticos.
+- Limitações: `tests/e2e/test_unified_react_workspace.py` (fora do CI) já falhava em 339a393 e continua falhando. Não verificado com os dados reais.
+- Próxima ação: homologar na 8511; pendente a saída de `scripts/conferir_cubos.py` para liquidado × pago.

@@ -16,17 +16,16 @@ const curto=n=>String(n||"").replace(/\s*\(.*\)\s*$/,"").trim();
 const singular=n=>{const t=curto(n);return /ções$/i.test(t)?t.replace(/ções$/i,"ção"):/ões$/i.test(t)?t.replace(/ões$/i,"ão"):/ns$/i.test(t)?t.replace(/ns$/i,"m"):t.replace(/s$/i,"")};
 const NIVEIS=[["mes","Mês"],["ano","Ano"],["dia","Dia"]];
 
-export default function CubeMerge({projectId,onBuilt}){
+export default function CubeMerge({projectId,selecionados,onBuilt,onProduct}){
  const base="/api/projects/"+encodeURIComponent(projectId||"")+"/cubes";
  const [cubes,setCubes]=useState([]),[pri,setPri]=useState(""),[ligs,setLigs]=useState([]);
  const [sug,setSug]=useState(null),[chave,setChave]=useState([]),[tipoA,setTipoA]=useState(""),[nome,setNome]=useState(""),[nomeManual,setNomeManual]=useState(false);
  const [tempoOn,setTempoOn]=useState(false),[tempoDim,setTempoDim]=useState(""),[nivel,setNivel]=useState("mes");
  const [grao,setGrao]=useState("chave"),[diag,setDiag]=useState(null),[feito,setFeito]=useState(null),[busy,setBusy]=useState(""),[err,setErr]=useState("");
  useEffect(()=>{call(base).then(d=>{
-  // aprovados primeiro, depois os maiores: a sugestão inicial pega o cubo "de verdade" de cada assunto
   const cs=(d.cubes||[]).filter(c=>!c.integrado).sort((x,y)=>(y.status==="aprovado")-(x.status==="aprovado")||(y.rows||0)-(x.rows||0));setCubes(cs);
-  const e=cs.find(c=>/empenh/i.test(c.name)),l=cs.find(c=>/liquid/i.test(c.name));
-  if(e&&l){setPri(p=>p||e.id);setLigs(x=>x.length?x:[{cubo:l.id,tipo:singular(l.name),mapa:{},tempo:"",comparar:true}])}
+  const [p,...resto]=selecionados.map(id=>cs.find(c=>c.id===id)).filter(Boolean);
+  if(p){setPri(p.id);setLigs(resto.map(l=>({cubo:l.id,tipo:singular(l.name),mapa:{},tempo:"",comparar:resto.length===1})))}
  }).catch(e=>setErr(e.message))},[base]);
  const idsLig=ligs.map(l=>l.cubo).filter(Boolean).join(",");
  useEffect(()=>{setSug(null);setDiag(null);setFeito(null);const ids=idsLig?idsLig.split(","):[];if(!pri||!ids.length)return;
@@ -41,6 +40,7 @@ export default function CubeMerge({projectId,onBuilt}){
  const go=(label,fn)=>{setBusy(label);setErr("");fn().catch(e=>setErr(e.message)).finally(()=>setBusy(""))};
  const conferir=()=>go("Conferindo a ligação em cada cubo…",async()=>{setFeito(null);setDiag(await call(base+"/integrar/diagnostico",spec))});
  const construir=()=>go("Construindo o cubo integrado… (cubos grandes levam alguns minutos)",async()=>{const m=await call(base+"/integrar/construir",spec);setFeito(m);onBuilt?.()});
+ const aprovar=()=>go("Aprovando…",async()=>{setFeito(await call(base+"/"+feito.id+"/approve",{confirm:true,by:""}));onBuilt?.()});
  const setLig=(i,p)=>{setDiag(null);setLigs(ls=>ls.map((l,j)=>j===i?{...l,...p}:l))};
  const dimsChave=d=>d.kind==="dimensao"||d.kind==="degenerada";
  const dimsPri=sug?.principal.dimensions.filter(dimsChave)||[];
@@ -118,7 +118,8 @@ export default function CubeMerge({projectId,onBuilt}){
    {Array.isArray(feito.integracao.em_comum)&&feito.integracao.em_comum.map(x=><p key={x.tipo}><b>Itens com {x.tipo.toLowerCase()}</b> ({fmt(x.chaves)}): {Object.entries(x.totais).map(([k,v])=><span key={k}>{k} <b>{brl(v)}</b> · </span>)}</p>)}
    {feito.integracao.em_comum&&!Array.isArray(feito.integracao.em_comum)&&<p><b>Só as chaves que existem nos dois</b> ({fmt(feito.integracao.em_comum.chaves)}): {Object.entries(feito.integracao.em_comum.totais).map(([k,v])=><span key={k}>{k} <b>{brl(v)}</b> · </span>)}</p>}
    {feito.integracao.situacoes&&<p className="hint">Situação: {Object.entries(feito.integracao.situacoes).map(([k,v])=>`${k}: ${fmt(v)}`).join(" · ")}. Use a dimensão “Situação” para comparar só os que têm {tipoB.toLowerCase()||"ligação"}.</p>}
-   <p className="hint">Ele aparece na lista de cubos acima como “proposta”. Aprove para usar em Produtos. {feito.integracao.grao==="chave"?<>Cada linha é um {tipoA.toLowerCase()||"item"}{feito.integracao.tempo?" em um período (“Data de referência”: Ano e Mês de referência)":""}; use “Tem …?” ou “Situação” para separar quem tem cada lançamento.</>:<>Use “Tipo de lançamento” para separar e “Ano/Mês do lançamento” para ver quando cada fato aconteceu.</>}</p>
+   <p className="hint">{feito.integracao.grao==="chave"?<>Cada linha é um {tipoA.toLowerCase()||"item"}{feito.integracao.tempo?" em um período (“Data de referência”: Ano e Mês de referência)":""}; use “Tem …?” ou “Situação” para separar quem tem cada lançamento.</>:<>Use “Tipo de lançamento” para separar e “Ano/Mês do lançamento” para ver quando cada fato aconteceu.</>}</p>
+   <div className="row">{feito.status==="aprovado"?<button className="primary" onClick={()=>onProduct(feito)}>Enviar para produto</button>:<button className="primary" disabled={!!busy} onClick={aprovar}>Aprovar o cubo integrado</button>}</div>
   </div>}
   </>}
  </div>;

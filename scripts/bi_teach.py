@@ -120,7 +120,8 @@ def listar(pid: str) -> list[dict]:
         s = _ler(f, None)
         if s:
             out.append({k: s.get(k) for k in ("id", "nome", "etapa", "linhas", "criado_em", "atualizado_em")}
-                       | {"fontes": [o["file"] for o in s.get("origem", [])], "catalogo": (s.get("catalogo") or {}).get("status")})
+                       | {"fontes": [o["file"] for o in s.get("origem", [])], "catalogo": (s.get("catalogo") or {}).get("status"),
+                          "cubo": (s.get("cubo") or {}).get("id")})
     return out
 
 
