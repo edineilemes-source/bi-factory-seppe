@@ -139,6 +139,8 @@ def _virtuais(man: dict) -> list[dict]:
     e "Dia (1–31)"."""
     out = []
     for d in man["dimensions"]:
+        if d.get("nivel"):  # cubo com dim_tempo: esses períodos já são atributos da dimensão Tempo
+            continue
         if d.get("kind") == "tempo" and d["key"].endswith("_mes"):
             base = d["key"][:-4]
             ano = next((x for x in man["dimensions"] if x["key"] == base + "_ano"), None)

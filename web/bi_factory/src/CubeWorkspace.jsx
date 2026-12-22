@@ -107,7 +107,7 @@ export default function CubeWorkspace({projectId,registry,analysisId}){
   </div></details>
   {man&&<>
    <h4>{man.name} · {man.status}{man.approved_at?" em "+new Date(man.approved_at).toLocaleString("pt-BR"):""}</h4>
-   <p className="hint">Para cada campo da planilha, diga <b>o que ele é</b>. Campos que descrevem a mesma coisa (por exemplo, código e nome da unidade gestora) ficam na <b>mesma dimensão</b>. Datas formam a dimensão <b>Tempo</b> (ano, mês e data). Valores são somados nos gráficos.</p>
+   <p className="hint">Para cada campo da planilha, diga <b>o que ele é</b>. Campos que descrevem a mesma coisa (por exemplo, código e nome da unidade gestora) ficam na <b>mesma dimensão</b>. Datas formam uma única dimensão <b>Tempo</b> (do dia ao ano, com bimestre, trimestre, quadrimestre e semestre). Valores são somados nos gráficos.</p>
    <datalist id="cube-groups">{[...new Set(man.mapping.filter(m=>m.grupo&&m.papel!=="tempo").map(m=>m.grupo))].map(g=><option key={g} value={g}/>)}</datalist>
    <div style={{overflowX:"auto"}}><table className="cubeMap"><thead><tr><th>Campo da planilha</th><th>Exemplos</th><th>O que é este campo?</th><th>Dimensão / nome no painel</th><th>Sugestão</th></tr></thead><tbody>
     {man.mapping.map((m,i)=>{const t=tipoDe(m);return <tr key={m.coluna}>
@@ -132,7 +132,7 @@ export default function CubeWorkspace({projectId,registry,analysisId}){
     {man.warnings?.length>0&&<div className="teachFinding" role="alert"><b>Pontos de atenção</b><ul>{man.warnings.map((a,i)=><li key={i}>{a}</li>)}</ul></div>}
     <h4>Dimensões</h4>
     <table><thead><tr><th>Dimensão</th><th>Campo da planilha</th><th>Valores diferentes</th><th>Nos filtros e eixos dos gráficos</th></tr></thead><tbody>
-     {man.dimensions.map(d=><tr key={d.key}><td>{d.label}</td><td>{d.kind==="derivada"?"calculada a partir de "+d.source:d.source}</td><td>{(d.cardinality||0).toLocaleString("pt-BR")}</td>
+     {man.dimensions.map(d=><tr key={d.key}><td>{d.kind==="tempo"?"Tempo › ":""}{d.label}</td><td>{d.kind==="derivada"?"calculada a partir de "+d.source:d.source}</td><td>{(d.cardinality||0).toLocaleString("pt-BR")}</td>
       <td>{d.editor?"sim":d.kind==="chave"?"não (dado pessoal mascarado)":(d.cardinality||0)>400?"não — muitos valores; usado em tabelas de detalhe":"não"}</td></tr>)}</tbody></table>
     {man.hierarchies?.length>0&&<><h4>Hierarquias</h4><ul>{man.hierarchies.map(h=><li key={h.key}><b>{h.label}:</b> {h.levels.join(" › ")}</li>)}</ul></>}
     <h4>Medidas</h4>
@@ -161,7 +161,7 @@ function CubePreview({mapping}){
   <h4>Como o cubo vai ficar</h4>
   <div className="cubePreviewGrid">
    <div><b>Dimensões</b> <small>(por onde filtrar e agrupar)</small><ul>
-    {tempo.map(m=><li key={m.coluna}><b>Tempo</b> — {m.coluna} <small>→ {(m.niveis||["ano","mês","data"]).join(", ").toLowerCase()}</small></li>)}
+    {tempo.map(m=><li key={m.coluna}><b>Tempo</b> — {m.coluna} <small>→ dia, semana, mês, bimestre, trimestre, quadrimestre, semestre e ano (até o grão da planilha)</small></li>)}
     {[...dims].map(([g,ms])=><li key={g}><b>{g}</b> — {ms.map(m=>(m.parte==="codigo"?"código: ":"descrição: ")+m.coluna).join(" · ")}</li>)}
     {docs.map(m=><li key={m.coluna}><b>{m.grupo||m.coluna}</b> — {m.coluna} <small>(CPF/CNPJ mascarado; tipo de pessoa calculado)</small></li>)}
     {!tempo.length&&!dims.size&&!docs.length&&<li>Nenhuma dimensão definida.</li>}

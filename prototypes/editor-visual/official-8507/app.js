@@ -1108,7 +1108,7 @@ function measureFromCode(code,prev){
  const [kind,key]=code.split(":");
  if(kind==="count")return {calc:"count"};
  if(kind==="distinct"){const keep=(prev?.calc==="distinct"?(prev.of||[]).slice(1):[]).filter(d=>d!==key);
-  const yr=E.yearDim();const of=[key,...(keep.length?keep:(yr&&yr!==key&&!/(_ano|_mes)$/.test(key)?[yr]:[]))];return {calc:"distinct",of}}
+  const yr=E.yearDim();const of=[key,...(keep.length?keep:(yr&&yr!==key&&!PERIODO_TEMPO.test(key)?[yr]:[]))];return {calc:"distinct",of}}
  return {calc:kind==="avg"?"avg":"measure",key,...(kind==="share"?{share:true}:{})};
 }
 function applyQuestionTemplate(spec,name){
@@ -1137,7 +1137,8 @@ const MODELOS=[
 const TIPOS_DO_MODELO={evolucao:[["LINE","Linhas"],["BAR","Colunas lado a lado"],["AREA","Área"]],anos:[["LINE","Linhas"],["BAR","Colunas"]],
  categoria:[["BAR","Colunas lado a lado"],["HORIZONTAL","Barras horizontais"]],ranking:[["RANKING","Barras horizontais"],["BAR","Colunas"]],
  composicao:[["BAR","Colunas empilhadas"],["AREA","Área empilhada"],["LINE","Linhas"]],tabela:[["TABLE","Tabela"]],indicador:[["KPI","Indicador"]]};
-const dimsTempo=()=>E.allDims().filter(d=>d.kind==="tempo"&&!d.virtual&&/_(ano|mes)$/.test(d.key));
+const PERIODO_TEMPO=/_(ano|semestre|quadrimestre|trimestre|bimestre|mes|semana)$/;
+const dimsTempo=()=>E.allDims().filter(d=>d.kind==="tempo"&&!d.virtual&&PERIODO_TEMPO.test(d.key));
 const dimsMesDoAno=()=>E.allDims().filter(d=>d.virtual&&/_mesdoano$/.test(d.key));
 const dimsCategoria=()=>E.allDims().filter(d=>d.kind!=="tempo"&&d.part!=="descricao"||(d.part==="descricao"&&!E.allDims().some(x=>x.group===d.group&&x.part==="codigo")));
 function aplicarModelo(spec,modelo){
@@ -1147,7 +1148,7 @@ function aplicarModelo(spec,modelo){
   sort:{by:null,desc:false},limit:{n:0,within:[],others:false}};
  const pick=(...xs)=>xs.find(x=>x&&E.allDims().some(d=>d.key===x));
  const conf={
-  evolucao:{groupBy:[pick(q.groupBy?.[0]&&/_(ano|mes)$/.test(q.groupBy[0])?q.groupBy[0]:null,tempo)]},
+  evolucao:{groupBy:[pick(q.groupBy?.[0]&&PERIODO_TEMPO.test(q.groupBy[0])?q.groupBy[0]:null,tempo)]},
   anos:{groupBy:[mesAno],splitBy:mesAno?mesAno.replace(/_mesdoano$/,"_ano"):null,stack:false},  // anos lado a lado
   categoria:{groupBy:[cat],sort:{by:"m0",desc:true},limit:{n:10,desc:true,within:[],others:false},skipBlank:true},
   ranking:{measures:meds.slice(0,1),groupBy:[cat],sort:{by:"m0",desc:true},limit:{n:10,desc:true,within:[],others:false},skipBlank:true},
@@ -1164,7 +1165,7 @@ function adivinharModelo(q,type){
  const g=(q.groupBy||[]).filter(Boolean);
  if(type==="KPI")return "indicador";if(type==="TABLE")return "tabela";
  if(g.length===1&&/_mesdoano$/.test(g[0]))return "anos";
- if(g.length===1&&/_(ano|mes)$/.test(g[0]))return q.splitBy?"composicao":"evolucao";
+ if(g.length===1&&PERIODO_TEMPO.test(g[0]))return q.splitBy?"composicao":"evolucao";
  if(g.length===1)return type==="RANKING"?"ranking":"categoria";
  return "";
 }
@@ -1315,7 +1316,7 @@ function openFilterValues(spec,dim,root,changed){
  askRaw({measures:[{calc:"count"}],groupBy:[dim],sort:{by:null,desc:false}}).then(res=>{
   const info=res.dimensions[0];
   values=res.rows.map(r=>({key:String(r[dim]??""),label:String(r[dim]??"")+(info?.desc&&r[info.desc]?" — "+r[info.desc]:"")}));
-  if(/(_ano|_mes)$/.test(dim))values.reverse();draw()}).catch(e=>{list.replaceChildren(node("div","Erro: "+e.message,"small"))});
+  if(PERIODO_TEMPO.test(dim))values.reverse();draw()}).catch(e=>{list.replaceChildren(node("div","Erro: "+e.message,"small"))});
  ok.onclick=()=>{checkpoint();if(chosen.size)q.filters[dim]=[...chosen];else delete q.filters[dim];changed()};
  cancel.onclick=()=>changed();
 }

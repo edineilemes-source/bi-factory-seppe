@@ -6,7 +6,11 @@ export const LIMITE_FILTRO = 400;
 
 /* Ano, Mês e Dia em colunas separadas formam uma data só (mesma regra de core/cube/tempo.py).
  * Com o cubo construído vale o que o servidor juntou; antes disso, a prévia usa o nome das colunas. */
-const PARTES = { ano: ["ano", "exercicio"], mes: ["mes", "competencia"], dia: ["dia"] };
+const PARTES = { ano: ["ano", "exercicio"], mes: ["mes", "competencia"], dia: ["dia"],
+  bimestre: ["bimestre"], trimestre: ["trimestre"], quadrimestre: ["quadrimestre"], semestre: ["semestre"] };
+/* Do menor grão para o maior: atributos da única tabela Tempo. */
+export const NIVEIS_TEMPO = ["Dia", "Semana", "Mês", "Bimestre", "Trimestre", "Quadrimestre", "Semestre", "Ano"];
+const RE_NIVEL = /_(ano|semestre|quadrimestre|trimestre|bimestre|mes|semana|\w+doano|diadomes|diadasemana)$/;
 const LIGACAO = ["de", "do", "da", "dos", "das"];
 export function juntarTempo(tempos, man) {
   const palavras = c => (String(c).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) || []);
@@ -22,7 +26,7 @@ export function juntarTempo(tempos, man) {
     }
     const comAno = [...porResto.values()].filter(g => g.ano);
     if (comAno.length === 1) for (const g of porResto.values()) if (!g.ano) for (const p in g) comAno[0][p] ??= g[p];
-    grupos = comAno.map(g => [g.ano, g.mes, g.mes && g.dia].filter(Boolean));
+    grupos = comAno.map(g => ["ano", "mes", "dia", "bimestre", "trimestre", "quadrimestre", "semestre"].map(p => g[p]).filter(Boolean));
   }
   const out = [], feitos = new Set();
   for (const t of tempos) {
@@ -31,10 +35,10 @@ export function juntarTempo(tempos, man) {
     if (!g) { out.push(t); continue; }
     g.forEach(c => feitos.add(c));
     const coluna = g.join(" + "), ano = tempos.find(x => x.coluna === g[0]);
+    const pronto = man?.time_parts?.find(t => t.columns.join(" + ") === coluna);
     const m = /^\s*(?:ano|exerc[ií]cio)(?=\s|$)\s*(.*)$/i.exec(ano?.nome || "");
-    const d = (man?.dimensions || []).find(x => x.source === coluna && !/_(ano|mes)$/.test(x.key));
-    out.push({ coluna, nome: ("Data " + (m ? m[1] : "")).trim(), valores: d?.cardinality,
-      niveis: ["Ano", "Mês", "Data"].slice(0, g.length) });
+    const d = (man?.dimensions || []).find(x => x.source === coluna && !RE_NIVEL.test(x.key));
+    out.push({ coluna, nome: pronto?.label || ("Data " + (m ? m[1] : "")).trim(), valores: d?.cardinality });
   }
   return out;
 }
@@ -43,7 +47,7 @@ export function esquema(campos, man) {
   const card = {};
   for (const d of man?.dimensions || []) {
     // a dimensão "principal" de cada coluna (a data tem Ano/Mês derivados; fica a cardinalidade da data)
-    if (d.kind === "tempo" && /_(ano|mes)$/.test(d.key)) continue;
+    if (d.kind === "tempo" && RE_NIVEL.test(d.key)) continue;
     if (d.kind === "derivada") continue;
     card[d.source] = d.cardinality;
   }
@@ -77,18 +81,20 @@ export function esquema(campos, man) {
     };
   });
   const tempos = juntarTempo(datas, man);
-  const tempo = tempos.map((t, i) => ({
-    nome: tempos.length > 1 ? `Tempo — ${t.nome}` : "Tempo", tipo: "tempo",
-    chave: t, chaveTipo: "data", descricoes: [], extras: [], valores: t.valores,
-    niveis: t.niveis || ["Ano", "Mês", "Data"], principal: i === 0,
-  }));
-  if (tempos.length > 1) avisos.push(`Há ${tempos.length} datas; cada uma vira uma dimensão Tempo própria.`);
+  // uma dimensão Tempo só: cada data da fato é uma chave para a mesma tabela
+  const nomesNiveis = new Set((man?.dimensions || []).filter(d => d.nivel && !d.virtual).map(d => d.nivel_nome === "Data" ? "Dia" : d.nivel_nome));
+  const tempo = tempos.length ? [{
+    nome: "Tempo", tipo: "tempo", chave: tempos[0], chaves: tempos, chaveTipo: "data", descricoes: [], extras: [],
+    valores: tempos.length === 1 ? tempos[0].valores : undefined,
+    niveis: nomesNiveis.size ? NIVEIS_TEMPO.filter(n => nomesNiveis.has(n)) : NIVEIS_TEMPO,
+  }] : [];
+  if (tempos.length > 1) avisos.push(`A fato tem ${tempos.length} datas; todas usam a mesma dimensão Tempo, cada uma com a sua chave.`);
   if (!medidas.length) avisos.push("Nenhum campo é valor a somar: o cubo precisa de ao menos uma medida.");
   avisos.push(...(man?.warnings || []));
   const todas = [...tempo, ...dimensoes];
   return {
     fato: {
-      chaves: todas.map(d => ({ dimensao: d.nome, coluna: d.chave?.coluna, nome: d.chave?.nome, tipo: d.chaveTipo })),
+      chaves: todas.flatMap(d => (d.chaves || [d.chave]).map(k => ({ dimensao: d.nome, coluna: k?.coluna, nome: k?.nome, tipo: d.chaveTipo }))),
       medidas: [...medidas, { coluna: null, nome: "Lançamentos", agg: "contagem" }],
     },
     dimensoes: todas, fora, avisos,
@@ -99,7 +105,7 @@ export function esquema(campos, man) {
 /* Onde cada campo vai parar, em palavras (coluna "Fica no cubo como"). */
 export function destino(c) {
   if (c.tipo === "valor") return "Tabela fato · medida (somada)";
-  if (c.tipo === "data") return "Dimensão Tempo · chave (Ano › Mês › Data)";
+  if (c.tipo === "data") return "Chave para a dimensão Tempo (uma tabela só)";
   if (c.tipo === "codigo") return `Dimensão ${c.dimensao || "?"} · chave (código)`;
   if (c.tipo === "descricao") return `Dimensão ${c.dimensao || "?"} · descrição`;
   if (c.tipo === "documento") return `Dimensão ${c.dimensao || "?"} · chave (CPF/CNPJ mascarado)`;

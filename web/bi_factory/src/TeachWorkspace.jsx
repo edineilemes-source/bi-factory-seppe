@@ -262,18 +262,18 @@ function Cubo({s,base,busy,run,setMsg,setS,onGo}){
   {tot&&!pend&&<div className="kpiRow">{man.measures.slice(0,4).map(m=><div key={m.key} className="kpi"><small>{m.label}</small><b>{brl(tot[m.key])}</b></div>)}</div>}
 
   <h4>Desenho do cubo{pend?<span className="chip warn"> prévia com {pend} correção(ões) ainda não salva(s)</span>:""}</h4>
-  <div className="cubeLegend"><span className="lg fato">Tabela fato</span> chaves que ligam às dimensões + medidas (valores somados) · <span className="lg dim">Dimensão</span> chave + descrição · <span className="lg tempo">Tempo</span> data → Ano › Mês › Data{esq.dimensoes.some(d=>d.tipo==="documento")&&<> · <span className="lg doc">CPF/CNPJ</span> mascarado</>}</div>
+  <div className="cubeLegend"><span className="lg fato">Tabela fato</span> chaves que ligam às dimensões + medidas (valores somados) · <span className="lg dim">Dimensão</span> chave + descrição · <span className="lg tempo">Tempo</span> uma tabela só; a fato guarda a chave do menor período{esq.dimensoes.some(d=>d.tipo==="documento")&&<> · <span className="lg doc">CPF/CNPJ</span> mascarado</>}</div>
   <div className="cubeDiagram"><CubeDiagram esq={esq} titulo={cat.assunto||s.nome}/></div>
   {cat.grao&&<p className="hint"><b>Grão da tabela fato (cada linha é):</b> {cat.grao}</p>}
   {esq.avisos.length>0&&<div className="teachFinding"><b>Pontos de atenção</b><ul>{esq.avisos.map((a,i)=><li key={i}>{a}</li>)}</ul></div>}
 
   <div className="cubeTables">
    <div><h4>Tabela fato</h4><table><thead><tr><th>Chave da fato</th><th>Liga à dimensão</th></tr></thead><tbody>
-    {esq.fato.chaves.map(k=><tr key={k.dimensao}><td>{desc(k)}</td><td>{k.dimensao}</td></tr>)}</tbody></table>
+    {esq.fato.chaves.map(k=><tr key={k.dimensao+k.coluna}><td>{desc(k)}</td><td>{k.dimensao}</td></tr>)}</tbody></table>
     <table><thead><tr><th>Medida</th><th>Cálculo</th></tr></thead><tbody>
     {esq.fato.medidas.map(m=><tr key={m.nome}><td>{m.coluna?desc(m):m.nome}</td><td>{m.agg==="soma"?"Soma":"Contagem de linhas"}</td></tr>)}</tbody></table></div>
    <div><h4>Dimensões</h4><table><thead><tr><th>Dimensão</th><th>Chave</th><th>Descrição</th><th>Valores</th></tr></thead><tbody>
-    {esq.dimensoes.map(d=><tr key={d.nome}><td><b>{d.nome}</b>{d.niveis&&<><br/><small>{d.niveis.join(" › ")}</small></>}</td><td>{desc(d.chave)}</td>
+    {esq.dimensoes.map(d=><tr key={d.nome}><td><b>{d.nome}</b>{d.niveis&&<><br/><small>{d.niveis.join(" › ")}</small></>}</td><td>{(d.chaves||[d.chave]).map((k,i)=><div key={i}>{desc(k)}</div>)}</td>
      <td>{d.descricoes.length?d.descricoes.map(x=><div key={x.coluna}>{desc(x)}</div>):d.atributos?.length?<small>{d.atributos.join(", ")}</small>:"—"}</td><td>{d.valores!=null?fmt(d.valores):"—"}</td></tr>)}</tbody></table>
     {esq.fora.length>0&&<p className="hint">Fora do cubo: {esq.fora.map(f=>f.coluna).join(", ")}.</p>}</div>
   </div>

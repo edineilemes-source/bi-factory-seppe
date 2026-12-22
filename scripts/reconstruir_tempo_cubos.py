@@ -1,9 +1,11 @@
-"""Reconstrói, no mesmo id, os cubos cuja data veio em colunas separadas (Ano, Mês, Dia).
+"""Passa os cubos existentes para a dimensão Tempo única (dim_tempo), no mesmo id, inclusive os
+que têm a data em colunas separadas (Ano, Mês, Dia).
 
 Uso: python scripts/reconstruir_tempo_cubos.py            (reconstrói e mostra a conferência)
      python scripts/reconstruir_tempo_cubos.py --conferir (só mostra o que seria feito)
-Não aprova nada: o cubo reconstruído volta para "proposta". Os totais precisam bater com os de antes;
-se não baterem, o cubo anterior é restaurado.
+Os totais precisam bater com os de antes; se não baterem, o cubo anterior é restaurado.
+Cubo aprovado continua aprovado só se todas as dimensões e medidas de antes continuarem existindo (muda
+apenas o armazenamento do Tempo); se alguma dimensão mudou, volta para "proposta".
 """
 from __future__ import annotations
 
@@ -12,8 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from core.cube import builder, consultar, tempo  # noqa: E402
-from core.cube.profile import ler_tabela  # noqa: E402
+from core.cube import builder, consultar  # noqa: E402
 
 
 def brl(v) -> str:
@@ -31,14 +32,10 @@ def main(conferir: bool = False) -> int:
         pid, cid = c["project_id"], c["id"]
         man = builder.carregar(pid, cid)
         cols = [m["coluna"] for m in man["mapping"] if m.get("papel") == "tempo"]
-        if not man.get("storage") or man.get("integracao") or not cols or man.get("time_parts"):
+        if not man.get("storage") or man.get("integracao") or not cols or man.get("time_dimension"):
             continue
         pasta = builder.pasta(pid, cid)
-        cab, linhas = ler_tabela(pasta / "source.csv")
-        grupos = tempo.partes(cols, linhas, {x: i for i, x in enumerate(cab)})
-        if not grupos:
-            continue
-        print(f"\nCubo “{man['name']}” ({cid}): " + "; ".join(" + ".join(g.values()) for g in grupos))
+        print(f"\nCubo “{man['name']}” ({cid}): datas em " + ", ".join(cols))
         if conferir:
             continue
         antes = totais(man)
@@ -50,6 +47,11 @@ def main(conferir: bool = False) -> int:
             depois = totais(novo)
             if any(abs((antes[k] or 0) - (depois[k] or 0)) > 0.01 for k in antes):
                 raise ValueError("os totais mudaram na reconstrução")
+            mantem = man["status"] == "aprovado" and all(
+                {x["key"] for x in man[k]} <= {x["key"] for x in novo[k]} for k in ("dimensions", "measures"))
+            if mantem:
+                novo.update(status="aprovado", approved_at=man.get("approved_at"), approved_by=man.get("approved_by", ""))
+                builder._gravar_json(pasta / "manifest.json", novo)
         except Exception as e:  # noqa: BLE001 - qualquer falha devolve o cubo anterior
             for n in nomes:
                 shutil.copy2(pasta / (n + ".antes"), pasta / n)
@@ -59,14 +61,14 @@ def main(conferir: bool = False) -> int:
         refeitos.add(cid)
         rot = {m["key"]: m["label"] for m in novo["measures"]}
         print("  totais iguais aos de antes: " + " · ".join(f"{rot[k]} {brl(v)}" for k, v in depois.items()))
-        for t in novo["time_parts"]:
+        for t in novo["time_dimension"]["roles"]:
             meds = list(depois)
             print(f"  por ano ({t['label']}):")
             for r in consultar(pid, cid, [t["key"] + "_ano"], meds, ordenar_por=t["key"] + "_ano", desc=False)["rows"]:
                 print(f"    {r[t['key'] + '_ano']}: " + " · ".join(f"{rot[k]} {brl(r[k])}" for k in meds))
         for a in novo["warnings"]:
             print("  atenção: " + a)
-        print("  situação: proposta — confira e clique em “Aprovar para produtos”.")
+        print("  situação: continua aprovado." if mantem else "  situação: proposta — confira e clique em “Aprovar para produtos”.")
     for c in todos:
         integ = builder.carregar(c["project_id"], c["id"]).get("integracao") or {}
         partes = [integ.get("principal"), integ.get("ligado")] + list(integ.get("ligados") or [])

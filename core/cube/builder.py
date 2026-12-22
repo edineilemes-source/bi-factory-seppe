@@ -117,7 +117,7 @@ def mascarar(v: str) -> str:
 
 # ------------------------------------------------------------------ proposta
 PLANILHA = {".xlsx", ".xlsm"}
-SEM_DATA = "(sem data)"
+SEM_DATA = tempo.SEM_DATA
 
 
 def _celula(v) -> str:
@@ -239,6 +239,38 @@ def _validar_mapa(mapa: list[dict], colunas: list[str]) -> list[dict]:
     return out
 
 
+def _criar_tempo(con: sqlite3.Connection, papeis: list[dict], usados: set[str], dims: list[dict], reservadas: set[str]) -> dict:
+    """Grava a dimensão Tempo (uma tabela) e troca, em dims, cada data pelos níveis que ela realmente tem."""
+    con.execute("CREATE TABLE dim_tempo (tempo_key INTEGER PRIMARY KEY, " +
+                ", ".join(f'"{c}" TEXT' for c in tempo.COLUNAS[1:]) + ")")
+    con.executemany(f"INSERT INTO dim_tempo VALUES ({','.join('?' * len(tempo.COLUNAS))})", tempo.linhas_dim(usados))
+    varias = len(papeis) > 1
+    for p in papeis:
+        onde = f'FROM dim_tempo WHERE tempo_key IN (SELECT "{p["fk"]}" FROM fato_lancamentos)'
+        p["grao"] = [r[0] for r in con.execute(f"SELECT DISTINCT nivel {onde} AND tempo_key <> 0 ORDER BY nivel")]
+        comum = {"source": p["source"], "kind": "tempo", "order": "text", "group": "Tempo", "papel_tempo": p["key"],
+                 **({"sources": p["sources"]} if p.get("sources") else {})}
+        novos = []
+        for suf, nome, editor, sem_ano in tempo.NIVEIS:
+            k = f"{p['key']}_{suf}"
+            n, validos = con.execute(f'SELECT COUNT(DISTINCT "{suf}"), SUM("{suf}" <> ?) {onde}', (tempo.SEM_DATA,)).fetchone()
+            # período mais fino que o grão da origem não existe para esta data (ex.: dia numa fato mensal)
+            if (not validos and suf not in ("ano", "mes")) or k in reservadas:
+                continue
+            novos.append({"key": k, "label": f"{nome} — {p['label']}" if varias else nome, "nivel": suf, "nivel_nome": nome,
+                          "editor": editor and n <= 400 and (not varias or suf in ("ano", "mes")), "cardinality": n,
+                          **({"virtual": True} if sem_ano else {}), **comum})
+        i = next(i for i, d in enumerate(novos) if d["nivel"] == "semana" or d.get("virtual")) if any(
+            d["nivel"] == "semana" or d.get("virtual") for d in novos) else len(novos)
+        novos.insert(i, {"key": p["key"], "label": p["label"], "nivel": "periodo", "nivel_nome": "Data", "editor": False,
+                         "cardinality": con.execute(f"SELECT COUNT(*) {onde}").fetchone()[0], **comum})
+        pos = next(i for i, d in enumerate(dims) if d.get("_papel") == p["key"])
+        dims[pos:pos + 1] = novos
+        con.execute(f'CREATE INDEX "ix_{p["fk"]}" ON fato_lancamentos("{p["fk"]}")')
+    return {"table": "dim_tempo", "key": "tempo_key", "rows": con.execute("SELECT COUNT(*) FROM dim_tempo").fetchone()[0],
+            "levels": ["Dia", "Semana", "Mês", "Bimestre", "Trimestre", "Quadrimestre", "Semestre", "Ano"], "roles": papeis}
+
+
 def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> dict:
     """Materializa o cubo a partir do mapeamento revisado. Resultado: status proposta."""
     with LOCK:
@@ -252,37 +284,48 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
 
         dims, medidas, cols_sql, extratores, avisos, compostas = [], [], [], [], [], []
 
+        # ---- Tempo: uma tabela só (dim_tempo); a fato guarda uma chave por data (papel) ----
+        papeis, usados = [], set()
+        reservadas = {m["key"] for m in mapa}
+
         def add_tempo(k, rotulo, origem, iso, colunas_origem=None):
-            extratores.extend([iso, lambda r: iso(r)[:4] or SEM_DATA,
-                               lambda r: (lambda v: v[:7] if len(v) >= 7 else SEM_DATA)(iso(r))])
-            cols_sql.extend([(k, "TEXT"), (k + "_ano", "TEXT"), (k + "_mes", "TEXT")])
-            extra = {"sources": colunas_origem} if colunas_origem else {}
-            dims.extend([{"key": k + s, "label": lab, "source": origem, "kind": "tempo", "editor": ed, "order": "text", **extra}
-                         for s, lab, ed in (("_ano", "Ano", True), ("_mes", "Mês", True), ("", rotulo, False))])
-            falhas = sum(1 for r in linhas if not iso(r))
+            vals = [iso(r) for r in linhas]
+            usados.update(vals)
+            fk = k + "_key"
+            while fk in reservadas:
+                fk += "_t"
+            reservadas.add(fk)
+            cols_sql.append((fk, "INTEGER"))
+            it = iter(vals)
+            extratores.append(lambda r: tempo.chave_tempo(next(it)))  # uma vez por linha, na ordem da carga
+            papeis.append({"key": k, "label": rotulo, "fk": fk, "source": origem,
+                           **({"sources": colunas_origem} if colunas_origem else {})})
+            dims.append({"_papel": k})  # os níveis entram aqui, depois de conhecido o grão
+            falhas = sum(1 for v in vals if not v)
             if falhas:
                 avisos.append(f"{rotulo}: {falhas} de {len(linhas)} linhas sem data reconhecida (coluna {origem}).")
 
         # Ano, Mês e Dia em colunas separadas → uma data só
-        tempo_cols = [m["coluna"] for m in mapa if m["papel"] == "tempo"]
-        grupos = tempo.partes(tempo_cols, linhas, idx)
-        grupo_da = {c: g for g in grupos for c in g.values()}
+        grupos = tempo.partes([m["coluna"] for m in mapa if m["papel"] == "tempo"], linhas, idx)
+        grupo_da = {c: g for g in grupos for c in g["columns"]}
+        completa_de = {g["data"]: g for g in grupos if g["data"]}
         rotulos = {m["coluna"]: m["label"] for m in mapa}
-        usadas = {m["key"] + s for m in mapa for s in ("", "_ano", "_mes")}
+        feitos = []
         for m in mapa:
             j, k, papel = idx[m["coluna"]], m["key"], m["papel"]
             if papel == "tempo" and m["coluna"] in grupo_da:
                 g = grupo_da[m["coluna"]]
-                if any(c["columns"] == list(g.values()) for c in compostas):
-                    continue
-                rot = tempo.rotulo(g, rotulos)
+                if g["data"] or any(g is x for x in feitos):
+                    continue  # já representada pela data completa, ou grupo já montado
+                feitos.append(g)
+                rot = tempo.rotulo(g["parts"], rotulos)
                 base = k = chave(rot)
                 n = 2
-                while {k, k + "_ano", k + "_mes"} & usadas:
+                while k in reservadas or any(f"{k}_{x}" in reservadas for x in tempo.SUFIXOS):
                     k, n = f"{base}_{n}", n + 1
-                usadas |= {k, k + "_ano", k + "_mes"}
-                add_tempo(k, rot, " + ".join(g.values()), tempo.montar(g, idx), list(g.values()))
-                compostas.append({"key": k, "label": rot, "columns": list(g.values()), "parts": g})
+                reservadas |= {k} | {f"{k}_{x}" for x in tempo.SUFIXOS}
+                add_tempo(k, rot, " + ".join(g["columns"]), tempo.montar(g["parts"], idx), g["columns"])
+                compostas.append({"key": k, "label": rot, "columns": g["columns"], "parts": g["parts"]})
             elif papel == "medida":
                 cols_sql.append((k, "REAL"))
                 extratores.append(lambda r, j=j: numero(r[j]) or 0.0)
@@ -291,7 +334,11 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
                 if ruins:
                     avisos.append(f"{m['label']}: {ruins} valores não são números reconhecidos e entraram como zero (coluna {m['coluna']}).")
             elif papel == "tempo":
-                add_tempo(k, m["label"], m["coluna"], lambda r, j=j: tempo.data_ou_periodo(r[j]))
+                g = completa_de.get(m["coluna"])
+                cs = [m["coluna"]] + g["columns"] if g else None
+                add_tempo(k, m["label"], " + ".join(cs) if cs else m["coluna"], lambda r, j=j: tempo.data_ou_periodo(r[j]), cs)
+                if g:
+                    compostas.append({"key": k, "label": m["label"], "columns": cs, "parts": g["parts"]})
             elif papel == "chave":
                 cols_sql += [(k, "TEXT"), (k + "_tipo", "TEXT")]
                 extratores.append(lambda r, j=j: mascarar(r[j]))
@@ -336,15 +383,26 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
             tmp.unlink()
         con = sqlite3.connect(tmp)
         try:
-            con.execute("CREATE TABLE fato (" + ", ".join(f'"{c}" {t}' for c, t in cols_sql) + ")")
+            con.execute("CREATE TABLE fato_lancamentos (" + ", ".join(f'"{c}" {t}' for c, t in cols_sql) + ")")
             ph = ",".join("?" * len(cols_sql))
-            con.executemany(f"INSERT INTO fato VALUES ({ph})", ([f(r) for f in extratores] for r in linhas))
+            con.executemany(f"INSERT INTO fato_lancamentos VALUES ({ph})", ([f(r) for f in extratores] for r in linhas))
+            dim_tempo = _criar_tempo(con, papeis, usados, dims, {m["key"] for m in mapa}) if papeis else None
+            fks = {p["fk"] for p in papeis}
+            sel = [f'f."{c}"' for c, _t in cols_sql if c not in fks]
+            juncoes = ""
+            for i, p in enumerate(papeis):
+                juncoes += f' LEFT JOIN dim_tempo t{i} ON t{i}.tempo_key = f."{p["fk"]}"'
+                sel += [f't{i}."{d["nivel"]}" AS "{d["key"]}"' for d in dims if d.get("papel_tempo") == p["key"]]
+            # as consultas leem "fato": a fato já ligada à dimensão Tempo pelas chaves
+            con.execute(f"CREATE VIEW fato AS SELECT {', '.join(sel)} FROM fato_lancamentos f{juncoes}")
             for d in dims:
-                d["cardinality"] = con.execute(f'SELECT COUNT(DISTINCT "{d["key"]}") FROM fato').fetchone()[0]
+                if d["kind"] == "tempo":
+                    continue
+                d["cardinality"] = con.execute(f'SELECT COUNT(DISTINCT "{d["key"]}") FROM fato_lancamentos').fetchone()[0]
                 if d["editor"] and d["cardinality"] > 400:
                     d["editor"] = False
                 if d["editor"]:
-                    con.execute(f'CREATE INDEX "ix_{d["key"]}" ON fato("{d["key"]}")')
+                    con.execute(f'CREATE INDEX "ix_{d["key"]}" ON fato_lancamentos("{d["key"]}")')
             con.commit()
         finally:
             con.close()
@@ -358,8 +416,8 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
             "dimensions": dims, "measures": medidas, "hierarchies": [h for h in hier if len(h["levels"]) > 1],
             "editor": {"dimensions": editor_dims, "scope_dimensions": editor_dims,
                        "default_measure": next(m["key"] for m in medidas if m["agg"] == "sum")},
-            "time_parts": compostas, "warnings": avisos,
-            "storage": {"engine": "sqlite", "file": "cube.sqlite", "table": "fato", "rows": len(linhas)},
+            "time_parts": compostas, "time_dimension": dim_tempo, "warnings": avisos,
+            "storage": {"engine": "sqlite", "file": "cube.sqlite", "table": "fato", "fact_table": "fato_lancamentos", "rows": len(linhas)},
         })
         man.pop("approved_at", None)
         _gravar_json(dirc / "manifest.json", man)

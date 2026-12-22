@@ -476,7 +476,7 @@
   }
   if(!DIMENSIONS[cat])return {error:"Escolha uma dimensão do cubo para o eixo categórico"};
   let ag=aggregate(filtered,[cat]);
-  const timeLike=/(^|_)(ano|mes|data|periodo|exercicio|competencia|bimestre|trimestre)(_|$)/.test(cat);
+  const timeLike=/(^|_)(ano|mes|data|periodo|exercicio|competencia|semana|bimestre|trimestre|quadrimestre|semestre)(_|$)/.test(cat);
   if(chart.type==="RANKING"||!timeLike){
    ag.sort((a,b)=>(b[fields[0]]??-Infinity)-(a[fields[0]]??-Infinity));
    if(chart.topN>0)ag=ag.slice(0,chart.topN);
@@ -603,7 +603,7 @@
   if(sp){
    const order=[...(res.series||[])];
    for(const r of rows){const s=String(r[sp]);if(!order.includes(s))order.push(s)}
-   if(!(res.series||[]).length&&/_(ano|mes|mesdoano|diadomes)$/.test(sp))order.sort();  // anos e meses em ordem
+   if(!(res.series||[]).length&&/_(ano|semestre|quadrimestre|trimestre|bimestre|mes|semana|\w+doano|diadomes|diadasemana)$/.test(sp))order.sort();  // anos e meses em ordem
    if(order.includes("Demais"))order.push(order.splice(order.indexOf("Demais"),1)[0]);
    const names=order.map(s=>{const r=rows.find(x=>String(x[sp])===s);return r?lab(r,sp):s});
    // ordem natural de séries de tempo (2024, 2025, 2026) quando não há limite por tamanho

@@ -1081,3 +1081,12 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Testes: `tests/test_cube_tempo_partes.py`, `scripts/test_cube_schema.mjs`; defeito reproduzido na versão 318190b com 338 mil linhas fictícias e corrigido pelo script com totais iguais.
 - Limitações: gráficos que usavam as dimensões antigas (sem data) precisam escolher Ano/Mês de novo; cubos integrados feitos a partir do cubo reconstruído precisam ser juntados de novo. Não verificado com os dados reais nem no navegador.
 - Próxima ação: homologar na 8511 e conferir o total pago frente ao liquidado.
+
+## 2026-12-21 — Dimensão Tempo única (dim_tempo)
+
+- Pedido do usuário: a dimensão Tempo aparecia repetida; deve ser uma só, indexada pelo menor grão, com chave própria também para os períodos maiores (ex.: quadrimestre).
+- Entrega: o cubo passa a gravar `dim_tempo` (uma linha por dia e por mês, bimestre, trimestre, quadrimestre, semestre e ano, cada uma com chave) e `fato_lancamentos` só com a chave do menor período informado. Consultas leem a visão `fato`, já ligada. Chaves: dia 20220208, mês 20220200, 1º quadrimestre 20223001, ano 20220000, sem data 0.
+- Várias datas na mesma fato são várias chaves para a mesma tabela. Níveis mais finos que o grão da origem não aparecem. Data completa + Ano + Mês que dizem o mesmo viram uma data só. Desenho do cubo mostra um Tempo só; o editor aceita os novos períodos.
+- `scripts/reconstruir_tempo_cubos.py` migra todos os cubos não integrados: totais têm de bater; cubo aprovado só continua aprovado se nenhuma dimensão ou medida de antes sumir.
+- Testes: `tests/test_cube_tempo_partes.py`, `scripts/test_cube_schema.mjs`; migração ensaiada a partir da versão 318190b com 338 mil linhas fictícias (consulta por quadrimestre em 0,2 s).
+- Limitações: hora/minuto não entram (pedem uma dimensão Hora própria); cubos integrados antigos seguem funcionando no formato anterior até serem juntados de novo. Não verificado com dados reais nem no navegador.

@@ -18,7 +18,7 @@ const man={dimensions:[{source:"Número Empenho",key:"empenho_codigo",kind:"dime
 const e=esquema(campos,man);
 // Tempo é dimensão própria (chave = data, níveis), e NÃO aparece como medida
 const tempo=e.dimensoes.find(d=>d.tipo==="tempo");
-assert.equal(tempo.nome,"Tempo"); assert.equal(tempo.chave.coluna,"Data Empenho"); assert.deepEqual(tempo.niveis,["Ano","Mês","Data"]);
+assert.equal(tempo.nome,"Tempo"); assert.equal(tempo.chave.coluna,"Data Empenho"); assert.deepEqual(tempo.niveis,["Dia","Semana","Mês","Bimestre","Trimestre","Quadrimestre","Semestre","Ano"]);
 assert.equal(tempo.valores,1796);
 // medidas só na fato: o valor e a contagem
 assert.deepEqual(e.fato.medidas.map(m=>m.nome),["Valor empenhado","Lançamentos"]);
@@ -47,7 +47,9 @@ const partes=[{coluna:"Ano",nome_claro:"Ano do pagamento",tipo:"data"},{coluna:"
  {coluna:"Mês",nome_claro:"Mês do pagamento",tipo:"data"},{coluna:"Total Pago",nome_claro:"Valor pago",tipo:"valor"}];
 const tp=esquema(partes).dimensoes;
 assert.equal(tp.length,1);assert.equal(tp[0].nome,"Tempo");assert.equal(tp[0].chave.coluna,"Ano + Mês + Dia");assert.equal(tp[0].chave.nome,"Data do pagamento");
-assert.deepEqual(esquema(partes.slice(0,1).concat(partes[2],partes[3])).dimensoes[0].niveis,["Ano","Mês"]);
+// duas datas na fato: uma dimensão Tempo, duas chaves
+const dd=esquema([{coluna:"Data Empenho",tipo:"data"},{coluna:"Data Pagamento",tipo:"data"},{coluna:"V",tipo:"valor"}]);
+assert.equal(dd.dimensoes.length,1);assert.deepEqual(dd.fato.chaves.map(k=>[k.dimensao,k.coluna]),[["Tempo","Data Empenho"],["Tempo","Data Pagamento"]]);
 const mp={time_parts:[{columns:["Ano","Mês","Dia"]}],warnings:["aviso"],dimensions:[{source:"Ano + Mês + Dia",key:"data_do_pagamento",kind:"tempo",cardinality:900}]};
 assert.equal(esquema(partes,mp).dimensoes[0].valores,900);assert.ok(esquema(partes,mp).avisos.includes("aviso"));
 console.log("Ano + Mês + Dia em colunas separadas: uma dimensão Tempo OK.");
