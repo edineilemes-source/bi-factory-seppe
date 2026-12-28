@@ -265,3 +265,15 @@ td.cubePick input{width:18px!important;height:18px!important;min-height:0;margin
 .subjectBox{display:grid;gap:4px;justify-items:end}.subjectBox .subjectCard{width:100%;height:100%}
 .lixeiraItem{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0}
 .subjectBox .linkish{font-size:13px}.dlgOpcao>small{display:block;color:var(--muted)}
+
+.atualizar header h3{margin:0}
+.atualizar header button{margin-left:auto}
+.atualizar .atualizarOp{align-items:center;margin-top:8px}
+.atualizar .hint{border:0;margin:4px 0 8px;padding:0}
+.atualizarTabela{margin:8px 0}.atualizarTabela th:not(:first-child),.atualizarTabela td:not(:first-child):not([colspan]){text-align:right;white-space:nowrap}
+.atualizarTabela th,.atualizarTabela td{padding:8px 12px}
+.atualizarTabela .total td{border-top:2px solid var(--line)}
+.atualizarOk{background:#E8F6EF;border:1px solid #B7E0CB;border-radius:10px;padding:12px 14px;margin:10px 0}
+.error-text{color:#B42318}
+.atualizar>.atualizarOp label.check{display:flex;align-items:center;gap:6px;flex:none;font-weight:500}
+.atualizar>.atualizarOp input,.atualizar>.atualizarOp select{width:auto;margin:0}

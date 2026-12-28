@@ -32,7 +32,7 @@ export default function ProjectCubes({projectId,onGo,onSubject,onProduct}){
   <td className="cubePick">{!c.integrado&&c.dimensions>0&&<input type="checkbox" aria-label={"Juntar "+c.name} checked={marcados.includes(c.id)} onChange={e=>marcar(c.id,e.target.checked)}/>}</td>
   <td><b>{c.name}</b> <small className="muted">{c.id}</small><br/><small>{c.integrado?`Integrado: ${c.integracao?.principal?.name} + ${c.integracao?.ligado?.name}`:c.teach_session?"Ensinar o assunto":"Fluxo anterior (CSV direto)"}</small></td>
   <td>{fmt(c.rows)}</td><td>{c.dimensions}</td><td>{c.measures}</td>
-  <td><span className={"chip "+(c.status==="aprovado"?"ok":"")}>{c.status||"rascunho"}</span></td>
+  <td><span className={"chip "+(c.status==="aprovado"?"ok":"")}>{c.status||"rascunho"}</span>{c.desatualizado&&<><br/><small className="error-text" title={c.desatualizado.motivo}>Desatualizado: um dos cubos recebeu dados novos. Junte de novo.</small></>}</td>
   <td><div className="cubeActions">{c.status!=="aprovado"&&<button disabled={!!busy} onClick={()=>aprovar(c)}>{busy===c.id?"Aprovando…":"Aprovar para produtos"}</button>}
    {c.status==="aprovado"&&<button onClick={()=>onProduct({...c,project_id:projectId})}>Enviar para produto</button>}
    {c.teach_session&&<button onClick={()=>onSubject(c.teach_session)}>Abrir o assunto</button>}

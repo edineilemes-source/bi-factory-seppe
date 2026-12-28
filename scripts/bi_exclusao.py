@@ -244,6 +244,8 @@ def excluir(pid: str, body: dict) -> dict:
             projects._write(caminho_reg, novo)
             teach._gravar(item / "item.json", reg)
             _mover(pares)
+            for i in s_del:
+                shutil.rmtree(teach._pasta(pid) / "pendentes" / i, ignore_errors=True)
         except Exception:  # nada pela metade: volta tudo e retira o item
             projects._write(caminho_reg, antes)
             teach._gravar(teach._pasta(pid) / "catalogo.json", mem_antes)

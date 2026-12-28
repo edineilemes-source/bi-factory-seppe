@@ -28,7 +28,9 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import re
+import shutil
 import sqlite3
 
 from . import builder
@@ -466,7 +468,67 @@ def construir_integrado(pid: str, spec: dict) -> dict:
     """grao "chave" (padrão): uma linha por item (chave [+ período]) com a soma de cada cubo.
     grao "lancamento": uma linha por lançamento de origem, com "Tipo de lançamento"."""
     spec, P, Ls = _carregar(pid, spec)
-    return _por_lancamento(pid, spec, P, Ls) if spec.get("grao") == "lancamento" else _por_chave(pid, spec, P, Ls)
+    man = _por_lancamento(pid, spec, P, Ls) if spec.get("grao") == "lancamento" else _por_chave(pid, spec, P, Ls)
+    man["integracao"]["spec"] = spec  # permite refazer quando um dos cubos recebe dados novos
+    builder._gravar_json(builder.pasta(pid, man["id"]) / "manifest.json", man)
+    return man
+
+
+# ---------------------------------------------------------------- atualização
+def _partes(man: dict) -> set[str]:
+    i = man.get("integracao") or {}
+    return {x.get("id") for x in [i.get("principal"), i.get("ligado"), *(i.get("ligados") or [])] if isinstance(x, dict)}
+
+
+def refazer(pid: str, cid: str) -> dict:
+    """Refaz o MESMO cubo integrado com os dados atuais dos cubos de origem. Monta à parte, confere a
+    conciliação e os campos e só então troca; se algo não bater, o atual fica como está."""
+    velho = builder.carregar(pid, cid)
+    spec = (velho.get("integracao") or {}).get("spec")
+    if not spec:
+        raise ValueError("feito numa versão anterior, que não guardava a configuração da junção")
+    novo = construir_integrado(pid, spec | {"name": velho["name"]})
+    de, para = builder.pasta(pid, novo["id"]), builder.pasta(pid, cid)
+    try:
+        ruins = [c["medida"] for c in novo["integracao"]["conciliacao"] if not c["ok"]]
+        if ruins:
+            raise ValueError("a conciliação não bateu em " + ", ".join(ruins))
+        sumiram = {x["key"] for k in ("dimensions", "measures") for x in velho[k]} - {x["key"] for k in ("dimensions", "measures") for x in novo[k]}
+        if sumiram:
+            raise ValueError("perderia campos que os painéis podem usar: " + ", ".join(sorted(sumiram)))
+        with builder.LOCK:
+            builder.manter_editor(novo, velho)
+            novo.update({k: velho[k] for k in ("id", "created_at", "status", "approved_at", "approved_by") if k in velho})
+            os.replace(de / novo["storage"]["file"], para / novo["storage"]["file"])
+            os.replace(de / "source.csv", para / "source.csv")
+            builder._gravar_json(para / "manifest.json", novo)
+    finally:
+        shutil.rmtree(de, ignore_errors=True)
+    return novo
+
+
+def refazer_dependentes(pid: str, cid: str) -> list[dict]:
+    """Integrados que usam o cubo (em cadeia). O que não puder ser refeito fica marcado como desatualizado."""
+    out, fila, vistos = [], [cid], {cid}
+    while fila:
+        base = fila.pop(0)
+        for c in builder.listar(pid):
+            if c["id"] in vistos or not c["integrado"]:
+                continue
+            man = builder.carregar(pid, c["id"])
+            if base not in _partes(man):
+                continue
+            vistos.add(c["id"])
+            fila.append(c["id"])
+            r = {"id": c["id"], "nome": c["name"], "ok": True}
+            try:
+                refazer(pid, c["id"])
+            except Exception as e:  # noqa: BLE001 - um integrado com problema não desfaz a atualização do assunto
+                r |= {"ok": False, "motivo": str(e)[:300]}
+                man["desatualizado"] = {"desde": builder._agora(), "motivo": r["motivo"]}
+                builder._gravar_json(builder.pasta(pid, c["id"]) / "manifest.json", man)
+            out.append(r)
+    return out
 
 
 def _col_competencia(C, P, tempos):

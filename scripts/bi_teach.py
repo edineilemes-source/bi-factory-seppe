@@ -123,7 +123,7 @@ def listar(pid: str) -> list[dict]:
         s = _ler(f, None)
         if s:
             out.append({k: s.get(k) for k in ("id", "nome", "etapa", "linhas", "criado_em", "atualizado_em")}
-                       | {"fontes": [o["file"] for o in s.get("origem", [])], "catalogo": (s.get("catalogo") or {}).get("status"),
+                       | {"fontes": [o["file"] for o in s.get("origem", []) if o.get("ativa", True)], "dados_em": (s.get("cargas") or [{"em": s.get("criado_em")}])[-1]["em"], "catalogo": (s.get("catalogo") or {}).get("status"),
                           "cubo": (s.get("cubo") or {}).get("id")})
     return out
 
@@ -356,15 +356,41 @@ def _exemplos(p: dict) -> list[str]:
     return [_mascarar(str(a))[:60] for a in p["amostras"][:4]]
 
 
-def criar(pid: str, body: dict) -> dict:
-    from core.cube.profile import perfil
-    cab, linhas, origem, assunto = _tabela(pid, body.get("analysis_ids") or [])
+def _perfilar(cab: list[str], linhas: list[list[str]]) -> list[dict]:
+    from core.cube.profile import numero, perfil
     perf = perfil(cab, linhas)
-    from core.cube.profile import numero
     for j, p in enumerate(perf):
         if p["numerico_pct"] >= 95:
-            neg = sum(1 for r in linhas if (x := numero(r[j])) is not None and x < 0)
-            p["negativos"] = neg
+            p["negativos"] = sum(1 for r in linhas if (x := numero(r[j])) is not None and x < 0)
+    return perf
+
+
+def _estatisticas(p: dict) -> dict:
+    return {"distintos": p["distintos"], "vazios_pct": p["nulos_pct"], "numerico_pct": p["numerico_pct"],
+            "data_pct": p["data_pct"], "negativos": p.get("negativos", 0), "exemplos": _exemplos(p)}
+
+
+def reanalisar(pid: str, s: dict, cab: list[str], linhas: list[list[str]]) -> list[str]:
+    """Dados novos no mesmo assunto: atualiza estatísticas e achados, mantendo nomes e decisões do usuário.
+    Devolve os achados que pedem decisão e não existiam antes."""
+    ordem = _perfilar(cab, linhas)
+    perf = {p["coluna"]: p for p in ordem}
+    for c in s["colunas"]:
+        c.update(_estatisticas(perf[c["coluna"]]))
+    antes = {a["id"]: a for a in s["achados"]}
+    s["achados"] = achados(cab, linhas, ordem, [c["nome_claro"] for c in s["colunas"]])
+    for a in s["achados"]:
+        if a["id"] in antes:
+            if "decisao" in antes[a["id"]]:
+                a["decisao"] = antes[a["id"]]["decisao"]
+        else:
+            a["decisao"] = "manter"  # nada novo é aplicado sem o usuário decidir
+    return [a["titulo"] for a in s["achados"] if a["id"] not in antes and not a.get("informativo")]
+
+
+def criar(pid: str, body: dict) -> dict:
+    cab, linhas, origem, assunto = _tabela(pid, body.get("analysis_ids") or [])
+    perf = _perfilar(cab, linhas)
     gloss = glossario(pid)
     mem = memoria(pid)["campos"]
     colunas = []
@@ -373,8 +399,7 @@ def criar(pid: str, body: dict) -> dict:
         lembrado = mem.get(_norm(p["coluna"]))
         colunas.append({
             "coluna": p["coluna"], "nome_claro": (lembrado or {}).get("nome_claro") or claro, "siglas": duvidas,
-            "distintos": p["distintos"], "vazios_pct": p["nulos_pct"], "numerico_pct": p["numerico_pct"],
-            "data_pct": p["data_pct"], "negativos": p.get("negativos", 0), "exemplos": _exemplos(p), "aprendido": bool(lembrado)})
+            **_estatisticas(p), "aprendido": bool(lembrado)})
     s = {"id": "ens-" + uuid.uuid4().hex[:12], "nome": str(body.get("nome") or "").strip()[:120]
          or (assunto + " — " + (origem[0]["file"] if len(origem) == 1 else f"{len(origem)} fontes")).strip(" —"),
          "assunto": assunto, "origem": origem, "linhas": len(linhas), "colunas": colunas,
@@ -618,7 +643,7 @@ def montar_prompt(pid: str, sid: str) -> dict:
               "Números que identificam (número do empenho, ano, código) NÃO são valor.",
               "",
               f"## Tabela: {s['nome']}",
-              f"Linhas: {s['linhas']:,}".replace(",", "."), f"Arquivos: {', '.join(o['file'] for o in s['origem'])}", ""]
+              f"Linhas: {s['linhas']:,}".replace(",", "."), f"Arquivos: {', '.join(o['file'] for o in s['origem'] if o.get('ativa', True))}", ""]
     linhas.append("| coluna | nome claro | valores diferentes | % em branco | % numérico | % data | linhas negativas | exemplos |")
     linhas.append("|---|---|---|---|---|---|---|---|")
     for c in s["colunas"]:
@@ -867,8 +892,10 @@ def criar_cubo(pid: str, sid: str, body: dict) -> dict:
         except (KeyError, FileNotFoundError, ValueError):
             man = None
     if man is None:
-        man = api.de_fonte(pid, {"analysis_ids": [o["analysis_id"] for o in s["origem"]], "name": body.get("name") or s["nome"],
-                                 "pack": body.get("pack") or None, "regras": s.get("regras") or {}})
+        import bi_atualizar
+        em_uso = bi_atualizar.tabela_em_uso(pid, s)
+        man = api.de_fonte(pid, {"analysis_ids": [o["analysis_id"] for o in s["origem"] if o.get("ativa", True)], "name": body.get("name") or s["nome"],
+                                 "pack": body.get("pack") or None, "regras": s.get("regras") or {}}, em_uso)
     _aplicar_catalogo(man, cat)
     man["teach_session"] = sid
     builder._gravar_json(builder.pasta(pid, man["id"]) / "manifest.json", man)

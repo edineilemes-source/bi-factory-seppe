@@ -271,12 +271,33 @@ def _criar_tempo(con: sqlite3.Connection, papeis: list[dict], usados: set[str], 
             "levels": ["Dia", "Semana", "Mês", "Bimestre", "Trimestre", "Quadrimestre", "Semestre", "Ano"], "roles": papeis}
 
 
-def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> dict:
-    """Materializa o cubo a partir do mapeamento revisado. Resultado: status proposta."""
+def manter_editor(man: dict, antigo: dict) -> None:
+    """Dados novos não tiram dimensões que os painéis já usam (ex.: a que passou de 400 valores)."""
+    usadas = {d["key"] for d in antigo.get("dimensions") or [] if d.get("editor")}
+    for d in man["dimensions"]:
+        d["editor"] = bool(d.get("editor")) or d["key"] in usadas
+    man["editor"]["dimensions"] = man["editor"]["scope_dimensions"] = [d["key"] for d in man["dimensions"] if d["editor"]]
+
+
+def trocar_dados(project_id: str, cube_id: str, conteudo: bytes, conferir, origem: dict) -> dict:
+    """Mesmo cubo, linhas novas. `conferir(con)` recebe o banco novo antes da troca; se levantar erro,
+    o cubo atual fica intacto. A aprovação é mantida, porque campos e medidas não mudam."""
+    fonte = pasta(project_id, cube_id) / "source.novo.csv"
+    with LOCK:
+        fonte.write_bytes(conteudo)
+        try:
+            return construir(project_id, cube_id, None, _troca={"fonte": fonte, "conferir": conferir, "origem": origem})
+        finally:
+            fonte.unlink(missing_ok=True)
+
+
+def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None, _troca: dict | None = None) -> dict:
+    """Materializa o cubo a partir do mapeamento revisado. Resultado: status proposta (ver trocar_dados)."""
     with LOCK:
         dirc = pasta(project_id, cube_id)
         man = carregar(project_id, cube_id)
-        colunas, linhas = ler_tabela(dirc / "source.csv")
+        colunas, linhas = ler_tabela(_troca["fonte"] if _troca else dirc / "source.csv")
+        antigo = {k: man.get(k) for k in ("status", "approved_at", "dimensions", "measures")}
         mapa = _validar_mapa(mapa if mapa is not None else man["mapping"], colunas)
         idx = {c: i for i, c in enumerate(colunas)}
         pack_id = man.get("pack", "generico")
@@ -404,9 +425,21 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
                 if d["editor"]:
                     con.execute(f'CREATE INDEX "ix_{d["key"]}" ON fato_lancamentos("{d["key"]}")')
             con.commit()
+            if _troca:
+                _troca["conferir"](con)
+                sumiram = {x["key"] for k in ("dimensions", "measures") for x in antigo[k] or []} - {x["key"] for x in dims + medidas}
+                if sumiram:
+                    raise ValueError("Com os dados novos o cubo perderia campos que os painéis podem usar: " + ", ".join(sorted(sumiram)) + ". Nada foi alterado.")
+        except Exception:
+            con.close()
+            tmp.unlink(missing_ok=True)
+            raise
         finally:
             con.close()
         os.replace(tmp, db)
+        if _troca:
+            os.replace(_troca["fonte"], dirc / "source.csv")
+            man["source"].update(_troca["origem"])
 
         editor_dims = [d["key"] for d in dims if d["editor"]]
         hier = [h | {"levels": [l for l in h["levels"] if l in {d["key"] for d in dims}]}
@@ -420,6 +453,10 @@ def construir(project_id: str, cube_id: str, mapa: list[dict] | None = None) -> 
             "storage": {"engine": "sqlite", "file": "cube.sqlite", "table": "fato", "fact_table": "fato_lancamentos", "rows": len(linhas)},
         })
         man.pop("approved_at", None)
+        if _troca:
+            manter_editor(man, antigo)
+            if antigo["status"] == "aprovado":
+                man.update(status="aprovado", approved_at=antigo["approved_at"])
         _gravar_json(dirc / "manifest.json", man)
         return man
 
@@ -447,7 +484,7 @@ def listar(project_id: str | None = None, somente_aprovados: bool = False) -> li
                 continue
             if somente_aprovados and m.get("status") != "aprovado":
                 continue
-            out.append({k: m.get(k) for k in ("id", "project_id", "name", "status", "pack", "created_at", "approved_at", "teach_session")}
+            out.append({k: m.get(k) for k in ("id", "project_id", "name", "status", "pack", "created_at", "approved_at", "teach_session", "desatualizado")}
                        | {"rows": (m.get("source") or {}).get("rows"), "integrado": bool(m.get("integracao")),
                           "integracao": {k: (m.get("integracao") or {}).get(k) for k in ("principal", "ligado")} if m.get("integracao") else None,
                           "dimensions": len(m.get("dimensions") or []), "measures": len(m.get("measures") or [])})

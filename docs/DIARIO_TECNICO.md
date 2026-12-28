@@ -1131,3 +1131,12 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Pedido do usuário: voltar à página inicial do projeto (resumo, assuntos e cubos) a partir de qualquer módulo.
 - Entrega: "Página inicial" é o primeiro item da jornada, visível em todos os módulos; substitui o botão discreto "Painel do projeto" do cabeçalho.
 - Testes: ida e volta por todos os módulos em `tests/e2e/test_teach_sequence.py` (Chrome, dados sintéticos).
+
+## 2026-12-28 — Dados novos no mesmo assunto (atualização incremental)
+
+- Pedido do usuário: alimentar o mesmo assunto toda semana ou todo mês, sem refazer o ensino e sem perder as planilhas anteriores; recusar a planilha se a estrutura for diferente.
+- Decisão: a planilha nova substitui os períodos que traz (padrão), em vez de empilhar, porque as extrações são cumulativas e empilhar dobraria os totais. Também há "trocar tudo" e "só acrescentar".
+- Entrega: `scripts/bi_atualizar.py` (estrutura, prévia por mês, cargas, retorno), `builder.trocar_dados` (mesmo cubo, conferido antes da troca, aprovação mantida), `integrar.refazer_dependentes` (integrados refeitos com o mesmo id; os feitos antes desta versão não guardavam a configuração e ficam marcados como desatualizados), `AtualizarDados.jsx`. `criar_cubo` passa a usar a composição das cargas.
+- Testes: `tests/test_atualizar.py`, `tests/e2e/test_teach_update.py` (Chrome) e ensaio com 573 mil linhas fictícias: conferência 35 s, atualização 44 s. Não verificado com os dados reais.
+- Limitações: a tabela com apenas ano e mês exige o mês inteiro até a data; carga automática (API ou banco) não implementada, pois depende de servidor sempre ligado.
+- Próxima ação: homologar na 8511 com a próxima planilha de pagamento.

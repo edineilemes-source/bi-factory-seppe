@@ -19,7 +19,9 @@ export default function SubjectList({projectId,subjects,cubes=[],onOpen,onNew,on
   {!subjects?<p className="muted">Carregando os assuntos…</p>:!lista.length?<p className="muted">Nenhum assunto ainda. Clique em “Novo assunto” e envie a planilha.</p>
    :<div className="subjectGrid">{lista.map(x=>{const [t,cor]=situacao(x);return <div key={x.id} className="subjectBox"><button className="subjectCard" onClick={()=>onOpen(x.id)}>
     <b>{x.nome}</b><small>{Number(x.linhas||0).toLocaleString("pt-BR")} linhas · {x.fontes.length===1?x.fontes[0]:x.fontes.length+" planilhas"}</small>
+    <small>Dados de {x.dados_em?new Date(x.dados_em).toLocaleDateString("pt-BR"):"—"}</small>
     <span className={"chip "+cor}>{t}</span></button>
+    {x.cubo&&<button className="linkish" aria-label={"Atualizar os dados de "+x.nome} onClick={()=>onOpen(x.id,true)}>Atualizar dados</button>}
     <button className="linkish perigo" aria-label={"Excluir o assunto "+x.nome} onClick={()=>setAlvo({tipo:"assunto",id:x.id})}>Excluir</button></div>})}</div>}
   <Lixeira projectId={projectId} versao={versao} onChange={mudou}/>
   {alvo&&<ExcluirDialog projectId={projectId} alvo={alvo} onClose={()=>setAlvo(null)} onDone={mudou}/>}

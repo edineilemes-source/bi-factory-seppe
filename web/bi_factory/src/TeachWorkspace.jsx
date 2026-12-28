@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {sendDocument} from "./KnowledgeSourceSearch.jsx";
 import CubeDiagram from "./CubeDiagram.jsx";
+import AtualizarDados from "./AtualizarDados.jsx";
 import ExcluirDialog from "./ExcluirDialog.jsx";
 import {esquema,destino} from "./cubeSchema.js";
 
@@ -36,7 +37,7 @@ async function enviarPlanilha(base,file,params){
 
 /* Uma página só, de cima para baixo, com UM assunto. Etapa concluída recolhe no lugar dela;
  * a próxima aparece logo abaixo. subject: "novo" ou o id do ensino. */
-export default function TeachWorkspace({project,subject,onSubject,onExit,onProduct}){
+export default function TeachWorkspace({project,subject,atualizar,onSubject,onExit,onProduct}){
  const pid=project?.id,base="/api/projects/"+encodeURIComponent(pid||"");
  const [info,setInfo]=useState(null),[reg,setReg]=useState({domains:[],sources:[]}),[docs,setDocs]=useState(null);
  const [s,setS]=useState(null),[view,setView]=useState("fontes"),[man,setMan]=useState(null);
@@ -57,7 +58,8 @@ export default function TeachWorkspace({project,subject,onSubject,onExit,onProdu
  useEffect(()=>{if(subject==="novo"||!subject||s?.id===subject)return;let vivo=true;
   run("Abrindo o assunto…",async()=>{const x=await call(base+"/ensino/"+subject);
    const m=x.cubo?.id?await call(base+"/cubes/"+x.cubo.id).catch(()=>null):null;
-   if(!vivo)return;setS(x);setMan(m);ir(x.catalogo&&(x.catalogo.status!=="aprovado"||emCurso(x)?.status==="aguardando")?"catalogo":x.catalogo?"cubo":x.etapa||"traducao")});
+   if(!vivo)return;setS(x);setMan(m);if(atualizar&&m?.storage){setView("cubo");requestAnimationFrame(()=>document.getElementById("atualizar-dados")?.scrollIntoView({block:"center"}));return}
+   ir(x.catalogo&&(x.catalogo.status!=="aprovado"||emCurso(x)?.status==="aguardando")?"catalogo":x.catalogo?"cubo":x.etapa||"traducao")});
   return()=>{vivo=false}},[subject,base]);// eslint-disable-line
  const save=(etapa,body,next)=>run("Salvando…",async()=>{const x=await call(base+"/ensino/"+s.id+"/"+etapa,{method:"POST",body});setS(x);ir(next)});
  const comecar=(ids,nome)=>run("Lendo as planilhas e preparando a tradução…",async()=>{
@@ -70,7 +72,7 @@ export default function TeachWorkspace({project,subject,onSubject,onExit,onProdu
  const chegou=!s?0:Math.max(ordem(s.etapa),ordem(view),s.catalogo?4:0,s.catalogo?.status==="aprovado"?5:0);
  const pronto={catalogo:s?.catalogo?.status==="aprovado"};
  const resumo=!s?{}:{
-  fontes:`${s.origem.map(o=>o.file).join(", ")} · ${fmt(s.linhas)} linhas`,
+  fontes:`${s.origem.filter(o=>o.ativa!==false).map(o=>o.file).join(", ")} · ${fmt(s.linhas)} linhas`,
   traducao:`${fmt(s.colunas.length)} campos com nome claro`,
   limpeza:(n=>n?`${n} decisão(ões) de limpeza`:"dados mantidos como estão")(Object.keys(s.regras||{}).length),
   contexto:s.contexto?.narrativa||s.contexto?.grao||s.contexto?.origem||"sem narração",
@@ -88,6 +90,7 @@ export default function TeachWorkspace({project,subject,onSubject,onExit,onProdu
    <h2>{s?s.nome:subject==="novo"?"Novo assunto":"Abrindo…"}</h2>{s&&<button className="linkish perigo" disabled={!!busy} onClick={()=>setExcluir({tipo:"assunto",id:s.id})}>Excluir este assunto</button>}</div>
   {excluir&&<ExcluirDialog projectId={pid} alvo={excluir} onClose={()=>setExcluir(null)} onDone={()=>{setExcluir(null);if(s)onExit();else{refresh().catch(e=>setErr(e.message));setMsg("Planilha enviada para a lixeira.")}}}/>}
   {subject==="novo"&&!s&&<NovoAssunto {...{base,pid,info,reg,busy,run,refresh,setMsg,setBusy,project,comecar}} onExcluir={id=>setExcluir({tipo:"planilha",id})} onAbrir={onSubject}/>}
+  {s&&man?.storage&&<AtualizarDados key={s.id} {...{base,s,man}} aberto={atualizar} onAtualizado={r=>{setS(r.sessao);setMan(r.cubo)}}/>}
   {s&&ETAPAS.slice(0,chegou+1).map(([k,l],i)=>{const aberta=view===k||(k==="cubo"&&view==="produto");return <section key={k} id={"etapa-"+k} className={"card teachStep"+(aberta?" on":"")}>
    <header><span className="num">{i<chegou||pronto[k]||(k==="cubo"&&man?.status==="aprovado")?"✓":i+1}</span><h3>{l}</h3>{!aberta&&<><small>{resumo[k]}</small><button className="ghost small" disabled={!!busy} onClick={()=>ir(k)}>{k==="cubo"?"Abrir":"Rever ou alterar"}</button></>}</header>
    {aberta&&corpo[k]()}
@@ -154,7 +157,8 @@ function NovoAssunto({base,pid,info,reg,busy,run,refresh,setMsg,setBusy,project,
 
 function FontesDoAssunto({s,base,pid,run,busy,setBusy,setMsg,refresh,onExcluir}){
  const [files,setFiles]=useState([]);
- return <><ul>{s.origem.map(o=><li key={o.analysis_id}><b>{o.file}</b> · {fmt(o.rows)} linhas <button className="linkish perigo" aria-label={"Excluir a planilha "+o.file} disabled={!!busy} onClick={()=>onExcluir(o.analysis_id)}>Excluir planilha</button></li>)}</ul>
+ return <><ul>{s.origem.filter(o=>o.ativa!==false).map(o=><li key={o.analysis_id}><b>{o.file}</b> · {fmt(o.rows)} linhas {!s.cargas&&<button className="linkish perigo" aria-label={"Excluir a planilha "+o.file} disabled={!!busy} onClick={()=>onExcluir(o.analysis_id)}>Excluir planilha</button>}</li>)}</ul>
+  {s.cargas&&<p className="hint">Este assunto já recebeu dados novos. Para desfazer uma planilha, use o histórico em “Dados”, no alto da página; nenhuma é apagada.</p>}
   <label className="block">Acrescentar documentos de apoio (PDF, Word)<input key={files.length?"com":"vazio"} type="file" multiple accept=".pdf,.docx,.json,.xml" onChange={e=>setFiles(Array.from(e.target.files||[]))}/></label>
   <button disabled={!files.length||!!busy} onClick={()=>run("Enviando…",async()=>{setBusy(`Enviando e lendo ${files.length} documento(s)…`);await enviarDocumentos(base,pid,files);setFiles([]);await refresh();setMsg("Documentos recebidos. Marque-os em “Contar o contexto”.")})}>Enviar documentos</button></>;
 }

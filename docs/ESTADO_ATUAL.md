@@ -938,3 +938,6 @@ ECharts em roteiro (modelo → valores → organização → desenho), vários v
 
 ### 2026-12-22 — Rodadas de perguntas no catálogo
 Branch `fix/tempo-ano-mes-dia-20261221`. As perguntas do Claude são respondidas na etapa Catálogo e geram novas rodadas até a aprovação. Testado com dados sintéticos; homologação na 8511 pendente. Detalhes no diário técnico.
+
+### 2026-12-28 — Atualizar os dados de um assunto
+Branch `fix/tempo-ano-mes-dia-20261221`. Planilha nova no mesmo assunto, com conferência de estrutura, troca por período, histórico e retorno. Testado com dados sintéticos; homologação na 8511 pendente. Detalhes no diário técnico.
