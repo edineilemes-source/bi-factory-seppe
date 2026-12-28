@@ -91,8 +91,14 @@ def test_um_assunto_por_vez_ate_o_produto_e_juncao():
             expect(page.get_by_text("Fonte de dados: cubo Pagamento")).to_be_visible()
             _shot(page, "3-produto")
 
+            # de qualquer módulo se volta à página inicial do projeto pelo menu
+            for modulo in ("Modelagem", "Produtos", "Publicações", "Ensinar o assunto", "Conhecimento", "Entrada de dados"):
+                page.get_by_label("Jornada do projeto").get_by_role("button", name=modulo).click()
+                page.get_by_role("button", name="Página inicial").click()
+                expect(page.get_by_role("heading", name="Assuntos do projeto")).to_be_visible()
+
             # lista de assuntos; clicar num deles reabre só ele, no cubo
-            page.get_by_role("button", name="Painel do projeto").click()
+            page.get_by_role("button", name="Página inicial").click()
             cartao = page.locator(".subjectCard", has_text="Compromisso")
             expect(cartao).to_contain_text("Cubo aprovado")
             _shot(page, "4-assuntos")
@@ -120,7 +126,7 @@ def test_um_assunto_por_vez_ate_o_produto_e_juncao():
             _shot(page, "6-integrado")
 
             # excluir a planilha errada leva o assunto, o cubo e o cubo integrado; a lixeira devolve tudo
-            page.get_by_role("button", name="Painel do projeto").click()
+            page.get_by_role("button", name="Página inicial").click()
             page.locator(".subjectCard", has_text="Pagamento").click()
             page.locator("#etapa-fontes").get_by_role("button", name="Rever ou alterar").click(timeout=30000)
             page.get_by_role("button", name="Excluir a planilha pagamento.csv").click()

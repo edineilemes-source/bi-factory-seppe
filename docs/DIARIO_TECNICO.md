@@ -1125,3 +1125,9 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Entrega: `bi_teach.complementar` e `bi_teach.salvar_respostas` (rotas `/complementar` e `/respostas`). O novo prompt leva o catálogo atual, todas as respostas dadas, o complemento, as correções manuais e as perguntas ignoradas (para não repetir), e pede o JSON completo. Pergunta respondida não volta; correção manual não é desfeita por resposta nova; a mesma resposta colada duas vezes é recusada; o digitado fica salvo ao sair da caixa. Funciona também com o cubo pronto: o mesmo cubo é reconstruído depois da nova aprovação.
 - Testes: `tests/test_teach_flow.py::test_rodadas_de_perguntas` e `tests/e2e/test_teach_rounds.py` (Chrome, dados sintéticos). Não verificado com os dados reais nem com resposta real do Claude à segunda rodada.
 - Próxima ação: homologar na 8511 com o assunto Pagamento.
+
+## 2026-12-28 — Página inicial do projeto no menu
+
+- Pedido do usuário: voltar à página inicial do projeto (resumo, assuntos e cubos) a partir de qualquer módulo.
+- Entrega: "Página inicial" é o primeiro item da jornada, visível em todos os módulos; substitui o botão discreto "Painel do projeto" do cabeçalho.
+- Testes: ida e volta por todos os módulos em `tests/e2e/test_teach_sequence.py` (Chrome, dados sintéticos).
