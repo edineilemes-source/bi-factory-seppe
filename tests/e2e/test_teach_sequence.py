@@ -120,6 +120,9 @@ def test_um_assunto_por_vez_ate_o_produto_e_juncao():
             page.get_by_role("button", name="Juntar os 2 cubos marcados").click()
             page.get_by_role("button", name="Conferir a ligação").click(timeout=30000)
             page.once("dialog", lambda d: d.accept())
+            expect(page.get_by_role("img", name=re.compile("na tabela fato geral"))).to_be_visible(timeout=30000)
+            # a conexão cai no meio da construção: a tela acompanha e mostra o cubo quando fica pronto
+            page.route("**/integrar/construir", lambda r: (r.fetch(), r.abort()))
             page.get_by_role("button", name="Construir cubo integrado").click(timeout=30000)
             page.get_by_role("button", name="Aprovar o cubo integrado").click(timeout=60000)
             expect(page.locator(".mergeDiag.ok").get_by_role("button", name="Enviar para produto")).to_be_visible(timeout=30000)

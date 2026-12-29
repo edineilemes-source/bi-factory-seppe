@@ -117,7 +117,8 @@ export function destino(c) {
 export function esquemaDoCubo(man) {
   const papel = m => m.papel === "medida" ? "valor" : m.papel === "tempo" ? "data" : m.papel === "chave" ? "documento"
     : m.papel === "ignorar" ? "nao_usar" : m.parte === "descricao" ? "descricao" : "codigo";
-  const campos = (man?.mapping || []).map(m => ({ coluna: m.coluna, nome_claro: m.label, tipo: papel(m), dimensao: m.grupo || m.label }));
+  const dm = new Set(man?.integracao?.chaves_datamart || []);  // chaves dos datamarts: ficam na fato, não são dimensões
+  const campos = (man?.mapping || []).filter(m => !dm.has(m.coluna)).map(m => ({ coluna: m.coluna, nome_claro: m.label, tipo: papel(m), dimensao: m.grupo || m.label }));
   const esq = esquema(campos, man), int = man?.integracao;
   const cont = (man?.measures || []).find(m => m.key === "lancamentos")?.label;
   const linhas = esq.fato.medidas.find(m => m.agg === "contagem");
@@ -133,6 +134,7 @@ export function esquemaDoCubo(man) {
     if (!grupos.has(o)) grupos.set(o, []);
     grupos.get(o).push(m);
   }
+  esq.fato.chavesDatamart = [...dm];
   esq.fato.grupos = [...grupos].map(([origem, medidas]) => ({ origem, medidas }));
   return esq;
 }

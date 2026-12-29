@@ -7,7 +7,7 @@ export function Avisos({lista}){return lista?.length>0?<div className="legacyNot
 export default function CuboDesenho({man}){
  const esq=useMemo(()=>esquemaDoCubo(man),[man]),lig=useMemo(()=>ligacoesDoCubo(man),[man]);
  return <section aria-label={"Desenho de "+man.name}>
-  {lig&&<><h4>Como os cubos se ligam</h4><div className="cubeDiagram"><LinkDiagram lig={lig}/></div><Avisos lista={man.integracao.avisos}/></>}
+  {lig&&<><h4>Dos datamarts para a fato</h4><div className="cubeDiagram"><LinkDiagram lig={lig} nome={man.name}/></div><Avisos lista={man.integracao.avisos}/></>}
   <h4>{lig?"Desenho do cubo integrado":"Desenho do cubo"}</h4>
   <div className="cubeLegend"><span className="lg fato">Tabela fato</span> chaves + medidas{lig?", separadas pelo cubo de origem":""} · <span className="lg dim">Dimensão</span> chave + descrição{lig?" (o título diz de qual cubo veio)":""} · <span className="lg tempo">Tempo</span> uma tabela só para todas as datas</div>
   <div className="cubeDiagram"><CubeDiagram esq={esq} titulo={man.name}/></div>

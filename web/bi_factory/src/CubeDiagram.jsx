@@ -58,6 +58,7 @@ export function alturaCaixa(n) { return TOPO + n * LINHA + 12; }
 export default function CubeDiagram({ esq, titulo }) {
   const dims = esq.dimensoes;
   const fatoSecoes = [
+    ...(esq.fato.chavesDatamart?.length ? [{ titulo: "Chaves dos datamarts", linhas: esq.fato.chavesDatamart.map(k => ["🔑", "Chave", k.replace(/^Chave: /, "")]) }] : []),
     { titulo: "Chaves (ligam às dimensões)", linhas: esq.fato.chaves.map(k => ["→", k.dimensao, k.nome, k.coluna]) },
     ...(esq.fato.grupos || [{ medidas: esq.fato.medidas }]).map(g => ({ titulo: g.origem ? "Medidas · " + g.origem : "Medidas (valores)", linhas: g.medidas.map(m =>
       [m.agg === "soma" ? "Σ" : m.agg === "calculo" ? "=" : "#", m.agg === "soma" ? "Soma" : m.agg === "calculo" ? "Cálculo" : "Contagem", m.nome, m.coluna]) })),
@@ -82,21 +83,29 @@ export default function CubeDiagram({ esq, titulo }) {
   </svg>;
 }
 
-/* Os cubos (datamarts) e o que liga um ao outro: principal à esquerda, ligados à direita. */
-export function LinkDiagram({ lig }) {
-  const p = lig.principal, WL = 380, xD = W - 470, wD = 470;
-  const linhasP = [["#", "Itens", num(p.itens)], ...(p.medidas || []).map(m => ["Σ", "Medida", m])];
+/* Os datamarts à esquerda e, à direita, a tabela fato NOVA que recebe as chaves e as medidas deles.
+ * Os datamarts não mudam; o principal decide o que entra. */
+export function LinkDiagram({ lig, nome }) {
+  const p = lig.principal, WL = 520, WD = 400, xD = W - WD;
+  const linhasP = [["✓", "Entram todos", p.linhas != null ? `${num(p.linhas)} lançamentos` : `${num(p.itens)} itens`], ...(p.medidas || []).map(m => ["Σ", "Medida", m])];
   const linhasL = l => [
-    ...(l.chaves || []).map(([a, b]) => ["🔑", "Liga por", b && b !== a ? `${a} = ${b}` : a]),
-    ...(l.tempo ? [["📅", "E pelo tempo", `mesmo ${l.tempo[2]}` + (l.tempo[0] ? ` (${l.tempo[0]} = ${l.tempo[1]})` : "")]] : []),
-    ...(l.ligadas != null ? [["✓", "Ligados", `${num(l.ligadas)} · fora: ${num(l.fora)}`]] : []),
+    ...(l.chaves || []).map(([a, b]) => ["🔑", "Chave", b ? `${b} = ${a} (${p.tipo})` : a]),
+    ...(l.tempo ? [["📅", "E pelo tempo", `mesmo ${l.tempo[2]}`]] : []),
+    ...(l.ligadas != null ? [["✓", `Entram (com ${String(p.tipo).toLowerCase()})`, `${num(l.ligadas)} · fora: ${num(l.fora)}`]] : []),
+    ...(l.p_com != null ? [["·", `${p.tipo} que encontrou`, `${num(l.p_com)} de ${num(p.linhas)}`]] : []),
     ...(l.medidas || []).map(m => ["Σ", "Medida", m])];
+  const caixas = [{ t: p.nome, sub: "DATAMART PRINCIPAL · DECIDE O QUE ENTRA", ls: linhasP, cor: ["#0f766e", "#ecfdf5"] },
+    ...lig.ligados.map(l => ({ t: l.nome, sub: "DATAMART", ls: linhasL(l), cor: ["#475569", "#f8fafc"] }))];
   let y = 0;
-  const cx = lig.ligados.map(l => { const ls = linhasL(l), h = alturaCaixa(ls.length), r = { l, ls, y, h }; y += h + GAP; return r; });
-  const hD = y - GAP, hP = alturaCaixa(linhasP.length), H = Math.max(hD, hP), yP = (H - hP) / 2, oD = (H - hD) / 2;
-  return <svg role="img" aria-label={`Ligação dos cubos: ${p.nome} com ${lig.ligados.map(l => l.nome).join(", ")}`} viewBox={`0 -6 ${W} ${H + 12}`} style={{ width: "100%", maxWidth: W, height: "auto", display: "block", margin: "0 auto" }}>
-    {cx.map(({ l, y, h }) => <line key={l.nome} x1={WL} y1={yP + hP / 2} x2={xD} y2={oD + y + h / 2} stroke="#94a3b8" strokeWidth="2" />)}
-    <Caixa x={0} y={yP} w={WL} titulo={p.nome} subtitulo="CUBO PRINCIPAL · DEFINE OS ITENS" linhas={linhasP} cor={COR.fato} />
-    {cx.map(({ l, ls, y }) => <Caixa key={l.nome} x={xD} y={oD + y} w={wD} titulo={l.nome} subtitulo="CUBO LIGADO" linhas={ls} cor={["#0f766e", "#f0fdfa"]} />)}
+  for (const c of caixas) { c.h = alturaCaixa(c.ls.length); c.y = y; y += c.h + GAP; }
+  const tipos = [p, ...lig.ligados];
+  const secoes = [{ titulo: "Chaves dos datamarts", linhas: tipos.map(x => ["🔑", "Chave", x.tipo]) },
+    ...tipos.filter(x => x.medidas?.length).map(x => ({ titulo: "Medidas · " + x.tipo, linhas: x.medidas.map(m => ["Σ", "Soma", m]) }))];
+  const hE = y - GAP, hF = alturaCaixa(secoes.reduce((n, s) => n + 1 + s.linhas.length, 0)), H = Math.max(hE, hF), oE = (H - hE) / 2, yF = (H - hF) / 2;
+  return <svg role="img" aria-label={`Ligação dos cubos: ${tipos.map(x => x.nome).join(", ")} na tabela fato geral`} viewBox={`0 -6 ${W} ${H + 12}`} style={{ width: "100%", maxWidth: W, height: "auto", display: "block", margin: "0 auto" }}>
+    <defs><marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b" /></marker></defs>
+    {caixas.map(c => <line key={c.t} x1={WL} y1={oE + c.y + c.h / 2} x2={xD - 2} y2={yF + hF / 2} stroke="#64748b" strokeWidth="1.8" markerEnd="url(#seta)" />)}
+    {caixas.map(c => <Caixa key={c.t} x={0} y={oE + c.y} w={WL} titulo={c.t} subtitulo={c.sub} linhas={c.ls} cor={c.cor} />)}
+    <Caixa x={xD} y={yF} w={WD} titulo={nome || "Fato geral"} subtitulo="TABELA FATO GERAL (NOVA)" secoes={secoes} cor={COR.fato} />
   </svg>;
 }

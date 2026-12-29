@@ -944,3 +944,6 @@ Branch `fix/tempo-ano-mes-dia-20261221`. Planilha nova no mesmo assunto, com con
 
 ### 2026-12-29 — Desenho do cubo integrado
 Branch `fix/tempo-ano-mes-dia-20261221`. Desenho da ligação e da estrela, com avisos sobre a chave e o tempo. Testado com dados sintéticos; homologação na 8511 pendente.
+
+### 2026-12-29 — Fato geral
+Branch `fix/tempo-ano-mes-dia-20261221`. Junção de datamarts numa tabela fato nova, com chave própria por cubo. Testado com dados sintéticos; homologação na 8511 pendente.

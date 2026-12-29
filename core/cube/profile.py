@@ -42,8 +42,15 @@ def ler_tabela(path: str | Path) -> tuple[list[str], list[list[str]]]:
         raise ValueError("Arquivo vazio") from exc
     if len(cab) < 2 or len(set(cab)) != len(cab):
         raise ValueError("Cabeçalho inválido: são necessárias ao menos 2 colunas com nomes distintos")
-    linhas = [r for r in leitor if any(x.strip() for x in r)]
-    return cab, [(r + [""] * len(cab))[: len(cab)] for r in linhas]
+    # o mesmo texto (UG, contrato, "0"…) é guardado uma vez só: com 1 milhão de linhas economiza muita memória
+    n, vistos, linhas = len(cab), {}, []
+    for r in leitor:
+        if any(x.strip() for x in r):
+            if len(vistos) > 300_000:
+                vistos = {}
+            r = [vistos.setdefault(x, x) for x in r[:n]]
+            linhas.append(r if len(r) == n else r + [""] * (n - len(r)))
+    return cab, linhas
 
 
 def numero(v: str) -> float | None:

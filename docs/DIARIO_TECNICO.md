@@ -1149,3 +1149,12 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Correções: a sugestão da chave casa nome com nome quando um dos cubos não tem código; ligação por aproximação escolhe o ano mais próximo quando todos os do principal são posteriores (antes ia para o último).
 - Testes: `tests/test_cube_integrar.py`, `scripts/test_cube_schema.mjs`, `tests/e2e/test_teach_sequence.py`. Dados sintéticos.
 - Próxima ação: refazer a junção Pago × Empenho na 8511 com a unidade gestora na chave e sem a junção pelo tempo.
+
+## 2026-12-29 — Fato geral (data warehouse) na junção de cubos
+
+- Pedido do usuário: juntar datamarts numa tabela fato nova, que recebe as chaves de cada um; com o pago como principal, entram só o empenhado e o liquidado que tiveram pagamento; a liquidação não é obrigatória.
+- Entrega: `core/cube/fato_geral.py` (grao "fato", padrão da tela). Chave própria por datamart (antes todos usavam a mesma, e a falta da unidade gestora na Liquidação tirava esse campo do Empenho). Uma linha por lançamento, com a data dele, a chave de cada datamart e as dimensões em comum, sem repetir o empenhado a cada pagamento. A ligação parte do pagamento: empenho do mesmo ano ou do anterior mais próximo.
+- Sugestão da chave pela coincidência dos valores (50% ou mais); acentos e pontuação dos nomes não contam na comparação. Desenho: datamarts de um lado, fato nova do outro.
+- Desempenho: ensaio com 571.710 pagos + 335.520 liquidações + 146.434 empenhos fictícios: conferência 16 s, construção 143 s, 2 GB de memória (eram 3 GB).
+- Testes: `tests/test_fato_geral.py`, `tests/e2e/test_teach_sequence.py` (inclui queda de conexão). Não verificado com os dados reais.
+- Próxima ação: refazer Pago × Empenho × Liquidação na 8511 e conferir quanto do pago encontra empenho.
