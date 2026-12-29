@@ -123,6 +123,11 @@ def test_um_assunto_por_vez_ate_o_produto_e_juncao():
             page.get_by_role("button", name="Construir cubo integrado").click(timeout=30000)
             page.get_by_role("button", name="Aprovar o cubo integrado").click(timeout=60000)
             expect(page.locator(".mergeDiag.ok").get_by_role("button", name="Enviar para produto")).to_be_visible(timeout=30000)
+            expect(page.get_by_role("img", name=re.compile("Ligação dos cubos"))).to_be_visible()
+            expect(page.get_by_role("img", name=re.compile("Desenho do cubo: tabela fato"))).to_be_visible()
+            page.get_by_role("button", name=re.compile("Ver o desenho de Compromisso ×")).click()
+            expect(page.get_by_role("img", name=re.compile("Desenho do cubo: tabela fato"))).to_have_count(2)
+            page.get_by_role("button", name=re.compile("Ver o desenho de Compromisso ×")).click()
             _shot(page, "6-integrado")
 
             # excluir a planilha errada leva o assunto, o cubo e o cubo integrado; a lixeira devolve tudo

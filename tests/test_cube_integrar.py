@@ -161,3 +161,42 @@ def test_sugere_ug_quando_so_um_cubo_tem_o_nome(cubos, tmp_path):
         {"coluna": "Liquidado", "key": "liquidado", "label": "Valor liquidado", "papel": "medida"}])
     s = integ.sugerir(PID, e, x["id"])
     assert {(p["a"], p["b"]) for p in s["chave"]} == {("empenho", "empenho"), ("ug_codigo", "ug")}
+
+
+def _pago(mod):
+    """Pagamento como principal: só tem o NOME da UG (sem código) e o número do empenho."""
+    csv = "Data;UG;Numero;Pago\n" + "\n".join([
+        "10/03/2024;Saúde;1;600,00", "10/03/2024;Educação;1;90,00", "10/02/2025;Saúde;2;500,00", "10/02/2026;Saúde;2;1,00"]) + "\n"
+    p = mod.propor_cubo(PID, "Pago", "pago.csv", csv.encode())
+    return mod.construir(PID, p["id"], [
+        {"coluna": "Data", "key": "data_pg", "label": "Data do pagamento", "papel": "tempo", "editor": True},
+        {"coluna": "UG", "key": "ug", "label": "Unidade gestora", "papel": "dimensao", "editor": True, "grupo": "Unidade gestora", "parte": "descricao"},
+        {"coluna": "Numero", "key": "empenho", "label": "Empenho", "papel": "dimensao", "editor": True},
+        {"coluna": "Pago", "key": "pago", "label": "Valor pago", "papel": "medida"}])["id"]
+
+
+def test_pago_principal_sugere_ug_pelo_nome_e_liga_empenho_anterior(cubos):
+    mod, integ, e, _l = cubos
+    p = _pago(mod)
+    s = integ.sugerir(PID, p, e)
+    assert s["ligados"][0]["mapa"] == {"empenho": "empenho", "ug": "ug"}  # nome com nome, não nome com código
+    man = integ.construir_integrado(PID, {"principal": p, "tipo_a": "Pago", "chave": ["empenho", "ug"],
+                                          "ligados": [{"cubo": e, "tipo": "Empenho", "chave": s["ligados"][0]["mapa"]}]})
+    # empenho 2/2024 da Saúde foi pago em 2025 e 2026: liga ao pagamento mais próximo (2025), não ao último
+    q = mod.consultar(PID, man["id"], ["data_do_pagamento_ano"], ["valor_empenhado"])
+    v = {str(r["data_do_pagamento_ano"]): r["valor_empenhado"] for r in q["rows"]}
+    assert v["2025"] == 500 and v["2026"] == 0
+    i = man["integracao"]
+    assert i["avisos"] == [] and all(c["ok"] for c in i["conciliacao"])
+    assert i["origem_campos"]["Valor pago"] == "Pago" and i["origem_campos"]["Valor empenhado"] == "Empenho"
+    assert i["desenho"]["ligados"][0]["chaves"] == [["Empenho", "Empenho"], ["Unidade gestora", "Unidade gestora"]]
+
+
+def test_avisa_chave_que_mistura_ugs_e_o_que_a_juncao_pelo_tempo_tira(cubos):
+    mod, integ, e, _l = cubos
+    p = _pago(mod)
+    d = integ.diagnosticar(PID, {"principal": p, "tipo_a": "Pago", "chave": ["empenho"], "tempo": {"dim": "data_pg", "nivel": "mes"},
+                                 "ligados": [{"cubo": e, "tipo": "Empenho", "chave": {"empenho": "empenho"}, "tempo": "data_do_empenho"}]})
+    assert any("misturando" in a and "Unidade gestora" in a for a in d["avisos"]), d["avisos"]
+    assert any("em outro mês" in a and "R$ 2.650,00" in a for a in d["avisos"]), d["avisos"]
+    assert d["desenho"]["ligados"][0]["tempo"] == ["Data do pagamento", "Data do empenho", "mês"]

@@ -1,4 +1,6 @@
 import React,{useEffect,useMemo,useState} from "react";
+import {LinkDiagram} from "./CubeDiagram.jsx";
+import CuboDesenho from "./CuboDesenho.jsx";
 
 /* Juntar cubos: N assuntos (datamarts) viram um cubo integrado, ligados por uma chave comum
  * e, se fizer sentido, também pelo tempo (mesmo dia, mês ou ano).
@@ -11,7 +13,7 @@ async function call(url,body){
  const r=await fetch(url,{method:body?"POST":"GET",cache:"no-store",headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Erro HTTP "+r.status);return d;
 }
-const curto=n=>String(n||"").replace(/\s*\(.*\)\s*$/,"").trim();
+const curto=n=>String(n||"").replace(/\s*[—–-]\s*\d+\s+(fontes|planilhas)\s*$/i,"").replace(/\s*\(.*\)\s*$/,"").trim();
 // nome do lançamento no singular: "Empenhos" → "Empenho", "Liquidações" → "Liquidação", "Vantagens" → "Vantagem"
 const singular=n=>{const t=curto(n);return /ções$/i.test(t)?t.replace(/ções$/i,"ção"):/ões$/i.test(t)?t.replace(/ões$/i,"ão"):/ns$/i.test(t)?t.replace(/ns$/i,"m"):t.replace(/s$/i,"")};
 const NIVEIS=[["mes","Mês"],["ano","Ano"],["dia","Dia"]];
@@ -95,6 +97,7 @@ export default function CubeMerge({projectId,selecionados,onBuilt,onProduct}){
   </>}
   {diag&&<div className="mergeDiag">
    <h4>Como os cubos se ligam</h4>
+   {diag.desenho&&!feito&&<div className="cubeDiagram"><LinkDiagram lig={diag.desenho}/></div>}
    {diag.avisos?.length>0&&<div className="legacyNote"><b>Atenção</b><ul>{diag.avisos.map((a,i)=><li key={i}>{a}</li>)}</ul></div>}
    <table><thead><tr><th>Cubo</th><th>Lançamentos</th><th>Ligação</th><th>Valores</th></tr></thead><tbody>
     <tr><th>{diag.principal.name}<br/><small>principal · {diag.principal.tipo}</small></th><td>{fmt(diag.principal.rows)}</td>
@@ -119,6 +122,7 @@ export default function CubeMerge({projectId,selecionados,onBuilt,onProduct}){
    {feito.integracao.em_comum&&!Array.isArray(feito.integracao.em_comum)&&<p><b>Só as chaves que existem nos dois</b> ({fmt(feito.integracao.em_comum.chaves)}): {Object.entries(feito.integracao.em_comum.totais).map(([k,v])=><span key={k}>{k} <b>{brl(v)}</b> · </span>)}</p>}
    {feito.integracao.situacoes&&<p className="hint">Situação: {Object.entries(feito.integracao.situacoes).map(([k,v])=>`${k}: ${fmt(v)}`).join(" · ")}. Use a dimensão “Situação” para comparar só os que têm {tipoB.toLowerCase()||"ligação"}.</p>}
    <p className="hint">{feito.integracao.grao==="chave"?<>Cada linha é um {tipoA.toLowerCase()||"item"}{feito.integracao.tempo?" em um período (“Data de referência”: Ano e Mês de referência)":""}; use “Tem …?” ou “Situação” para separar quem tem cada lançamento.</>:<>Use “Tipo de lançamento” para separar e “Ano/Mês do lançamento” para ver quando cada fato aconteceu.</>}</p>
+   <CuboDesenho man={feito}/>
    <div className="row">{feito.status==="aprovado"?<button className="primary" onClick={()=>onProduct(feito)}>Enviar para produto</button>:<button className="primary" disabled={!!busy} onClick={aprovar}>Aprovar o cubo integrado</button>}</div>
   </div>}
   </>}

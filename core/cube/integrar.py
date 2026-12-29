@@ -20,7 +20,8 @@ Regras (para os totais nunca se perderem nem dobrarem):
 - Linha de um ligado sem correspondente no principal NÃO entra; é contada e somada na conciliação.
   Item do principal sem ligado é permitido (ex.: empenho não liquidado, servidor sem desconto).
 - Sem junção pelo tempo e com número que recomeça a cada ano (chave sem o ano), a linha ligada vai
-  para o item do ano mais recente que não seja posterior à data dela ("por aproximação").
+  para o item do ano mais recente que não seja posterior à data dela; se todos forem posteriores (ex.: o
+  empenho é de antes do primeiro pagamento), para o mais próximo ("por aproximação").
 - Dimensões com o mesmo nome no principal e no ligado ficam do principal (dimensões em comum).
 - Conciliação gravada no manifesto: total de origem = no cubo integrado + fora da ligação, por cubo.
 """
@@ -153,7 +154,29 @@ def _candidatos(man: dict) -> dict:
         if d.get("kind") not in ("dimensao", "degenerada") or (mapa.get(d["key"]) or {}).get("parte") == "descricao":
             continue  # a chave é o código; a descrição do mesmo grupo não entra
         out.setdefault(_base(d), d)
+    for d in man["dimensions"]:  # só tem o nome, sem código (ex.: unidade gestora do pagamento)
+        if d.get("kind") in ("dimensao", "degenerada"):
+            out.setdefault(_base(d), d)
     return out
+
+
+def _valores(man: dict, d: dict) -> set[str]:
+    con = _con(man)
+    try:
+        return {_norm(r[0]) for r in con.execute(f'SELECT DISTINCT "{d["key"]}" FROM fato LIMIT 20000')} - {""}
+    finally:
+        con.close()
+
+
+def _coincide(a: set, b: set) -> float:
+    return len(a & b) / max(1, min(len(a), len(b)))
+
+
+def _par(man: dict, padrao: dict, base: str, valores: set | None) -> str:
+    if valores is None:
+        return padrao["key"]
+    op = [d for d in man["dimensions"] if d.get("kind") in ("dimensao", "degenerada") and _base(d) == base]
+    return max(op, key=lambda d: (_coincide(valores, _valores(man, d)), d is padrao))["key"]
 
 
 # ---------------------------------------------------------------- sugestão
@@ -164,10 +187,18 @@ def sugerir(pid: str, principal: str, ligado: str | None = None, ligados: list |
     ids = [x for x in (ligados or ([ligado] if ligado else [])) if x]
     bs = [builder.carregar(pid, x) for x in ids]
     ca = _candidatos(a)
+    ca_vals = {}
+    for k in ca:  # mesma dimensão com código e nome: vale o campo cujos valores existem nos outros cubos
+        lados = [[d for d in m["dimensions"] if d.get("kind") in ("dimensao", "degenerada") and _base(d) == k] for m in [a, *bs]]
+        if max(map(len, lados)) < 2:
+            continue
+        nota = {d["key"]: sum(max((_coincide(_valores(a, d), _valores(b, x)) for x in l), default=0) for b, l in zip(bs, lados[1:])) for d in lados[0]}
+        melhor = max(lados[0], key=lambda d: (nota[d["key"]], d is ca[k]))
+        ca[k], ca_vals[k] = melhor, _valores(a, melhor)
     por_ligado, comuns = [], None
     for b in bs:
         cb = _candidatos(b)
-        mapa = {ca[k]["key"]: cb[k]["key"] for k in ca if k in cb}
+        mapa = {ca[k]["key"]: _par(b, cb[k], k, ca_vals.get(k)) for k in ca if k in cb}
         por_ligado.append({"cubo": _resumo(b), "mapa": mapa, "datas": [{"key": d["key"], "label": d["label"]} for d in _datas(b)]})
         comuns = set(mapa) if comuns is None else comuns & set(mapa)
     ordem = [d["key"] for d in a["dimensions"]]
@@ -248,7 +279,7 @@ def _ligar(pid: str, P: dict, lig: dict, i: int) -> dict:
     linhas = _ler(b, cols)
     ib = {c: j for j, c in enumerate(cols)}
     ident = P["ident"]
-    ligadas, orfas, aprox, usados = [], [], 0, set()
+    ligadas, orfas, aprox, usados, outro = [], [], 0, set(), []
     for r in linhas:
         k = tuple(_norm(r[ib[c]]) for c in kb)
         cand = ident.get(k)
@@ -260,6 +291,7 @@ def _ligar(pid: str, P: dict, lig: dict, i: int) -> dict:
             per = _periodo(data_b, tempo["nivel"])
             if per not in cand:
                 orfas.append(r)
+                outro.append(r)  # o item existe no principal, mas em outro período
                 continue
         elif len(cand) == 1:
             per = next(iter(cand))
@@ -267,12 +299,12 @@ def _ligar(pid: str, P: dict, lig: dict, i: int) -> dict:
             aprox += 1
             anos = sorted(x for x in cand if x)
             validos = [x for x in anos if not data_b or x <= data_b[:4]]
-            per = (validos or anos or [""])[-1]
+            per = validos[-1] if validos else anos[0] if anos else ""
         usados.add((k, per))
         ligadas.append((r, cand[per][1], (k, per)))
     tipo = (lig.get("tipo") or b["name"]).strip()[:40] or f"Ligado {i + 1}"
     return {"man": b, "kb": kb, "dtb": dtb, "mb": mb, "attrs": attrs_b, "linhas": linhas, "ib": ib, "ligadas": ligadas,
-            "orfas": orfas, "aprox": aprox, "usados": usados, "tipo": tipo, "comparar": bool(lig.get("comparar"))}
+            "orfas": orfas, "outro_periodo": outro, "aprox": aprox, "usados": usados, "tipo": tipo, "comparar": bool(lig.get("comparar"))}
 
 
 def _carregar(pid: str, spec: dict):
@@ -294,6 +326,55 @@ def _carregar(pid: str, spec: dict):
     return spec, P, Ls
 
 
+def _brl(v: float) -> str:
+    return "R$ " + f"{v:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _avisos_ligacao(P: dict, Ls: list[dict]) -> list[str]:
+    """O que a conciliação não mostra: os totais podem conferir mesmo com itens diferentes ligados entre si."""
+    avisos = []
+    dims = {d["key"]: d for d in P["man"]["dimensions"]}
+    na_chave = {_base(dims[k]) for k in P["ka"]}
+    card_chave = max(dims[k].get("cardinality") or 0 for k in P["ka"])
+    vistos = set()
+    for d in P["attrs"]:
+        b = _base(d)
+        if d.get("kind") not in ("dimensao", "degenerada") or b in na_chave or b in vistos or not 1 < (d.get("cardinality") or 0) <= card_chave:
+            continue
+        com = [L for L in Ls if any(_base(x) == b for x in L["man"]["dimensions"])]
+        if not com:
+            continue
+        vistos.add(b)
+        j, por_item = P["ia"][d["key"]], {}
+        for r, ident in zip(P["linhas"], P["ids"]):
+            if r[j] not in (None, ""):
+                por_item.setdefault(ident, set()).add(_norm(r[j]))
+        mistos = sum(1 for v in por_item.values() if len(v) > 1)
+        if por_item and mistos / len(por_item) >= 0.05:
+            nome = re.sub(r"\s*\(c[oó]digo\)\s*$", "", d["label"], flags=re.I)
+            sem = [L["man"]["name"] for L in Ls if L not in com]
+            avisos.append(f"A chave pode estar misturando itens diferentes: em {100 * mistos / len(por_item):.0f}% dos itens, a mesma chave aparece em mais de um valor de “{nome}”. "
+                          f"Se a numeração se repete entre eles, inclua “{nome}” na chave."
+                          + (f" O cubo {', '.join(sem)} não tem esse campo: tire-o desta junção ou atualize a planilha dele com o campo." if sem else ""))
+    for L in Ls:
+        if L["outro_periodo"]:
+            tot = _soma(L["outro_periodo"], L["ib"], L["mb"])
+            n = f"{len(L['outro_periodo']):,}".replace(",", ".")
+            avisos.append(f"{L['tipo']}: {n} lançamentos têm o item no principal, mas em outro {NOME_NIVEL[P['tempo']['nivel']]}, e ficaram fora por causa da junção pelo tempo"
+                          + (" (" + "; ".join(f"{m['label']}: {_brl(tot[m['key']])}" for m in L["mb"]) + ")" if L["mb"] else "") + ".")
+    return avisos
+
+
+def _desenho(P: dict, Ls: list[dict]) -> dict:
+    """Como os cubos se ligam, para o desenho: chaves e datas de cada lado, o que ligou e as medidas de cada um."""
+    def rot(man, k):
+        return next((d["label"] for d in man["dimensions"] if d["key"] == k), k)
+    return {"principal": {"nome": P["man"]["name"], "tipo": P["tipo"], "itens": P["itens"], "medidas": [m["label"] for m in P["ma"]]},
+            "ligados": [{"nome": L["man"]["name"], "tipo": L["tipo"], "ligadas": len(L["ligadas"]), "fora": len(L["orfas"]), "medidas": [m["label"] for m in L["mb"]],
+                         "chaves": [[rot(P["man"], a), rot(L["man"], b)] for a, b in zip(P["ka"], L["kb"])],
+                         "tempo": [rot(P["man"], P["tempo"]["dim"]), rot(L["man"], L["dtb"]), NOME_NIVEL[P["tempo"]["nivel"]]] if P["tempo"] else None} for L in Ls]}
+
+
 # ---------------------------------------------------------------- diagnóstico
 def diagnosticar(pid: str, spec: dict) -> dict:
     """Confere a ligação antes de construir: quanto liga, quanto fica de fora e os totais, por cubo."""
@@ -308,7 +389,7 @@ def diagnosticar(pid: str, spec: dict) -> dict:
         ib = L["ib"]
         if nb and len(L["ligadas"]) / nb < 0.9:
             dica = " e se as datas caem no mesmo período" if P["tempo"] else ""
-            avisos.append(f"{L['tipo']}: só {100 * len(L['ligadas']) / nb:.1f}% dos lançamentos encontram correspondente. "
+            avisos.append(f"{L['tipo']}: só {f"{100 * len(L['ligadas']) / nb:.1f}".replace('.', ',')}% dos lançamentos encontram correspondente. "
                           f"Confira a chave{dica} e se os cubos cobrem o mesmo período.")
         if nb and L["aprox"] / nb > 0.5:
             avisos.append(f"{L['tipo']}: mais da metade das ligações foi feita pelo ano mais recente (o número se repete em "
@@ -322,7 +403,8 @@ def diagnosticar(pid: str, spec: dict) -> dict:
                     "exemplos_fora": [{k: r[ib[k]] for k in L["kb"]} for r in L["orfas"][:10]],
                     "dimensoes": [d["label"] for d in L["attrs"]],
                     "medidas": [m["label"] for m in L["mb"]]})
-    out = {"principal": {"name": P["man"]["name"], "tipo": P["tipo"], "rows": len(P["linhas"]),
+    avisos += _avisos_ligacao(P, Ls)
+    out = {"desenho": _desenho(P, Ls), "principal": {"name": P["man"]["name"], "tipo": P["tipo"], "rows": len(P["linhas"]),
                          "totais": _soma(P["linhas"], P["ia"], P["ma"]), "itens": P["itens"],
                          "medidas": [m["label"] for m in P["ma"]]},
            "ligados": lig, "avisos": avisos, "tempo": P["tempo"],
@@ -341,6 +423,7 @@ def diagnosticar(pid: str, spec: dict) -> dict:
 class _Colunas:
     def __init__(self):
         self.cab, self.mapping, self._cab, self._key = [], [], set(), set()
+        self.de, self.origem = None, {}  # de que cubo vem cada campo (para o desenho)
 
     def add(self, label, papel, grupo=None, parte=None, editor=True):
         lab, n = label, 2
@@ -356,6 +439,8 @@ class _Colunas:
         self._key.add(k)
         self._key |= derivadas(k)
         self.cab.append(lab)
+        if self.de:
+            self.origem[lab] = self.de
         self.mapping.append({"coluna": lab, "key": k, "label": lab, "papel": papel, "editor": editor, "grupo": grupo, "parte": parte})
         return lab
 
@@ -370,6 +455,7 @@ def _rotulos_medidas(P, Ls):
 
 
 def _attrs_principal(C: _Colunas, P: dict):
+    C.de = P["tipo"]
     mapa = _mapa_por_key(P["man"])
     for d in P["attrs"]:
         m = mapa.get(d["key"]) or {}
@@ -378,6 +464,7 @@ def _attrs_principal(C: _Colunas, P: dict):
 
 
 def _attrs_ligado(C: _Colunas, L: dict, prefixar: bool):
+    C.de = L["tipo"]
     mapa = _mapa_por_key(L["man"])
     for d in L["attrs"]:
         m = mapa.get(d["key"]) or {}
@@ -452,6 +539,7 @@ def _finalizar(pid, spec, P, Ls, C, linhas_csv, grao, rot, extras) -> dict:
         "principal": {"id": a["id"], "name": a["name"], "tipo": P["tipo"]},
         "ligados": [{"id": L["man"]["id"], "name": L["man"]["name"], "tipo": L["tipo"]} for L in Ls],
         "chave": P["ka"], "tempo": P["tempo"], "grao": grao, "itens": P["itens"], "ligacao": lig, "conciliacao": conc,
+        "origem_campos": C.origem | {lab: t for (t, _k), lab in rot.items()}, "desenho": _desenho(P, Ls), "avisos": _avisos_ligacao(P, Ls),
         "em_comum": em_comum or None, "situacoes": extras.get("situacoes"),
         "regra": (f"Item = chave do {P['tipo'].lower()}" + (f" + {NOME_NIVEL[P['tempo']['nivel']]}" if P["tempo"] else "") +
                   ". Lançamento ligado sem correspondente no principal fica fora e é conciliado."),
@@ -558,6 +646,7 @@ def _por_chave(pid, spec, P, Ls) -> dict:
     varios = len(Ls) > 1
     for L in Ls:
         tb = L["tipo"].lower()
+        C.de = L["tipo"]
         C.add(f"Situação ({tb})" if comparar else f"Tem {tb}?", "dimensao")
         if not P["tempo"]:
             pri, ult = C.add(f"Primeira data ({tb})", "tempo"), C.add(f"Última data ({tb})", "tempo")
@@ -569,6 +658,7 @@ def _por_chave(pid, spec, P, Ls) -> dict:
     for L in Ls:
         for m in L["mb"]:
             C.add(rot[(L["tipo"], m["key"])], "medida")
+        C.de = L["tipo"]
         contagens.append(C.add(f"Nº de {_plural(L['tipo'])}", "medida"))
 
     # totais por item (chave [+ período]) de cada cubo

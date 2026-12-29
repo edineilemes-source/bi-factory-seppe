@@ -941,3 +941,6 @@ Branch `fix/tempo-ano-mes-dia-20261221`. As perguntas do Claude são respondidas
 
 ### 2026-12-28 — Atualizar os dados de um assunto
 Branch `fix/tempo-ano-mes-dia-20261221`. Planilha nova no mesmo assunto, com conferência de estrutura, troca por período, histórico e retorno. Testado com dados sintéticos; homologação na 8511 pendente. Detalhes no diário técnico.
+
+### 2026-12-29 — Desenho do cubo integrado
+Branch `fix/tempo-ano-mes-dia-20261221`. Desenho da ligação e da estrela, com avisos sobre a chave e o tempo. Testado com dados sintéticos; homologação na 8511 pendente.

@@ -51,13 +51,16 @@ function Caixa({ x, y, w, titulo, subtitulo, linhas, cor, secoes }) {
   </g>;
 }
 
+const sub = d => d.tipo === "tempo" ? "DIMENSÃO TEMPO" : "DIMENSÃO" + (d.origem ? " · " + cortar(d.origem, 24).toUpperCase() : "");
+
 export function alturaCaixa(n) { return TOPO + n * LINHA + 12; }
 
 export default function CubeDiagram({ esq, titulo }) {
   const dims = esq.dimensoes;
   const fatoSecoes = [
     { titulo: "Chaves (ligam às dimensões)", linhas: esq.fato.chaves.map(k => ["→", k.dimensao, k.nome, k.coluna]) },
-    { titulo: "Medidas (valores)", linhas: esq.fato.medidas.map(m => [m.agg === "soma" ? "Σ" : "#", m.agg === "soma" ? "Soma" : "Contagem", m.nome, m.coluna]) },
+    ...(esq.fato.grupos || [{ medidas: esq.fato.medidas }]).map(g => ({ titulo: g.origem ? "Medidas · " + g.origem : "Medidas (valores)", linhas: g.medidas.map(m =>
+      [m.agg === "soma" ? "Σ" : m.agg === "calculo" ? "=" : "#", m.agg === "soma" ? "Soma" : m.agg === "calculo" ? "Cálculo" : "Contagem", m.nome, m.coluna]) })),
   ];
   const hFato = alturaCaixa(fatoSecoes.reduce((n, s) => n + 1 + s.linhas.length, 0));
   const esq_ = [], dir = [];
@@ -73,8 +76,27 @@ export default function CubeDiagram({ esq, titulo }) {
     viewBox={`0 -6 ${W} ${H + 12}`} style={{ width: "100%", maxWidth: W, height: "auto", display: "block", margin: "0 auto" }}>
     {L.map(({ d, y, h }) => <line key={"l" + d.nome} x1={xL + BOX} y1={off(L) + y + h / 2} x2={xF} y2={yF + hFato / 2} stroke="#94a3b8" strokeWidth="1.5" />)}
     {R.map(({ d, y, h }) => <line key={"r" + d.nome} x1={xR} y1={off(R) + y + h / 2} x2={xF + FATO} y2={yF + hFato / 2} stroke="#94a3b8" strokeWidth="1.5" />)}
-    {L.map(({ d, y }) => <Caixa key={d.nome} x={xL} y={off(L) + y} w={BOX} titulo={d.nome} subtitulo={d.tipo === "tempo" ? "DIMENSÃO TEMPO" : "DIMENSÃO"} linhas={linhasDim(d)} cor={COR[d.tipo]} />)}
-    {R.map(({ d, y }) => <Caixa key={d.nome} x={xR} y={off(R) + y} w={BOX} titulo={d.nome} subtitulo={d.tipo === "tempo" ? "DIMENSÃO TEMPO" : "DIMENSÃO"} linhas={linhasDim(d)} cor={COR[d.tipo]} />)}
+    {L.map(({ d, y }) => <Caixa key={d.nome} x={xL} y={off(L) + y} w={BOX} titulo={d.nome} subtitulo={sub(d)} linhas={linhasDim(d)} cor={COR[d.tipo]} />)}
+    {R.map(({ d, y }) => <Caixa key={d.nome} x={xR} y={off(R) + y} w={BOX} titulo={d.nome} subtitulo={sub(d)} linhas={linhasDim(d)} cor={COR[d.tipo]} />)}
     <Caixa x={xF} y={yF} w={FATO} titulo={titulo || "Fato"} subtitulo="TABELA FATO" secoes={fatoSecoes} cor={COR.fato} />
+  </svg>;
+}
+
+/* Os cubos (datamarts) e o que liga um ao outro: principal à esquerda, ligados à direita. */
+export function LinkDiagram({ lig }) {
+  const p = lig.principal, WL = 380, xD = W - 470, wD = 470;
+  const linhasP = [["#", "Itens", num(p.itens)], ...(p.medidas || []).map(m => ["Σ", "Medida", m])];
+  const linhasL = l => [
+    ...(l.chaves || []).map(([a, b]) => ["🔑", "Liga por", b && b !== a ? `${a} = ${b}` : a]),
+    ...(l.tempo ? [["📅", "E pelo tempo", `mesmo ${l.tempo[2]}` + (l.tempo[0] ? ` (${l.tempo[0]} = ${l.tempo[1]})` : "")]] : []),
+    ...(l.ligadas != null ? [["✓", "Ligados", `${num(l.ligadas)} · fora: ${num(l.fora)}`]] : []),
+    ...(l.medidas || []).map(m => ["Σ", "Medida", m])];
+  let y = 0;
+  const cx = lig.ligados.map(l => { const ls = linhasL(l), h = alturaCaixa(ls.length), r = { l, ls, y, h }; y += h + GAP; return r; });
+  const hD = y - GAP, hP = alturaCaixa(linhasP.length), H = Math.max(hD, hP), yP = (H - hP) / 2, oD = (H - hD) / 2;
+  return <svg role="img" aria-label={`Ligação dos cubos: ${p.nome} com ${lig.ligados.map(l => l.nome).join(", ")}`} viewBox={`0 -6 ${W} ${H + 12}`} style={{ width: "100%", maxWidth: W, height: "auto", display: "block", margin: "0 auto" }}>
+    {cx.map(({ l, y, h }) => <line key={l.nome} x1={WL} y1={yP + hP / 2} x2={xD} y2={oD + y + h / 2} stroke="#94a3b8" strokeWidth="2" />)}
+    <Caixa x={0} y={yP} w={WL} titulo={p.nome} subtitulo="CUBO PRINCIPAL · DEFINE OS ITENS" linhas={linhasP} cor={COR.fato} />
+    {cx.map(({ l, ls, y }) => <Caixa key={l.nome} x={xD} y={oD + y} w={wD} titulo={l.nome} subtitulo="CUBO LIGADO" linhas={ls} cor={["#0f766e", "#f0fdfa"]} />)}
   </svg>;
 }

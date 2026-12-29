@@ -111,3 +111,45 @@ export function destino(c) {
   if (c.tipo === "documento") return `Dimensão ${c.dimensao || "?"} · chave (CPF/CNPJ mascarado)`;
   return "Fora do cubo";
 }
+
+/* Desenho de qualquer cubo já construído (inclusive o integrado), a partir do manifesto.
+ * No integrado, cada campo diz de que cubo (datamart) veio e as medidas ficam separadas por cubo. */
+export function esquemaDoCubo(man) {
+  const papel = m => m.papel === "medida" ? "valor" : m.papel === "tempo" ? "data" : m.papel === "chave" ? "documento"
+    : m.papel === "ignorar" ? "nao_usar" : m.parte === "descricao" ? "descricao" : "codigo";
+  const campos = (man?.mapping || []).map(m => ({ coluna: m.coluna, nome_claro: m.label, tipo: papel(m), dimensao: m.grupo || m.label }));
+  const esq = esquema(campos, man), int = man?.integracao;
+  const cont = (man?.measures || []).find(m => m.key === "lancamentos")?.label;
+  const linhas = esq.fato.medidas.find(m => m.agg === "contagem");
+  if (cont && linhas) linhas.nome = cont;
+  for (const m of man?.measures || []) if (m.agg === "sum_expr") esq.fato.medidas.push({ coluna: null, nome: m.label, agg: "calculo" });
+  if (!int) return esq;
+  // cubos feitos antes de o manifesto guardar a origem: a conciliação diz de qual cubo é cada medida
+  const de = int.origem_campos || Object.fromEntries((int.conciliacao || []).map(c => [c.medida, c.cubo]));
+  for (const d of esq.dimensoes) if (d.tipo !== "tempo") d.origem = de[d.chave?.coluna];
+  const grupos = new Map();
+  for (const m of esq.fato.medidas) {
+    const o = m.agg === "soma" ? de[m.coluna] || "Contagens" : "Do cubo integrado";
+    if (!grupos.has(o)) grupos.set(o, []);
+    grupos.get(o).push(m);
+  }
+  esq.fato.grupos = [...grupos].map(([origem, medidas]) => ({ origem, medidas }));
+  return esq;
+}
+
+/* Como os cubos se ligam. Cubos integrados antigos não guardavam o desenho: monta com o que houver. */
+export function ligacoesDoCubo(man) {
+  const i = man?.integracao;
+  if (!i) return null;
+  if (i.desenho) return i.desenho;
+  const rot = k => (man.dimensions || []).find(d => d.key === k)?.label || k;
+  const med = t => (i.conciliacao || []).filter(c => c.cubo === t).map(c => c.medida);
+  return {
+    principal: { nome: i.principal?.name, tipo: i.principal?.tipo, itens: i.itens, medidas: med(i.principal?.tipo) },
+    ligados: (i.ligados || [i.ligado]).filter(Boolean).map(l => {
+      const x = (i.ligacao || []).find(y => y.tipo === l.tipo) || {};
+      return { nome: l.name, tipo: l.tipo, ligadas: x.ligadas, fora: x.fora, medidas: med(l.tipo), chaves: (i.chave || []).map(k => [rot(k)]),
+        tempo: i.tempo ? [null, null, { dia: "dia", mes: "mês", ano: "ano" }[i.tempo.nivel]] : null };
+    }),
+  };
+}

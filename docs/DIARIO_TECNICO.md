@@ -1140,3 +1140,12 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Testes: `tests/test_atualizar.py`, `tests/e2e/test_teach_update.py` (Chrome) e ensaio com 573 mil linhas fictícias: conferência 35 s, atualização 44 s. Não verificado com os dados reais.
 - Limitações: a tabela com apenas ano e mês exige o mês inteiro até a data; carga automática (API ou banco) não implementada, pois depende de servidor sempre ligado.
 - Próxima ação: homologar na 8511 com a próxima planilha de pagamento.
+
+## 2026-12-29 — Desenho do cubo integrado e avisos da ligação
+
+- Pedido do usuário: ver o desenho no cubo integrado, como nos assuntos.
+- Entrega: `CuboDesenho.jsx` (ligação entre os cubos + estrela, com medidas e dimensões identificadas pelo cubo de origem), na conferência, depois de construir e em "Ver desenho" na lista de cubos, inclusive para cubos já existentes.
+- Avisos novos em `integrar._avisos_ligacao`: chave que junta mais de uma unidade gestora (ou outra dimensão em comum) e valores que ficaram fora só por estarem em outro período. A conciliação confere totais, não se os itens ligados são os mesmos.
+- Correções: a sugestão da chave casa nome com nome quando um dos cubos não tem código; ligação por aproximação escolhe o ano mais próximo quando todos os do principal são posteriores (antes ia para o último).
+- Testes: `tests/test_cube_integrar.py`, `scripts/test_cube_schema.mjs`, `tests/e2e/test_teach_sequence.py`. Dados sintéticos.
+- Próxima ação: refazer a junção Pago × Empenho na 8511 com a unidade gestora na chave e sem a junção pelo tempo.
