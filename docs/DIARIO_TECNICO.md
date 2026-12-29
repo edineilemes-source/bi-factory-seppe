@@ -1169,3 +1169,10 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Ensaio com 571.710 pagamentos fictícios: conferência 22 s, construção 113 s, 1,8 GB; pergunta com a medida nova em cerca de 1 s.
 - Testes: `tests/test_fato_pagamento.py`. Não verificado com os dados reais.
 - Próxima ação: homologar na 8511 e revisar os nomes sem par.
+
+## 2026-12-29 — Comparar um cubo com uma planilha de conferência
+
+- Pedido do usuário: conferir se os números de empenho e liquidação do cubo batem com uma extração de 2025.
+- Entrega: `core/cube/comparar.py`, rota `/cubes/<cid>/comparar` e `CompararPlanilha.jsx` (botão "Comparar com planilha" em cada cubo). Compara total, com/sem cada chave, mês a mês e chave a chave, com CSV das diferenças. A linha "Totais" da planilha é conferida à parte. Nada é gravado.
+- Testes: `tests/test_comparar.py` e ensaio local no navegador com diferenças plantadas. Não executado contra o cubo real do usuário.
+- Próxima ação: rodar na 8511 e analisar as diferenças.

@@ -233,6 +233,13 @@ def dispatch(handler, method: str) -> bool:
                 send(cube.linhas_editor(pid, cid))
             elif method != "POST":
                 send({"error": "Método não permitido"}, 405)
+            elif acao == "comparar":
+                # planilha de conferência: lida, comparada e descartada; nada é gravado
+                from bi_teach_api import _planilha
+                from core.cube import comparar
+                nome, dados = _planilha(handler)
+                cab, linhas, _aba = _como_csv(nome, dados, None)
+                send(comparar.comparar(pid, cid, nome, cab, linhas, json.loads(qs.get("op", ["{}"])[0])))
             elif acao == "build":
                 body = _json_body(handler)
                 send(cube.construir(pid, cid, body.get("mapping")))

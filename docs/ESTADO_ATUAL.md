@@ -950,3 +950,6 @@ Branch `fix/tempo-ano-mes-dia-20261221`. Junção de datamarts numa tabela fato 
 
 ### 2026-12-29 — Fato pagamento
 Branch `fix/tempo-ano-mes-dia-20261221`. Uma linha por pagamento, com empenho e liquidação buscados pela chave dele, e nomes de unidade gestora casados. Testado com dados sintéticos; homologação na 8511 pendente.
+
+### 2026-12-29 — Comparar com planilha
+Branch `fix/tempo-ano-mes-dia-20261221`. Conferência de um cubo contra uma planilha, chave a chave. Homologação na 8511 pendente.
