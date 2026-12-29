@@ -112,10 +112,11 @@ def _como_csv(nome: str, conteudo: bytes, aba: str | None) -> tuple[list[str], l
     return cab, linhas, aba
 
 
-def de_fonte(pid: str, body: dict) -> dict:
+def de_fonte(pid: str, body: dict, tabela: tuple | None = None) -> dict:
     """Cria a proposta de cubo a partir de fontes já cadastradas no projeto, sem novo
     envio: usa os originais preservados pela análise e as decisões do dicionário.
-    Várias fontes (ex.: 2021-2023 e 2024-2026) são empilhadas quando têm as mesmas colunas."""
+    Várias fontes (ex.: 2021-2023 e 2024-2026) são empilhadas quando têm as mesmas colunas.
+    tabela = (colunas, linhas, planilhas) já composta pelas cargas do assunto (ver bi_atualizar)."""
     import csv
     import hashlib
     import io
@@ -123,13 +124,15 @@ def de_fonte(pid: str, body: dict) -> dict:
     import bi_factory_analytics_adapter as analytics
     import bi_knowledge_domains as dom
     ids = body.get("analysis_ids") or [body.get("analysis_id")]
-    if not isinstance(ids, list) or not 1 <= len(ids) <= 20:
+    if not isinstance(ids, list) or not 1 <= len(ids) <= (20 if tabela is None else 10_000):
         raise ValueError("Informe de 1 a 20 fontes")
     ids = list(dict.fromkeys(analytics._validated_id(a) for a in ids))
     reg = dom.load(pid)
     fontes = [dom.source_for(reg, a) for a in ids]
     cab0, todas, origem = None, [], []
-    for aid, fonte in zip(ids, fontes):
+    if tabela is not None:
+        cab0, todas, origem = tabela
+    for aid, fonte in zip(ids, fontes) if tabela is None else ():
         original = _original(analytics, fonte, aid)
         raw = original.read_bytes()
         cab, linhas, aba = _como_csv(fonte["name"], raw, body.get("sheet") or None)
@@ -230,6 +233,13 @@ def dispatch(handler, method: str) -> bool:
                 send(cube.linhas_editor(pid, cid))
             elif method != "POST":
                 send({"error": "Método não permitido"}, 405)
+            elif acao == "comparar":
+                # planilha de conferência: lida, comparada e descartada; nada é gravado
+                from bi_teach_api import _planilha
+                from core.cube import comparar
+                nome, dados = _planilha(handler)
+                cab, linhas, _aba = _como_csv(nome, dados, None)
+                send(comparar.comparar(pid, cid, nome, cab, linhas, json.loads(qs.get("op", ["{}"])[0])))
             elif acao == "build":
                 body = _json_body(handler)
                 send(cube.construir(pid, cid, body.get("mapping")))

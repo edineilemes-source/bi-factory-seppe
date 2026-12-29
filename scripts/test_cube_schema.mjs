@@ -18,7 +18,7 @@ const man={dimensions:[{source:"Número Empenho",key:"empenho_codigo",kind:"dime
 const e=esquema(campos,man);
 // Tempo é dimensão própria (chave = data, níveis), e NÃO aparece como medida
 const tempo=e.dimensoes.find(d=>d.tipo==="tempo");
-assert.equal(tempo.nome,"Tempo"); assert.equal(tempo.chave.coluna,"Data Empenho"); assert.deepEqual(tempo.niveis,["Ano","Mês","Data"]);
+assert.equal(tempo.nome,"Tempo"); assert.equal(tempo.chave.coluna,"Data Empenho"); assert.deepEqual(tempo.niveis,["Dia","Semana","Mês","Bimestre","Trimestre","Quadrimestre","Semestre","Ano"]);
 assert.equal(tempo.valores,1796);
 // medidas só na fato: o valor e a contagem
 assert.deepEqual(e.fato.medidas.map(m=>m.nome),["Valor empenhado","Lançamentos"]);
@@ -42,3 +42,28 @@ assert.equal(s2.dimensoes[0].chaveTipo,"descricao");
 assert.equal(destino({tipo:"valor"}),"Tabela fato · medida (somada)");
 assert.equal(destino({tipo:"descricao",dimensao:"UG"}),"Dimensão UG · descrição");
 console.log("Esquema do cubo (etapa 6): fato, dimensões e Tempo separados OK.");
+// Ano, Mês e Dia em colunas separadas = uma dimensão Tempo só (prévia, antes de construir)
+const partes=[{coluna:"Ano",nome_claro:"Ano do pagamento",tipo:"data"},{coluna:"Dia",nome_claro:"Dia do pagamento",tipo:"data"},
+ {coluna:"Mês",nome_claro:"Mês do pagamento",tipo:"data"},{coluna:"Total Pago",nome_claro:"Valor pago",tipo:"valor"}];
+const tp=esquema(partes).dimensoes;
+assert.equal(tp.length,1);assert.equal(tp[0].nome,"Tempo");assert.equal(tp[0].chave.coluna,"Ano + Mês + Dia");assert.equal(tp[0].chave.nome,"Data do pagamento");
+// duas datas na fato: uma dimensão Tempo, duas chaves
+const dd=esquema([{coluna:"Data Empenho",tipo:"data"},{coluna:"Data Pagamento",tipo:"data"},{coluna:"V",tipo:"valor"}]);
+assert.equal(dd.dimensoes.length,1);assert.deepEqual(dd.fato.chaves.map(k=>[k.dimensao,k.coluna]),[["Tempo","Data Empenho"],["Tempo","Data Pagamento"]]);
+const mp={time_parts:[{columns:["Ano","Mês","Dia"]}],warnings:["aviso"],dimensions:[{source:"Ano + Mês + Dia",key:"data_do_pagamento",kind:"tempo",cardinality:900}]};
+assert.equal(esquema(partes,mp).dimensoes[0].valores,900);assert.ok(esquema(partes,mp).avisos.includes("aviso"));
+console.log("Ano + Mês + Dia em colunas separadas: uma dimensão Tempo OK.");
+
+// cubo integrado: medidas separadas pelo cubo de origem; cada dimensão diz de onde veio
+import {esquemaDoCubo,ligacoesDoCubo} from "../web/bi_factory/src/cubeSchema.js";
+const mi={name:"Pago × Empenho",mapping:[{coluna:"Data de referência",label:"Data de referência",papel:"tempo"},
+  {coluna:"Empenho",label:"Empenho",papel:"dimensao"},{coluna:"UG",label:"UG",papel:"dimensao",grupo:"Unidade gestora",parte:"descricao"},
+  {coluna:"Valor pago",label:"Valor pago",papel:"medida"},{coluna:"Valor empenhado",label:"Valor empenhado",papel:"medida"}],
+ dimensions:[{key:"empenho",label:"Empenho",source:"Empenho",kind:"dimensao",cardinality:9}],measures:[{key:"lancamentos",label:"Nº de pago × mês",agg:"count"}],
+ integracao:{principal:{name:"Pago",tipo:"Pago"},ligados:[{name:"Empenho — 2 fontes",tipo:"Empenho"}],chave:["empenho"],tempo:{nivel:"mes"},itens:5,
+  ligacao:[{tipo:"Empenho",ligadas:3,fora:1}],conciliacao:[{cubo:"Pago",medida:"Valor pago"},{cubo:"Empenho",medida:"Valor empenhado"}]}};
+const ei=esquemaDoCubo(mi);
+assert.deepEqual(ei.fato.grupos.map(g=>[g.origem,g.medidas.map(m=>m.nome)]),[["Pago",["Valor pago"]],["Empenho",["Valor empenhado"]],["Do cubo integrado",["Nº de pago × mês"]]]);
+assert.deepEqual(ei.dimensoes.map(d=>d.nome),["Tempo","Empenho","Unidade gestora"]);
+const li=ligacoesDoCubo(mi);  // integrado antigo, sem o desenho guardado
+assert.deepEqual([li.ligados[0].chaves,li.ligados[0].tempo[2],li.ligados[0].fora],[[["Empenho"]],"mês",1]);

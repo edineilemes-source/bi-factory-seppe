@@ -12,10 +12,31 @@ from .builder import KEY, carregar, pasta
 LIMITE_EDITOR = 200_000
 
 
+class _SomaPor:
+    """SOMA_POR(chave, valor): soma o valor uma vez por chave. Ex.: o valor do empenho está em cada um dos
+    seus pagamentos, mas conta uma vez só no total."""
+    def __init__(self):
+        self.v = {}
+
+    def step(self, chave, valor):
+        if valor:
+            self.v[chave] = valor
+
+    def finalize(self):
+        return sum(self.v.values())
+
+
+def registrar(con: sqlite3.Connection) -> sqlite3.Connection:
+    con.create_aggregate("SOMA_POR", 2, _SomaPor)
+    return con
+
+
 def _sql_medida(m: dict) -> str:
     agg = m.get("agg")
     if agg == "sum":
         return f'SUM("{m["column"]}")'
+    if agg == "sum_distinct":
+        return f'SOMA_POR("{m["por"]}", "{m["column"]}")'
     if agg == "count":
         return "COUNT(*)"
     if agg == "sum_expr":
@@ -35,8 +56,7 @@ def _sql_medida(m: dict) -> str:
 
 def _conectar(man: dict) -> sqlite3.Connection:
     db = pasta(man["project_id"], man["id"]) / man["storage"]["file"]
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    return con
+    return registrar(sqlite3.connect(f"file:{db}?mode=ro", uri=True))
 
 
 def consultar(project_id: str, cube_id: str, dimensoes=None, medidas=None, filtros=None,
@@ -135,15 +155,22 @@ MAX_MEDIDAS = 8
 
 def _virtuais(man: dict) -> list[dict]:
     """Dimensões calculadas na hora, sem reconstruir o cubo:
-    "Mês (jan–dez)" de cada data (para comparar anos mês a mês: eixo = mês, séries = ano)."""
+    "Mês (jan–dez)" de cada data (para comparar anos mês a mês: eixo = mês, séries = ano)
+    e "Dia (1–31)"."""
     out = []
     for d in man["dimensions"]:
+        if d.get("nivel"):  # cubo com dim_tempo: esses períodos já são atributos da dimensão Tempo
+            continue
         if d.get("kind") == "tempo" and d["key"].endswith("_mes"):
             base = d["key"][:-4]
             ano = next((x for x in man["dimensions"] if x["key"] == base + "_ano"), None)
             sufixo = (" " + ano["label"][3:].strip()) if ano and ano["label"].lower().startswith("ano ") else ""
             out.append({"key": base + "_mesdoano", "label": "Mês (jan–dez)" + sufixo, "kind": "tempo", "virtual": True,
-                        "sql": f'substr("{d["key"]}", 6, 2)', "cardinality": 12, "source": d.get("source")})
+                        "sql": f"CASE WHEN length(\"{base}\") >= 7 THEN substr(\"{base}\", 6, 2) ELSE '(sem data)' END",
+                        "cardinality": 12, "source": d.get("source")})
+            out.append({"key": base + "_diadomes", "label": "Dia (1–31)" + sufixo, "kind": "tempo", "virtual": True,
+                        "sql": f"CASE WHEN length(\"{base}\") >= 10 THEN substr(\"{base}\", 9, 2) ELSE '(sem data)' END",
+                        "cardinality": 31, "source": d.get("source")})
     return out
 
 

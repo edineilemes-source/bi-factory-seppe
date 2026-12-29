@@ -50,6 +50,8 @@ def legacy_candidates(pid):
     linked=set()
     for other in p.projects():
         linked.update(s["analysis_id"] for s in load(other["id"])["sources"])
+    from bi_exclusao import planilhas_na_lixeira
+    linked|=planilhas_na_lixeira()
     db=sqlite3.connect(database.resolve().as_uri()+"?mode=ro",uri=True)
     try:
         rows=db.execute("""SELECT analysis_id, json_extract(profile_json,'$.original_name'),

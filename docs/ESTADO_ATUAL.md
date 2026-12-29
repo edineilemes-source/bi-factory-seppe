@@ -935,3 +935,21 @@ ECharts em roteiro (modelo → valores → organização → desenho), vários v
 
 ### 2026-12-21 — Cubo integrado genérico
 "Juntar cubos" junta até 10 cubos de qualquer assunto por chave comum e, opcionalmente, pelo tempo. Próxima ação: usuário testar com os cubos reais (Empenho × Liquidação; RH quando houver).
+
+### 2026-12-22 — Rodadas de perguntas no catálogo
+Branch `fix/tempo-ano-mes-dia-20261221`. As perguntas do Claude são respondidas na etapa Catálogo e geram novas rodadas até a aprovação. Testado com dados sintéticos; homologação na 8511 pendente. Detalhes no diário técnico.
+
+### 2026-12-28 — Atualizar os dados de um assunto
+Branch `fix/tempo-ano-mes-dia-20261221`. Planilha nova no mesmo assunto, com conferência de estrutura, troca por período, histórico e retorno. Testado com dados sintéticos; homologação na 8511 pendente. Detalhes no diário técnico.
+
+### 2026-12-29 — Desenho do cubo integrado
+Branch `fix/tempo-ano-mes-dia-20261221`. Desenho da ligação e da estrela, com avisos sobre a chave e o tempo. Testado com dados sintéticos; homologação na 8511 pendente.
+
+### 2026-12-29 — Fato geral
+Branch `fix/tempo-ano-mes-dia-20261221`. Junção de datamarts numa tabela fato nova, com chave própria por cubo. Testado com dados sintéticos; homologação na 8511 pendente.
+
+### 2026-12-29 — Fato pagamento
+Branch `fix/tempo-ano-mes-dia-20261221`. Uma linha por pagamento, com empenho e liquidação buscados pela chave dele, e nomes de unidade gestora casados. Testado com dados sintéticos; homologação na 8511 pendente.
+
+### 2026-12-29 — Comparar com planilha
+Branch `fix/tempo-ano-mes-dia-20261221`. Conferência de um cubo contra uma planilha, chave a chave. Homologação na 8511 pendente.

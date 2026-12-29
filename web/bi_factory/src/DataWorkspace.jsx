@@ -39,7 +39,7 @@ const statusLabel=value=>{
   return String(value).replaceAll("_"," ");
 };
 
-export default function DataWorkspace({area,projectName,projectId,onGo}){
+export default function DataWorkspace({area,projectName,projectId,onGo,onSubject,onProduct}){
   const [cap,setCap]=useState(null),[snapshot,setSnapshot]=useState(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
   const [answers,setAnswers]=useState({});
@@ -205,7 +205,7 @@ export default function DataWorkspace({area,projectName,projectId,onGo}){
     <p>O cubo nasce do catálogo aprovado em <b>Ensinar o assunto</b>. Aqui você confere os cubos do projeto e aprova o que vai para os produtos.</p>
     {(error||registryError)&&<p role="alert" style={{color:"#a52a2a"}}>{error||registryError}</p>}
     {message&&<p role="status">{message}</p>}
-    <ProjectCubes projectId={projectId} onGo={onGo}/>
+    <ProjectCubes projectId={projectId} onGo={onGo} onSubject={onSubject} onProduct={onProduct}/>
     <details className="legacyBox"><summary>Ferramentas do fluxo anterior (cubo por CSV, modelagem por domínio, motores originais)</summary>
       <p className="legacyNote">Estas ferramentas não usam o que foi ensinado em “Ensinar o assunto”. Use só para conferir trabalhos antigos.</p>
       {inner}
