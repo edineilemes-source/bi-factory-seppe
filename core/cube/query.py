@@ -12,10 +12,31 @@ from .builder import KEY, carregar, pasta
 LIMITE_EDITOR = 200_000
 
 
+class _SomaPor:
+    """SOMA_POR(chave, valor): soma o valor uma vez por chave. Ex.: o valor do empenho está em cada um dos
+    seus pagamentos, mas conta uma vez só no total."""
+    def __init__(self):
+        self.v = {}
+
+    def step(self, chave, valor):
+        if valor:
+            self.v[chave] = valor
+
+    def finalize(self):
+        return sum(self.v.values())
+
+
+def registrar(con: sqlite3.Connection) -> sqlite3.Connection:
+    con.create_aggregate("SOMA_POR", 2, _SomaPor)
+    return con
+
+
 def _sql_medida(m: dict) -> str:
     agg = m.get("agg")
     if agg == "sum":
         return f'SUM("{m["column"]}")'
+    if agg == "sum_distinct":
+        return f'SOMA_POR("{m["por"]}", "{m["column"]}")'
     if agg == "count":
         return "COUNT(*)"
     if agg == "sum_expr":
@@ -35,8 +56,7 @@ def _sql_medida(m: dict) -> str:
 
 def _conectar(man: dict) -> sqlite3.Connection:
     db = pasta(man["project_id"], man["id"]) / man["storage"]["file"]
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    return con
+    return registrar(sqlite3.connect(f"file:{db}?mode=ro", uri=True))
 
 
 def consultar(project_id: str, cube_id: str, dimensoes=None, medidas=None, filtros=None,

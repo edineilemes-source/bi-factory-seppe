@@ -59,7 +59,7 @@ def _spec(integ, e, li, p, **kw):
 
 
 def _soma(mod, man, dims, filtro=None):
-    ms = [m["key"] for m in man["measures"] if m["agg"] == "sum"]
+    ms = [m["key"] for m in man["measures"] if m["agg"] in ("sum", "sum_distinct")]
     key = {d["label"]: d["key"] for d in man["dimensions"]}
     rs = mod.consultar(PID, man["id"], [key[d] for d in dims], ms, filtro and {key[k]: v for k, v in filtro.items()})["rows"]
     return {tuple(str(r[key[d]]) for d in dims): tuple(r[m] for m in ms) for r in rs}

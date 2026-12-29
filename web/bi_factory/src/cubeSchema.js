@@ -123,6 +123,7 @@ export function esquemaDoCubo(man) {
   const cont = (man?.measures || []).find(m => m.key === "lancamentos")?.label;
   const linhas = esq.fato.medidas.find(m => m.agg === "contagem");
   if (cont && linhas) linhas.nome = cont;
+  for (const m of esq.fato.medidas) if ((man?.measures || []).some(x => x.agg === "sum_distinct" && x.label === m.nome)) m.agg = "unica";
   for (const m of man?.measures || []) if (m.agg === "sum_expr") esq.fato.medidas.push({ coluna: null, nome: m.label, agg: "calculo" });
   if (!int) return esq;
   // cubos feitos antes de o manifesto guardar a origem: a conciliação diz de qual cubo é cada medida
@@ -130,7 +131,7 @@ export function esquemaDoCubo(man) {
   for (const d of esq.dimensoes) if (d.tipo !== "tempo") d.origem = de[d.chave?.coluna];
   const grupos = new Map();
   for (const m of esq.fato.medidas) {
-    const o = m.agg === "soma" ? de[m.coluna] || "Contagens" : "Do cubo integrado";
+    const o = m.agg === "soma" || m.agg === "unica" ? de[m.coluna] || "Contagens" : "Do cubo integrado";
     if (!grupos.has(o)) grupos.set(o, []);
     grupos.get(o).push(m);
   }

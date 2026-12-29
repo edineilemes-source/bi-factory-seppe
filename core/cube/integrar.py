@@ -9,8 +9,9 @@ Configuração (spec):
      "tempo": {"dim": <data do principal>, "nivel": "dia"|"mes"|"ano"} | None,
      "ligados": [{"cubo": <cubo>, "chave": {dim_principal: dim_do_ligado}, "tempo": <data do ligado>,
                   "tipo": "Vantagem", "comparar": bool}],
-     "grao": "fato" | "chave" | "lancamento", "name": "..."}
-("fato" = tabela fato geral, com chave própria por cubo ligado: ver fato_geral.py. É o padrão da tela.)
+     "grao": "fato_principal" | "fato" | "chave" | "lancamento", "name": "..."}
+("fato_principal" = uma linha por lançamento do principal, que traz o resto dos outros cubos, e é o padrão da
+tela; "fato" = fato geral com os lançamentos de todos. As duas têm chave própria por cubo: ver fato_geral.py.)
 (O formato antigo de dois cubos, com "ligado" e "chave": [{"a","b"}], continua aceito.)
 
 Regras (para os totais nunca se perderem nem dobrarem):
@@ -37,13 +38,15 @@ import sqlite3
 import unicodedata
 from functools import lru_cache
 
-from . import builder
+from . import builder, casar
 from .profile import chave as _chave
 from .tempo import RE_NIVEL, SUFIXOS
 
 SEM = "(não se aplica)"
 VARIOS = "(vários)"
 MAX_LIGADOS = 9
+BRANCO = (None, "", "(não informado)", "(sem data)")  # como o cubo grava campo vazio
+FATOS = ("fato_principal", "fato")
 NIVEIS = {"dia": 10, "mes": 7, "ano": 4}
 NOME_NIVEL = {"dia": "dia", "mes": "mês", "ano": "ano"}
 PARTICIPIO = {"empenho": "empenhado", "liquidação": "liquidado", "liquidacao": "liquidado", "pagamento": "pago",
@@ -176,9 +179,27 @@ def _candidatos(man: dict) -> dict:
 def _valores(man: dict, d: dict) -> set[str]:
     con = _con(man)
     try:
-        return {_norm(r[0]) for r in con.execute(f'SELECT DISTINCT "{d["key"]}" FROM fato LIMIT 20000')} - {""}
+        return {_norm(r[0]) for r in con.execute(f'SELECT DISTINCT "{d["key"]}" FROM fato LIMIT 20000')} - {"", _norm(BRANCO[2])}
     finally:
         con.close()
+
+
+def _distintos(man: dict, key: str) -> list[str]:
+    con = _con(man)
+    try:
+        return [str(r[0]) for r in con.execute(f'SELECT DISTINCT "{key}" FROM fato WHERE COALESCE("{key}", \'\') NOT IN (\'\', \'(não informado)\') LIMIT {casar.MAX_NOMES + 1}')]
+    finally:
+        con.close()
+
+
+def _semelhanca(a: dict, da: dict, b: dict, db: dict) -> float:
+    """Quanto dos valores é reconhecido nos dois campos; nomes escritos de outra forma também contam."""
+    pct = _coincide(_valores(a, da), _valores(b, db))
+    if pct < 0.9:
+        va, vb = _distintos(a, da["key"]), _distintos(b, db["key"])
+        if casar.sao_nomes(va) and casar.sao_nomes(vb):
+            pct = max(pct, len(casar.casar(va, vb)["pares"]) / len(va))
+    return pct
 
 
 def _coincide(a: set, b: set) -> float:
@@ -205,14 +226,21 @@ def sugerir(pid: str, principal: str, ligado: str | None = None, ligados: list |
         lados = [[d for d in m["dimensions"] if d.get("kind") in ("dimensao", "degenerada") and _base(d) == k] for m in [a, *bs]]
         if max(map(len, lados)) < 2:
             continue
-        nota = {d["key"]: sum(max((_coincide(_valores(a, d), _valores(b, x)) for x in l), default=0) for b, l in zip(bs, lados[1:])) for d in lados[0]}
+        nota = {d["key"]: sum(max((_semelhanca(a, d, b, x) for x in l), default=0) for b, l in zip(bs, lados[1:])) for d in lados[0]}
         melhor = max(lados[0], key=lambda d: (nota[d["key"]], d is ca[k]))
         ca[k], ca_vals[k] = melhor, _valores(a, melhor)
     por_ligado, comuns = [], None
     for b in bs:
         cb = _candidatos(b)
         mapa = {ca[k]["key"]: _par(b, cb[k], k, ca_vals.get(k)) for k in ca if k in cb}
-        coincide = {ca[k]["key"]: round(100 * _coincide(_valores(a, ca[k]), _valores(b, {"key": mapa[ca[k]["key"]]}))) for k in ca if k in cb}
+        coincide = {}
+        for k in ca:
+            if k in cb:
+                # entre os campos de mesmo nome do outro cubo (código, nome), o que mais se parece com o do principal
+                lado = [d for d in b["dimensions"] if d.get("kind") in ("dimensao", "degenerada") and _base(d) == k]
+                pct, key = max(((_semelhanca(a, ca[k], b, d), d["key"]) for d in lado), key=lambda x: (x[0], x[1] == mapa[ca[k]["key"]]))
+                mapa[ca[k]["key"]] = key
+                coincide[ca[k]["key"]] = round(100 * pct)
         por_ligado.append({"cubo": _resumo(b), "mapa": mapa, "coincide": coincide, "datas": [{"key": d["key"], "label": d["label"]} for d in _datas(b)]})
         comuns = set(mapa) if comuns is None else comuns & set(mapa)
     ordem = [d["key"] for d in a["dimensions"]]
@@ -333,7 +361,8 @@ def _carregar(pid: str, spec: dict):
     if len({x["cubo"] for x in ligs}) != len(ligs):
         raise ValueError("O mesmo cubo foi escolhido duas vezes")
     P = _principal(pid, spec)
-    if spec.get("grao") == "fato":
+    P["grao"] = spec.get("grao")
+    if spec.get("grao") in FATOS:
         from . import fato_geral
         Ls = [fato_geral._ligar(pid, P, x, i) for i, x in enumerate(ligs)]
     else:
@@ -374,7 +403,7 @@ def _avisos_mistura(P: dict, Ls: list[dict], ids: list, ka: list[str], tipo: str
         vistos.add(b)
         j, por_item = P["ia"][d["key"]], {}
         for r, ident in zip(P["linhas"], ids):
-            if ident is not None and r[j] not in (None, ""):
+            if ident is not None and r[j] not in BRANCO:
                 por_item.setdefault(ident, set()).add(_norm(r[j]))
         mistos = sum(1 for v in por_item.values() if len(v) > 1)
         if por_item and mistos / len(por_item) >= 0.05:
@@ -382,7 +411,7 @@ def _avisos_mistura(P: dict, Ls: list[dict], ids: list, ka: list[str], tipo: str
             sem = [L["man"]["name"] for L in Ls if not any(L is x for x in com) and (alvo is None or L is alvo)]
             avisos.append((f"{tipo}: a" if tipo else "A") + f" chave pode estar misturando itens diferentes: em {100 * mistos / len(por_item):.0f}% dos itens, a mesma chave aparece em mais de um valor de “{nome}”. "
                           f"Se a numeração se repete entre eles, inclua “{nome}” na chave."
-                          + (f" O cubo {', '.join(sem)} não tem esse campo: tire-o desta junção ou atualize a planilha dele com o campo." if sem else ""))
+                          + (f" O cubo {', '.join(sem)} não tem esse campo" + (": nesses itens, o valor dele pode somar mais de um caso. Para separar, atualize a planilha dele com o campo." if alvo is not None else ": tire-o desta junção ou atualize a planilha dele com o campo.") if sem else ""))
     return avisos
 
 
@@ -401,7 +430,11 @@ def _desenho(P: dict, Ls: list[dict]) -> dict:
     """Como os cubos se ligam, para o desenho: chaves e datas de cada lado, o que ligou e as medidas de cada um."""
     def rot(man, k):
         return next((d["label"] for d in man["dimensions"] if d["key"] == k), k)
-    return {"principal": {"nome": P["man"]["name"], "tipo": P["tipo"], "itens": P["itens"], "linhas": len(P["linhas"]), "medidas": [m["label"] for m in P["ma"]]},
+    extra = {}
+    if P.get("grao") == "fato_principal":
+        from . import fato_geral
+        extra["fato"] = fato_geral.desenho_fato(P, Ls)
+    return extra | {"principal": {"nome": P["man"]["name"], "tipo": P["tipo"], "itens": P["itens"], "linhas": len(P["linhas"]), "medidas": [m["label"] for m in P["ma"]]},
             "ligados": [{"nome": L["man"]["name"], "tipo": L["tipo"], "ligadas": len(L["ligadas"]), "fora": len(L["orfas"]), "medidas": [m["label"] for m in L["mb"]],
                          "p_com": len(P["linhas"]) - len(L["p_sem"]) if "p_sem" in L else None,
                          "chaves": [[rot(P["man"], a), rot(L["man"], b)] for a, b in zip(L.get("ka") or P["ka"], L["kb"])],
@@ -413,7 +446,7 @@ def diagnosticar(pid: str, spec: dict) -> dict:
     """Confere a ligação antes de construir: quanto liga, quanto fica de fora e os totais, por cubo."""
     spec, P, Ls = _carregar(pid, spec)
     avisos = []
-    fato = spec.get("grao") == "fato"
+    fato = spec.get("grao") in FATOS
     if P["itens"] and len(P["linhas"]) / P["itens"] > 20 and not P["tempo"] and not fato:
         avisos.append(f"A chave é fraca: cada item do principal junta em média {len(P['linhas']) / P['itens']:.0f} lançamentos. "
                       "Falta o campo que identifica o item (ex.: o número do empenho, a matrícula).")
@@ -437,7 +470,7 @@ def diagnosticar(pid: str, spec: dict) -> dict:
                     "itens_sem_ligacao": L.get("sem_itens", P["itens"] - len(L["usados"])),
                     "p_com": len(P["linhas"]) - len(L["p_sem"]) if fato else None,
                     "exemplos_fora": [{k: r[ib[k]] for k in L["kb"]} for r in L["orfas"][:10]],
-                    "dimensoes": [d["label"] for d in L["attrs"]],
+                    "dimensoes": [d["label"] for d in L["attrs"]], "nomes": L.get("nomes") or [],
                     "medidas": [m["label"] for m in L["mb"]]})
     avisos += _avisos_ligacao(P, Ls)
     out = {"desenho": _desenho(P, Ls), "principal": {"name": P["man"]["name"], "tipo": P["tipo"], "rows": len(P["linhas"]),
@@ -530,7 +563,7 @@ def _finalizar(pid, spec, P, Ls, C, linhas_csv, grao, rot, extras) -> dict:
             "fora": len(L["orfas"]), "por_aproximacao": L["aprox"], "itens_sem_ligacao": L.get("sem_itens", P["itens"] - len(L["usados"]))} for L in Ls]
     desenho, avisos = _desenho(P, Ls), _avisos_ligacao(P, Ls)
     for x in [P, *Ls]:
-        for k in ("linhas", "ids", "ident", "ligadas", "orfas", "outro_periodo", "p_sem", "gp", "liga", "usados", "_info", "_vindo", "_tot", "_n", "_datas", "_vals"):
+        for k in ("linhas", "ids", "ident", "ligadas", "orfas", "outro_periodo", "p_sem", "gp", "liga", "usados", "_info", "_vindo", "_tot", "_n", "_datas", "_vals", "_tots"):
             x.pop(k, None)
     conteudo = buf.getvalue().encode("utf-8")
     buf.close()
@@ -555,9 +588,15 @@ def _finalizar(pid, spec, P, Ls, C, linhas_csv, grao, rot, extras) -> dict:
         la, lb = extras["saldo"]
         man["measures"].insert(len(rot), {"key": "saldo", "label": f"Saldo ({la} − {lb})", "agg": "sum_expr",
                                            "expr": [keys[la], "-", keys[lb]], "format": "currency"})
-    con = sqlite3.connect(builder.pasta(pid, man["id"]) / man["storage"]["file"])
+    for x in man["measures"]:  # valor do item ligado, repetido em cada linha do principal: conta uma vez por item
+        por = (extras.get("distintas") or {}).get(x["label"])
+        if por and x["agg"] == "sum":
+            x.update(agg="sum_distinct", por=keys[por])
+    from .query import _sql_medida, registrar
+    sql_de = {x["key"]: _sql_medida(x) for x in man["measures"]}
+    con = registrar(sqlite3.connect(builder.pasta(pid, man["id"]) / man["storage"]["file"]))
     try:
-        no_cubo = {k: round(con.execute(f'SELECT COALESCE(SUM("{k}"),0) FROM fato').fetchone()[0], 2) for k in medidas_cubo.values()}
+        no_cubo = {k: round(con.execute(f"SELECT {sql_de[k]} FROM fato").fetchone()[0] or 0, 2) for k in medidas_cubo.values()}
         em_comum = []
         if grao == "chave":
             for L, cnt in zip(Ls, extras["contagens"]):
@@ -601,9 +640,9 @@ def construir_integrado(pid: str, spec: dict) -> dict:
     """grao "chave" (padrão): uma linha por item (chave [+ período]) com a soma de cada cubo.
     grao "lancamento": uma linha por lançamento de origem, com "Tipo de lançamento"."""
     spec, P, Ls = _carregar(pid, spec)
-    if spec.get("grao") == "fato":
+    if spec.get("grao") in FATOS:
         from . import fato_geral
-        man = fato_geral.construir(pid, spec, P, Ls)
+        man = (fato_geral.construir_principal if spec["grao"] == "fato_principal" else fato_geral.construir)(pid, spec, P, Ls)
     else:
         man = _por_lancamento(pid, spec, P, Ls) if spec.get("grao") == "lancamento" else _por_chave(pid, spec, P, Ls)
     man["integracao"]["spec"] = spec  # permite refazer quando um dos cubos recebe dados novos

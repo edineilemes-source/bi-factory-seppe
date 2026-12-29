@@ -411,6 +411,9 @@
    const chosen=filterValues(measureSelection),matching=fields.filter(f=>chosen.includes(f));
    if(chosen.length&&matching.length)fields=matching;
   }
+  // contada uma vez por item (ex.: valor do empenho nos seus pagamentos): só o servidor sabe somar
+  const unica=fields.find(f=>MEASURE_INFO[f]?.agg==="sum_distinct");
+  if(unica)return {error:"“"+byKey[unica]+"” conta uma vez por item e só funciona no modo Pergunta. Abra o gráfico e escolha Pergunta."};
   const x=chart.axes.x,y=chart.axes.y,z=zMode(chart),heading=chart.axes.header,pal=chart.palette||colors;
   const headingParts=[chart.title];
   if(DIMENSIONS[heading]){

@@ -277,3 +277,4 @@ td.cubePick input{width:18px!important;height:18px!important;min-height:0;margin
 .error-text{color:#B42318}
 .atualizar>.atualizarOp label.check{display:flex;align-items:center;gap:6px;flex:none;font-weight:500}
 .atualizar>.atualizarOp input,.atualizar>.atualizarOp select{width:auto;margin:0}
+.nomesCasados{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0;background:#fff}.nomesCasados h4{margin:0}.nomesCasados .hint{border:0;padding:0;margin:6px 0}.nomesCasados td{padding:6px 10px}

@@ -1158,3 +1158,14 @@ Limitação: ECharts do editor continua vindo do CDN jsdelivr (no Codespaces fun
 - Desempenho: ensaio com 571.710 pagos + 335.520 liquidações + 146.434 empenhos fictícios: conferência 16 s, construção 143 s, 2 GB de memória (eram 3 GB).
 - Testes: `tests/test_fato_geral.py`, `tests/e2e/test_teach_sequence.py` (inclui queda de conexão). Não verificado com os dados reais.
 - Próxima ação: refazer Pago × Empenho × Liquidação na 8511 e conferir quanto do pago encontra empenho.
+
+## 2026-12-29 — Fato do principal (fato pagamento) e nomes casados
+
+- Pedido do usuário: a base é o pagamento. Data, empenho, unidade gestora e liquidação vêm dele (os dois últimos opcionais); com o número do empenho busca-se no datamart Empenho o valor empenhado, o contrato etc.
+- Entrega: grao "fato_principal" (padrão da tela): uma linha por lançamento do principal. Medida nova `sum_distinct` (SOMA_POR): o valor do empenho aparece em cada pagamento e conta uma vez por empenho em qualquer agrupamento; não é somável entre meses e só funciona no modo Pergunta do editor.
+- `core/cube/casar.py`: casa nomes da mesma unidade (nome, sigla, abreviação, semelhança), com correção pelo usuário na conferência. Pagamento sem unidade gestora liga pelo número só quando ele existe numa única unidade.
+- Correção: campo vazio, que o cubo grava como "(não informado)", não vale mais como valor de chave.
+- Contexto: na conferência real do usuário, 65% dos itens do Empenho misturavam unidades gestoras, porque os nomes não coincidiam e o campo ficou fora da chave.
+- Ensaio com 571.710 pagamentos fictícios: conferência 22 s, construção 113 s, 1,8 GB; pergunta com a medida nova em cerca de 1 s.
+- Testes: `tests/test_fato_pagamento.py`. Não verificado com os dados reais.
+- Próxima ação: homologar na 8511 e revisar os nomes sem par.

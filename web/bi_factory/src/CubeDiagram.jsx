@@ -61,7 +61,7 @@ export default function CubeDiagram({ esq, titulo }) {
     ...(esq.fato.chavesDatamart?.length ? [{ titulo: "Chaves dos datamarts", linhas: esq.fato.chavesDatamart.map(k => ["🔑", "Chave", k.replace(/^Chave: /, "")]) }] : []),
     { titulo: "Chaves (ligam às dimensões)", linhas: esq.fato.chaves.map(k => ["→", k.dimensao, k.nome, k.coluna]) },
     ...(esq.fato.grupos || [{ medidas: esq.fato.medidas }]).map(g => ({ titulo: g.origem ? "Medidas · " + g.origem : "Medidas (valores)", linhas: g.medidas.map(m =>
-      [m.agg === "soma" ? "Σ" : m.agg === "calculo" ? "=" : "#", m.agg === "soma" ? "Soma" : m.agg === "calculo" ? "Cálculo" : "Contagem", m.nome, m.coluna]) })),
+      [["soma", "unica"].includes(m.agg) ? "Σ" : m.agg === "calculo" ? "=" : "#", m.agg === "soma" ? "Soma" : m.agg === "unica" ? "1 vez por item" : m.agg === "calculo" ? "Cálculo" : "Contagem", m.nome, m.coluna]) })),
   ];
   const hFato = alturaCaixa(fatoSecoes.reduce((n, s) => n + 1 + s.linhas.length, 0));
   const esq_ = [], dir = [];
@@ -91,7 +91,7 @@ export function LinkDiagram({ lig, nome }) {
   const linhasL = l => [
     ...(l.chaves || []).map(([a, b]) => ["🔑", "Chave", b ? `${b} = ${a} (${p.tipo})` : a]),
     ...(l.tempo ? [["📅", "E pelo tempo", `mesmo ${l.tempo[2]}`]] : []),
-    ...(l.ligadas != null ? [["✓", `Entram (com ${String(p.tipo).toLowerCase()})`, `${num(l.ligadas)} · fora: ${num(l.fora)}`]] : []),
+    ...(l.ligadas != null ? [["✓", `Com ${String(p.tipo).toLowerCase()}`, `${num(l.ligadas)} · fora: ${num(l.fora)}`]] : []),
     ...(l.p_com != null ? [["·", `${p.tipo} que encontrou`, `${num(l.p_com)} de ${num(p.linhas)}`]] : []),
     ...(l.medidas || []).map(m => ["Σ", "Medida", m])];
   const caixas = [{ t: p.nome, sub: "DATAMART PRINCIPAL · DECIDE O QUE ENTRA", ls: linhasP, cor: ["#0f766e", "#ecfdf5"] },
@@ -99,13 +99,19 @@ export function LinkDiagram({ lig, nome }) {
   let y = 0;
   for (const c of caixas) { c.h = alturaCaixa(c.ls.length); c.y = y; y += c.h + GAP; }
   const tipos = [p, ...lig.ligados];
-  const secoes = [{ titulo: "Chaves dos datamarts", linhas: tipos.map(x => ["🔑", "Chave", x.tipo]) },
+  const f = lig.fato, unica = f ? "1 vez por item" : "Soma";  // fato do principal: mostra os campos que ela guarda
+  const secoes = f ? [
+    { titulo: `Chaves (vêm do ${p.tipo})`, linhas: f.chaves.map(([c, o]) => ["🔑", o === "opcional" ? "Opcional" : "Chave", c]) },
+    ...(f.outros?.length ? [{ titulo: `Outros campos do ${p.tipo}`, linhas: f.outros.map(c => ["·", "Campo", c]) }] : []),
+    ...lig.ligados.map(l => ({ titulo: `Buscado em ${l.tipo}`, linhas: [...f.trazidos.filter(t => t[1] === l.tipo).map(([c]) => ["↙", "Campo", c]), ...(l.medidas || []).map(m => ["Σ", unica, m])] })),
+    { titulo: `Medidas · ${p.tipo}`, linhas: (p.medidas || []).map(m => ["Σ", "Soma", m]) },
+  ] : [{ titulo: "Chaves dos datamarts", linhas: tipos.map(x => ["🔑", "Chave", x.tipo]) },
     ...tipos.filter(x => x.medidas?.length).map(x => ({ titulo: "Medidas · " + x.tipo, linhas: x.medidas.map(m => ["Σ", "Soma", m]) }))];
   const hE = y - GAP, hF = alturaCaixa(secoes.reduce((n, s) => n + 1 + s.linhas.length, 0)), H = Math.max(hE, hF), oE = (H - hE) / 2, yF = (H - hF) / 2;
   return <svg role="img" aria-label={`Ligação dos cubos: ${tipos.map(x => x.nome).join(", ")} na tabela fato geral`} viewBox={`0 -6 ${W} ${H + 12}`} style={{ width: "100%", maxWidth: W, height: "auto", display: "block", margin: "0 auto" }}>
     <defs><marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b" /></marker></defs>
     {caixas.map(c => <line key={c.t} x1={WL} y1={oE + c.y + c.h / 2} x2={xD - 2} y2={yF + hF / 2} stroke="#64748b" strokeWidth="1.8" markerEnd="url(#seta)" />)}
     {caixas.map(c => <Caixa key={c.t} x={0} y={oE + c.y} w={WL} titulo={c.t} subtitulo={c.sub} linhas={c.ls} cor={c.cor} />)}
-    <Caixa x={xD} y={yF} w={WD} titulo={nome || "Fato geral"} subtitulo="TABELA FATO GERAL (NOVA)" secoes={secoes} cor={COR.fato} />
+    <Caixa x={xD} y={yF} w={WD} titulo={nome || "Fato geral"} subtitulo={f ? `TABELA FATO NOVA · 1 LINHA POR ${String(p.tipo).toUpperCase()}` : "TABELA FATO GERAL (NOVA)"} secoes={secoes} cor={COR.fato} />
   </svg>;
 }

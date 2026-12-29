@@ -947,3 +947,6 @@ Branch `fix/tempo-ano-mes-dia-20261221`. Desenho da ligação e da estrela, com 
 
 ### 2026-12-29 — Fato geral
 Branch `fix/tempo-ano-mes-dia-20261221`. Junção de datamarts numa tabela fato nova, com chave própria por cubo. Testado com dados sintéticos; homologação na 8511 pendente.
+
+### 2026-12-29 — Fato pagamento
+Branch `fix/tempo-ano-mes-dia-20261221`. Uma linha por pagamento, com empenho e liquidação buscados pela chave dele, e nomes de unidade gestora casados. Testado com dados sintéticos; homologação na 8511 pendente.
