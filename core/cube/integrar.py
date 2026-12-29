@@ -389,7 +389,8 @@ def diagnosticar(pid: str, spec: dict) -> dict:
         ib = L["ib"]
         if nb and len(L["ligadas"]) / nb < 0.9:
             dica = " e se as datas caem no mesmo período" if P["tempo"] else ""
-            avisos.append(f"{L['tipo']}: só {f"{100 * len(L['ligadas']) / nb:.1f}".replace('.', ',')}% dos lançamentos encontram correspondente. "
+            pct = f"{100 * len(L['ligadas']) / nb:.1f}".replace(".", ",")
+            avisos.append(f"{L['tipo']}: só {pct}% dos lançamentos encontram correspondente. "
                           f"Confira a chave{dica} e se os cubos cobrem o mesmo período.")
         if nb and L["aprox"] / nb > 0.5:
             avisos.append(f"{L['tipo']}: mais da metade das ligações foi feita pelo ano mais recente (o número se repete em "
